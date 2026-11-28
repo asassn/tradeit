@@ -137,6 +137,7 @@ def _declared(declared: DeclaredPortfolio) -> dict[str, Any]:
         # answer to the same question.
         "equity": None if declared.equity is None else float(declared.equity),
         "cash": None if declared.cash is None else float(declared.cash),
+        "forward": [str(path) for path in declared.forward],
         "book": (
             None
             if declared.book is None

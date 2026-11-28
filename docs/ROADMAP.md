@@ -420,6 +420,13 @@ decorative: the assistant is only as honest as the record beneath it.
 Cost and fill models, paper broker, execution service with reconciliation,
 trade journal, running on the live code path with a simulated venue.
 
+**Running forward since 2026-11-27**
+([`PAPER_FORWARD_2026-11-28.md`](PAPER_FORWARD_2026-11-28.md)): the swing paper
+book decides one session a night inside the capture job, on the corpus spliced
+to the forward record, and survives every restart with its orders in flight
+(`PLAN_FROM_BOOK_2026-11-26.md`). The strategy is the unvalidated baseline; the
+book is evidence that the machinery operates, not that anything is profitable.
+
 ## Phase 12 — End-to-end validation & production readiness
 
 Full-pipeline validation, operational runbooks, monitoring, incident response,

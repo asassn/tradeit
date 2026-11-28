@@ -321,6 +321,87 @@ def refresh_edgar_index() -> None:
         print(f"index refresh failed, the capture stands: {exc}", file=sys.stderr, flush=True)
 
 
+#: The swing paper book, run forward one session per night. Approved by the
+#: owner 2026-11-28 ("proceed to recommended next step": a daily paper run).
+PAPER_BOOK = OUT / "paper_swing.sqlite"
+PAPER_NAME = "swing-paper"
+#: Fetched once on 2026-11-28 to close the hole between the corpus's last
+#: session (2026-09-04) and the forward record's first (2026-10-14). Kept out
+#: of the forward record, whose claim is that every bar was captured on the day.
+PAPER_BACKFILL = OUT / "paper_backfill.sqlite"
+#: Where the signal starts warming. **Fixed, never "a year ago"**: a resumed
+#: run re-derives the moving averages by replaying from here, so a start that
+#: moved with the calendar would re-derive a different signal state every night.
+PAPER_WARMUP_FROM = "2025-06-02"
+#: The first session the book decides on: the first one no record held when
+#: it was set up (the forward record then ended 2026-11-25). A paper book that
+#: decided on sessions already seen would be a backtest wearing a paper label.
+PAPER_DECIDE_FROM = "2026-11-27"
+
+
+def run_paper_session() -> None:
+    """Advance the swing paper book through whatever tonight's capture brought.
+
+    **After the captures, in this job, rather than a second scheduled job.**
+    The rejected alternative was a separate agent at a later time; its order
+    relative to the capture would be decided by the clock, and a capture that
+    ran long, or a laptop that slept through one and woke for the other, would
+    decide on a session the record did not yet hold. Here it cannot.
+
+    **Never raises and never changes the exit code**, like the reports: a paper
+    problem must not cost a capture. A refusal -- a hole in the record, a held
+    security the splice refused -- is printed and leaves the book where it was,
+    and the next night continues from there.
+    """
+    try:
+        if not PAPER_BACKFILL.exists():
+            print(f"\n--- paper: no backfill at {PAPER_BACKFILL}; not run", flush=True)
+            return
+        tickers = ",".join(
+            (REPO / "ops" / filename).read_text(encoding="utf-8").strip()
+            for _, filename in VENDORS
+            if (REPO / "ops" / filename).exists()
+        )
+        spec = importlib.util.spec_from_file_location(
+            "paper_live_shape", REPO / "scripts" / "paper_live_shape.py"
+        )
+        if spec is None or spec.loader is None:
+            print("cannot load scripts/paper_live_shape.py", file=sys.stderr, flush=True)
+            return
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        print("\n--- paper: swing", flush=True)
+        sys.argv = [
+            "paper_live_shape.py",
+            "--tickers",
+            tickers,
+            "--start",
+            PAPER_WARMUP_FROM,
+            "--end",
+            "latest",
+            "--forward",
+            str(PAPER_BACKFILL),
+            "--forward",
+            str(OUT / "forward.sqlite"),
+            "--decide-from",
+            PAPER_DECIDE_FROM,
+            "--record",
+            str(PAPER_BOOK),
+            "--name",
+            PAPER_NAME,
+            # Every night continues the book; the first night finds nothing
+            # recorded and starts flat, which `--resume` reports as such.
+            "--resume",
+        ]
+        try:
+            module.main()
+        except SystemExit as stop:
+            if stop.code not in (None, 0):
+                print(f"paper: refused, book left as it was: {stop}", file=sys.stderr, flush=True)
+    except Exception as exc:
+        print(f"paper session failed, the capture stands: {exc}", file=sys.stderr, flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     # **`--dry-run` is passed straight through**, so the scheduled job can be
     # proved end to end without spending a vendor's daily allowance. Without
@@ -392,6 +473,8 @@ def main(argv: list[str] | None = None) -> int:
     # Neither touches `worst` -- see their docstrings.
     report_discontinuities()
     report_silences()
+    if not dry_run:
+        run_paper_session()
     return worst
 
 

@@ -62,6 +62,7 @@ import datetime as dt
 import sys
 import time
 from decimal import Decimal
+from pathlib import Path
 
 sys.path.insert(0, "src")
 sys.path.insert(0, "scripts")
@@ -72,10 +73,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from tradeit.backtesting.corpus import CorpusSessionData
 from tradeit.config import Settings, TradingMode
+from tradeit.decide import resolve_universe
 from tradeit.execution.live_shape import LadderState, LiveShapedSession
 from tradeit.execution.paper import OrderInFlight, PaperBroker
 from tradeit.execution.service import BrokerExecutionService
 from tradeit.execution.simulation import BarFillModel, ParticipationCostModel
+from tradeit.forward.paper_data import SplicedSessionData
 from tradeit.observability.portfolio_record import (
     last_recorded_session,
     load_ladder_state,
@@ -106,6 +109,27 @@ from tradeit.risk.snapshot import build_snapshot
 from tradeit.storage.session import install_sqlite_busy_timeout
 from tradeit.storage.tables import Base
 from tradeit.strategy.config import StrategyConfig
+
+
+def _read_only(path: str) -> Session:
+    """A capture record, opened so that nothing here can write to it."""
+    resolved = Path(path).expanduser().resolve()
+    if not resolved.is_file():
+        # Checked first: SQLite creates an empty file on connect, and an empty
+        # record would read as a market in which nothing traded.
+        raise SystemExit(f"no record at {resolved}")
+    return sessionmaker(
+        bind=create_engine(f"sqlite:///file:{resolved}?mode=ro&uri=true", future=True),
+        future=True,
+    )()
+
+
+def _latest_session(record: Session) -> dt.date:
+    latest = record.execute(text("select max(session_date) from ohlcv_bars")).scalar_one()
+    if latest is None:
+        raise SystemExit("the forward record holds no bars, so there is no latest session")
+    return dt.date.fromisoformat(str(latest)[:10])
+
 
 SECTORS_AS_OF = text("""
     SELECT instrument_id, sector FROM sectors
@@ -140,16 +164,54 @@ def main() -> int:
         action="store_true",
         help="continue the recorded book rather than starting flat",
     )
+    ap.add_argument(
+        "--forward",
+        action="append",
+        default=[],
+        metavar="RECORD",
+        help=(
+            "a capture record to continue the corpus with, read only; repeatable, "
+            "backfill first and the forward record last. Bars after the corpus ends "
+            "come from these, spliced by tradeit.forward.paper_data"
+        ),
+    )
+    ap.add_argument(
+        "--decide-from",
+        default=None,
+        help=(
+            "first session a fresh book decides on; earlier sessions only warm the "
+            "signal. A forward paper book decides from a session nobody had seen when "
+            "it was set up"
+        ),
+    )
     args = ap.parse_args()
     if args.resume and not args.record:
         ap.error("--resume needs --record: there is nothing to resume from without one")
 
-    start, end = dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)
     tickers = tuple(t.strip().upper() for t in args.tickers.split(",") if t.strip())
     session: Session = sessionmaker(
         bind=install_sqlite_busy_timeout(create_engine(args.db, future=True)), future=True
     )()
-    resolved = _universe(session, tickers)
+    forwards: tuple[Session, ...] = tuple(_read_only(path) for path in args.forward)
+    start = dt.date.fromisoformat(args.start)
+    # `--end latest` is the last session the forward record holds, which is
+    # what a nightly job wants: decide on whatever tonight's capture brought.
+    end = (
+        _latest_session(forwards[-1])
+        if args.end == "latest" and forwards
+        else dt.date.fromisoformat(args.end)
+    )
+    decide_from = dt.date.fromisoformat(args.decide_from) if args.decide_from else None
+    if forwards:
+        # **Per date, refusing ambiguity**, not `_universe`'s earliest alias --
+        # the rule `tradeit.decide.resolve_universe` documents, after the
+        # earliest-alias rule resolved DIS to a security with no prices in the
+        # window. A forward book trades today's holder of a ticker.
+        resolved, why_not = resolve_universe(session, tickers, end)
+        for ticker, why in sorted(why_not.items()):
+            print(f"  not resolved: {ticker} ({why})")
+    else:
+        resolved = _universe(session, tickers)
     config = StrategyConfig(name="ma_cross_baseline")
     universe_ids = set(resolved.values())
     rows = session.execute(SECTORS_AS_OF, {"as_of": start.isoformat()}).all()
@@ -157,13 +219,31 @@ def main() -> int:
     print(f"universe: {len(resolved)} of {len(tickers)} resolved, {len(sectors)} classified")
 
     rule = MovingAverageCross(fast=50, slow=200, stop_pct=Decimal("0.08"))
-    data = CorpusSessionData(
-        session=session,
-        universe=tuple(sorted(resolved.values())),
-        start=start,
-        end=end,
-        candidate_source=rule,
-    )
+    data: CorpusSessionData | SplicedSessionData
+    if forwards:
+        data = SplicedSessionData(
+            corpus=session,
+            records=forwards,
+            universe=tuple(sorted(resolved.values())),
+            start=start,
+            end=end,
+            candidate_source=rule,
+        )
+        print(
+            f"spliced : corpus to {data.corpus_end}, records to {data.last_session}; "
+            f"{len(data.refused)} refused"
+        )
+        symbols = {v: k for k, v in resolved.items()}
+        for instrument_id, why in sorted(data.refused.items()):
+            print(f"  refused: {symbols.get(instrument_id, instrument_id)} ({why})")
+    else:
+        data = CorpusSessionData(
+            session=session,
+            universe=tuple(sorted(resolved.values())),
+            start=start,
+            end=end,
+            candidate_source=rule,
+        )
     rule.splits_on = data.splits_on
 
     record: Session | None = None
@@ -191,7 +271,7 @@ def main() -> int:
                 name=args.name,
                 mode=TradingMode.PAPER,
                 initial_capital=args.capital,
-                inception_date=start,
+                inception_date=decide_from or start,
                 broker_account_ref="live-shape",
                 strategy_id=None,
             )
@@ -270,6 +350,22 @@ def main() -> int:
                     )
                 )
             in_flight = tuple(flights)
+            if resume_from is not None and isinstance(data, SplicedSessionData):
+                # **A holding the splice refused cannot be marked or stopped.**
+                # Its bars are withheld, so the driver would carry it at its
+                # last price for ever and its stop would never fire. That is a
+                # control silently switched off, so the run stops instead and a
+                # person decides.
+                lost = sorted(
+                    p.instrument_id
+                    for p in resume_from.open_positions
+                    if p.instrument_id in data.refused
+                )
+                if lost:
+                    ap.error(
+                        "held but refused by the splice, so neither marked nor stopped: "
+                        + "; ".join(f"{i} ({data.refused[i]})" for i in lost)
+                    )
             held = 0 if resume_from is None else len(resume_from.open_positions)
             print(
                 f"  resuming after {resume_after}: {held} position(s), "
@@ -355,6 +451,14 @@ def main() -> int:
         for day in already:
             data.candidates(day)
         print(f"  replayed {len(already):,} recorded sessions through the signal, deciding nothing")
+    elif decide_from is not None:
+        warm = [day for day in sessions if day < decide_from]
+        sessions = [day for day in sessions if day >= decide_from]
+        # The same walk as a resume, for the same reason: the signal must see
+        # every session in order before its first decision.
+        for day in warm:
+            data.candidates(day)
+        print(f"  warmed the signal on {len(warm):,} sessions, deciding nothing")
     print(f"\ndriving {len(sessions):,} sessions with the venue as the book ...")
     t0 = time.time()
     clean = 0
@@ -450,7 +554,7 @@ def main() -> int:
             "    continue this book from the session after the last one written."
         )
 
-    if halted_on is None and clean == len(sessions):
+    if halted_on is None and sessions and clean == len(sessions):
         print(
             "\n  Our model and the broker's book agreed on every session of a run where\n"
             "  the broker owned the book. That is the loop working, and it is a\n"

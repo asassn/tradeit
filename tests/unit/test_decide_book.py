@@ -474,6 +474,7 @@ def _args(**overrides: object) -> argparse.Namespace:
         "fast": 50,
         "slow": 200,
         "stop_pct": "0.08",
+        "forward": None,
     }
     payload.update(overrides)
     return argparse.Namespace(**payload)

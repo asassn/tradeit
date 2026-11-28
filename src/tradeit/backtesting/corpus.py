@@ -78,7 +78,7 @@ import itertools
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -337,8 +337,18 @@ class CorpusSessionData:
         return list(latest.values()), supplier
 
 
+class HasBars(Protocol):
+    """All `pairwise_correlations` reads: one session's bars at a time.
+
+    A protocol so the spliced forward source (`tradeit.forward.paper_data`)
+    measures correlation by the same function as the corpus does.
+    """
+
+    def bars(self, session_date: dt.date) -> SessionBars: ...
+
+
 def pairwise_correlations(
-    data: CorpusSessionData, sessions: Sequence[dt.date], lookback: int
+    data: HasBars, sessions: Sequence[dt.date], lookback: int
 ) -> dict[tuple[int, int], float]:
     """Pearson correlation of daily returns over the first ``lookback`` sessions.
 

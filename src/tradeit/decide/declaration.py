@@ -135,6 +135,10 @@ class DeclaredPortfolio:
     stop_pct: Decimal
     note: str = ""
     book: BookRef | None = None
+    #: Capture records that continue the corpus past its last session, read
+    #: only and in order (backfill first, forward record last); see
+    #: `tradeit.forward.paper_data`. Empty for a plan inside the corpus.
+    forward: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         if self.book is not None:
@@ -278,6 +282,10 @@ def _portfolio(payload: dict[str, Any], base: Path = Path()) -> DeclaredPortfoli
             "score at a declared weight would describe a mixture that is not happening"
         )
     book = _book(payload, where, base)
+    forward = tuple(
+        path if path.is_absolute() else base / path
+        for path in (Path(str(item)).expanduser() for item in payload.get("forward", []))
+    )
     if book is not None:
         # Refused here with the file's own words, rather than by the dataclass
         # after the defaults below have quietly filled the gaps.
@@ -303,6 +311,7 @@ def _portfolio(payload: dict[str, Any], base: Path = Path()) -> DeclaredPortfoli
         stop_pct=Decimal(str(payload.get("stop_pct", "0.08"))),
         note=str(payload.get("note", "")),
         book=book,
+        forward=forward,
     )
 
 

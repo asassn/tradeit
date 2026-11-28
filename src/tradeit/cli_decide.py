@@ -119,6 +119,7 @@ def _from_flags(args: argparse.Namespace) -> DeclaredPortfolio:
         slow=args.slow,
         stop_pct=Decimal(str(args.stop_pct)),
         book=book,
+        forward=tuple(Path(path) for path in (args.forward or [])),
     )
 
 
@@ -215,6 +216,13 @@ def add_decide_commands(sub: Any) -> None:
         help="record file written by paper_live_shape.py --record; holdings come from it",
     )
     plan.add_argument("--portfolio", default=None, help="the portfolio name within --book")
+    plan.add_argument(
+        "--forward",
+        action="append",
+        default=None,
+        metavar="RECORD",
+        help="capture record continuing the corpus; repeatable, backfill first",
+    )
     plan.add_argument(
         "--hold",
         action="append",

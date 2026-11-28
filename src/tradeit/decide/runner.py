@@ -20,9 +20,10 @@ import dataclasses
 import datetime as dt
 from collections.abc import Mapping
 from decimal import Decimal
+from pathlib import Path
 
-from sqlalchemy import bindparam, text
-from sqlalchemy.orm import Session
+from sqlalchemy import bindparam, create_engine, text
+from sqlalchemy.orm import Session, sessionmaker
 
 from tradeit.backtesting.baselines import MovingAverageCross, base_rules
 from tradeit.backtesting.corpus import CorpusSessionData, pairwise_correlations
@@ -30,6 +31,7 @@ from tradeit.core.enums import Bartimeframe, PositionStatus, Side
 from tradeit.decide.book import IN_FLIGHT_CAVEAT, RecordedBook, open_record, read_book
 from tradeit.decide.declaration import DeclarationError, DeclaredPortfolio
 from tradeit.decide.plan import AVAILABLE_CORPORA, SessionPlan, plan_session
+from tradeit.forward.paper_data import SplicedSessionData
 from tradeit.opportunity import OpportunityFitRanker, normalise_total
 from tradeit.portfolio.base import PortfolioState, PositionState
 from tradeit.portfolio.cycle import EntryCandidate, PortfolioCycle
@@ -290,13 +292,50 @@ def plan_declared(session: Session, declared: DeclaredPortfolio) -> PlanResult:
     }
 
     rule = MovingAverageCross(fast=declared.fast, slow=declared.slow, stop_pct=declared.stop_pct)
-    data = CorpusSessionData(
-        session=session,
-        universe=tuple(sorted(ids)),
-        start=declared.warmup_from,
-        end=declared.as_of,
-        candidate_source=rule,
-    )
+    data: CorpusSessionData | SplicedSessionData
+    if declared.forward:
+        records = [_open_forward(path) for path in declared.forward]
+        try:
+            data = SplicedSessionData(
+                corpus=session,
+                records=tuple(records),
+                universe=tuple(sorted(ids)),
+                start=declared.warmup_from,
+                end=declared.as_of,
+                candidate_source=rule,
+            )
+        except ValueError as exc:  # RecordHole included
+            raise DeclarationError(f"{declared.mandate}: {exc}") from exc
+        finally:
+            for record in records:
+                record.close()
+        held_ids = (
+            [p.instrument_id for p in book.state.open_positions]
+            if book is not None
+            else [resolved[h.ticker] for h in declared.holdings]
+        )
+        lost = sorted(i for i in held_ids if i in data.refused)
+        if lost:
+            # Its bars are withheld, so it could be neither marked nor stopped.
+            raise DeclarationError(
+                f"{declared.mandate}: held but refused by the splice: "
+                + "; ".join(f"instrument {i} ({data.refused[i]})" for i in lost)
+            )
+        unresolved = (
+            *unresolved,
+            *(
+                f"instrument {i} (refused by the splice: {why})"
+                for i, why in sorted(data.refused.items())
+            ),
+        )
+    else:
+        data = CorpusSessionData(
+            session=session,
+            universe=tuple(sorted(ids)),
+            start=declared.warmup_from,
+            end=declared.as_of,
+            candidate_source=rule,
+        )
     rule.splits_on = data.splits_on
 
     sessions = list(data.sessions(declared.warmup_from, declared.as_of))
@@ -458,6 +497,14 @@ def _from_declaration(
     return portfolio, contexts
 
 
+def _open_forward(path: Path) -> Session:
+    """A capture record, read-only, refused if absent rather than created."""
+    resolved = path.expanduser().resolve()
+    if not resolved.is_file():
+        raise DeclarationError(f"no capture record at {resolved}")
+    return sessionmaker(bind=create_engine(f"sqlite:///file:{resolved}?mode=ro&uri=true"))()
+
+
 def _read_declared_book(declared: DeclaredPortfolio) -> RecordedBook | None:
     if declared.book is None:
         return None
@@ -548,7 +595,7 @@ def _from_book(
 def _plan(
     declared: DeclaredPortfolio,
     *,
-    data: CorpusSessionData,
+    data: CorpusSessionData | SplicedSessionData,
     sessions: list[dt.date],
     resolved: dict[str, int],
     sectors: dict[int, str],
