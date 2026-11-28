@@ -47,15 +47,23 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from tradeit.core.enums import OrderSide, OrderType, PositionStatus, Side
+from tradeit.core.enums import OrderSide, OrderType, PositionStatus, RiskDecision, Side
 from tradeit.core.models import OhlcvBar
 from tradeit.execution.base import Fill, OrderRequest
 from tradeit.execution.service import BrokerExecutionService
 from tradeit.portfolio.base import PortfolioState, PositionState
 from tradeit.portfolio.cycle import EntryCandidate, PortfolioCycle
 from tradeit.portfolio.stops import StopContext
+from tradeit.risk.engine import SIZER_RULE_NAME
 
-__all__ = ["LiveShapedSession", "Lot", "SessionOutcome"]
+__all__ = [
+    "Declined",
+    "LadderState",
+    "LiveShapedSession",
+    "Lot",
+    "SessionDecision",
+    "SessionOutcome",
+]
 
 
 @dataclass
@@ -91,6 +99,45 @@ class SessionOutcome:
     halted: bool
     equity: Decimal
     positions: int
+
+
+@dataclass(frozen=True, slots=True)
+class Declined:
+    """One candidate the session turned down, and which stage did it.
+
+    ``stage`` is the part of the decision path that refused it, because the
+    four have different remedies: a ``ranker`` veto is a portfolio-fit limit, a
+    ``risk`` rejection is a hard limit such as heat or position count, a
+    ``sizing`` rejection is a size too small to be worth placing, and
+    ``rounding`` is a size the sizer accepted that came to zero whole shares.
+    """
+
+    instrument_id: int
+    stage: str
+    #: Every reason that bound it, not merely the first.
+    reasons: tuple[str, ...]
+    score: float
+    entry_price: Decimal | None
+    stop_price: Decimal | None
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class SessionDecision:
+    """What one session's decision pass did, including what it turned down.
+
+    Built for **every** session, so that "declined nothing" is a recorded fact
+    rather than an absence indistinguishable from "never recorded".
+    """
+
+    session_date: dt.date
+    #: Candidates that reached the cycle: signalled, priced, and not held.
+    considered: int
+    entered: int
+    exits: int
+    declined: tuple[Declined, ...]
+    #: Set when the session decided nothing at all, with the reason.
+    undecided: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +209,8 @@ class LiveShapedSession:
     #: rather than hidden, and a large number means the stop is too tight
     #: for the universe's overnight behaviour.
     premise_failed: int = field(init=False, default=0)
+    #: The latest session's decision pass, for a recorder to write down.
+    _decision: SessionDecision | None = field(init=False, default=None)
     #: A previously recorded book to continue from, instead of starting flat.
     #:
     #: Optional, because a backtest and the first session of a paper run both
@@ -321,6 +370,9 @@ class LiveShapedSession:
         exists to prevent.
         """
         self._as_of = dt.datetime.combine(session_date, dt.time(20, 0), tzinfo=dt.UTC)
+        # Cleared first, so a session that raises part-way never hands its
+        # recorder the previous session's decision under this session's date.
+        self._decision = None
 
         if splits:
             self.broker.apply_splits(splits)  # type: ignore[attr-defined]
@@ -342,6 +394,18 @@ class LiveShapedSession:
         placed = 0
         if not discrepancies:
             placed = self._decide(session_date, bars, candidates)
+        else:
+            self._decision = SessionDecision(
+                session_date=session_date,
+                considered=0,
+                entered=0,
+                exits=0,
+                declined=(),
+                undecided=(
+                    f"reconciliation found {len(discrepancies)} discrepancies; nothing is "
+                    "decided against a book known to be wrong"
+                ),
+            )
 
         return SessionOutcome(
             session_date=session_date,
@@ -368,6 +432,17 @@ class LiveShapedSession:
                 # Nothing has ever printed for a holding we think we have.
                 # Refusing to decide is right: the engine does the same, and
                 # guessing a price here would move a stop on an invention.
+                self._decision = SessionDecision(
+                    session_date=session_date,
+                    considered=0,
+                    entered=0,
+                    exits=0,
+                    declined=(),
+                    undecided=(
+                        f"no price has ever printed for held instrument "
+                        f"{position.instrument_id}, so no stop could be managed"
+                    ),
+                )
                 return 0
             contexts[position.instrument_id] = StopContext(
                 last_price=last,
@@ -388,7 +463,57 @@ class LiveShapedSession:
             if held is not None and update.stop_price > held.current_stop:
                 held.current_stop = update.stop_price
 
+        scores = {c.instrument_id: c for c in eligible}
+        declined: list[Declined] = [
+            Declined(
+                instrument_id=refusal.instrument_id,
+                stage="ranker",
+                reasons=tuple(refusal.reasons),
+                score=(
+                    scores[refusal.instrument_id].score.total
+                    if refusal.instrument_id in scores
+                    else 0.0
+                ),
+                entry_price=(
+                    scores[refusal.instrument_id].entry_price
+                    if refusal.instrument_id in scores
+                    else None
+                ),
+                stop_price=(
+                    scores[refusal.instrument_id].stop_price
+                    if refusal.instrument_id in scores
+                    else None
+                ),
+                detail=refusal.describe(),
+            )
+            for refusal in plan.refusals
+        ]
+        for entry in plan.declined:
+            blocking = tuple(a.rule_name for a in entry.verdict.assessments if a.blocks)
+            # **The sizer is not a risk rule**, though the engine reports it as
+            # one: `MostRestrictiveEngine` wraps a sizer refusal in a synthetic
+            # REJECT named `sizer` so a verdict always names what bound it.
+            # Measured 2026-11-28 on a 195-name book over 2012-2014, 40 of 82
+            # refusals were the sizer -- a size under the $500 minimum, or no
+            # heat budget left -- and labelling them "risk" would put them in
+            # the same bucket as a breached position or sector limit, which has
+            # a different remedy.
+            rules = tuple(name for name in blocking if name != SIZER_RULE_NAME)
+            by_risk = entry.verdict.decision is RiskDecision.REJECT and bool(rules)
+            declined.append(
+                Declined(
+                    instrument_id=entry.candidate.instrument_id,
+                    stage="risk" if by_risk else "sizing",
+                    reasons=rules if by_risk else (entry.sizing.binding_constraint,),
+                    score=entry.candidate.score.total,
+                    entry_price=entry.candidate.entry_price,
+                    stop_price=entry.candidate.stop_price,
+                    detail=entry.explain(),
+                )
+            )
+
         placed = 0
+        exits = 0
         for signal in plan.exits:
             holding = self._lots.get(signal.instrument_id)
             if holding is None or signal.instrument_id not in bars:
@@ -399,18 +524,51 @@ class LiveShapedSession:
             quantity = quantity.to_integral_value(rounding="ROUND_DOWN")
             if quantity <= 0:
                 continue
-            placed += self._submit(session_date, signal.instrument_id, OrderSide.SELL, quantity)
+            sent = self._submit(session_date, signal.instrument_id, OrderSide.SELL, quantity)
+            placed += sent
+            exits += sent
+        entered = 0
         for entry in plan.entries:
             if entry.quantity <= 0:
                 continue
-            placed += self._submit(
+            whole = entry.quantity.to_integral_value(rounding="ROUND_DOWN")
+            if whole <= 0:
+                # Accepted by sizing and risk, and still not placed: a size
+                # under one share. Silent until 2026-11-28; it is a refusal
+                # like any other and is recorded as one.
+                declined.append(
+                    Declined(
+                        instrument_id=entry.candidate.instrument_id,
+                        stage="rounding",
+                        reasons=("under_one_share",),
+                        score=entry.candidate.score.total,
+                        entry_price=entry.candidate.entry_price,
+                        stop_price=entry.candidate.stop_price,
+                        detail=f"sized at {entry.quantity} shares, which rounds down to none",
+                    )
+                )
+                continue
+            sent = self._submit(
                 session_date,
                 entry.candidate.instrument_id,
                 OrderSide.BUY,
-                entry.quantity.to_integral_value(rounding="ROUND_DOWN"),
+                whole,
                 candidate=entry.candidate,
             )
+            placed += sent
+            entered += sent
+        self._decision = SessionDecision(
+            session_date=session_date,
+            considered=len(eligible),
+            entered=entered,
+            exits=exits,
+            declined=tuple(declined),
+        )
         return placed
+
+    def last_decision(self) -> SessionDecision | None:
+        """The latest session's decision pass, including what it turned down."""
+        return self._decision
 
     def _submit(
         self,

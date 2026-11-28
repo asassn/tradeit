@@ -16,10 +16,13 @@ Everything here is read from three files and computed from nothing else:
   session*, resolved per date. Two securities claiming one ticker shows the id,
   not a guess.
 
-**What the book does not record is said, not hidden.** The run does not yet
-write down the candidates it refused or the entries the risk layer declined.
-A screen that showed only what was bought would look identical whether the
-limits were working or absent, so the page carries that absence by name.
+**What the book refused is shown beside what it bought.** Since 2026-11-28
+the run journals every candidate it turned down -- by the ranker, a risk rule,
+the sizer, or rounding to zero shares -- and one ``decision`` row per session
+whatever it declined. A screen showing only purchases looks the same whether
+the limits work or not. A book written before then has no ``decision`` rows,
+and the page says the refusals were not recorded rather than that there were
+none.
 """
 
 from __future__ import annotations
@@ -32,7 +35,9 @@ from sqlalchemy import bindparam, select, text
 from sqlalchemy.orm import Session
 
 from tradeit.core.enums import PositionStatus
+from tradeit.execution.journal import JournalEntryKind
 from tradeit.storage.tables import (
+    JournalEntry,
     Order,
     Portfolio,
     PortfolioSnapshot,
@@ -44,10 +49,13 @@ __all__ = ["NOT_RECORDED", "paper_payload"]
 
 #: Carried on every response. See the module docstring.
 NOT_RECORDED = (
-    "What the book refused is not recorded yet. The nightly run writes what it "
-    "holds, its orders and its risk at each close, but not the candidates the ranker "
-    "refused or the entries the risk layer declined, so this page cannot show them."
+    "What this book refused was not recorded: it was written before the nightly run "
+    "began journalling the candidates it turned down (2026-11-28), so this page cannot "
+    "tell a session that refused nothing from one whose refusals were never written."
 )
+
+#: How many recent sessions' decisions and refusals the screen carries.
+RECENT_SESSIONS = 10
 
 #: Beside the numbers, never in a footnote.
 CAVEATS = (
@@ -67,6 +75,10 @@ _MARKS = text(
     "where timeframe = '1d' and instrument_id in :ids and session_date <= :d "
     "order by instrument_id, session_date, knowledge_time"
 )
+
+
+def _list(value: object) -> list[object]:
+    return list(value) if isinstance(value, (list, tuple)) else []
 
 
 def _f(value: Decimal | float | None) -> float | None:
@@ -158,7 +170,33 @@ def _portfolio(
         .limit(1)
     ).scalar_one_or_none()
 
-    ids = sorted({int(p.instrument_id) for p in positions} | {int(o.instrument_id) for o in orders})
+    journal = (
+        book.execute(
+            select(JournalEntry)
+            .where(
+                JournalEntry.portfolio_id == pid,
+                JournalEntry.entry_type.in_(
+                    (str(JournalEntryKind.DECISION), str(JournalEntryKind.DECLINED))
+                ),
+            )
+            .order_by(JournalEntry.session_date, JournalEntry.id)
+        )
+        .scalars()
+        .all()
+    )
+    decisions = [j for j in journal if j.entry_type == str(JournalEntryKind.DECISION)]
+    recent_days = sorted({j.session_date for j in decisions})[-RECENT_SESSIONS:]
+    declined_rows = [
+        j
+        for j in journal
+        if j.entry_type == str(JournalEntryKind.DECLINED) and j.session_date in recent_days
+    ]
+
+    ids = sorted(
+        {int(p.instrument_id) for p in positions}
+        | {int(o.instrument_id) for o in orders}
+        | {int(j.instrument_id) for j in declined_rows if j.instrument_id is not None}
+    )
     names = _tickers(corpus, ids, day)
     open_rows = [p for p in positions if p.status == str(PositionStatus.OPEN)]
     marks = _marks(forward, [int(p.instrument_id) for p in open_rows], day)
@@ -255,6 +293,29 @@ def _portfolio(
             for p in reversed(positions)
             if p.status == str(PositionStatus.CLOSED)
         ][:20],
+        # False for a book written before refusals were journalled; the
+        # screen then says "not recorded" rather than "none".
+        "refusals_recorded": bool(decisions),
+        "decisions": [
+            {
+                "session": str(j.session_date),
+                "summary": j.summary,
+                "declined": int(str((j.context or {}).get("declined", 0) or 0)),
+                "undecided": (j.context or {}).get("undecided"),
+            }
+            for j in reversed(decisions[-RECENT_SESSIONS:])
+        ],
+        "refused": [
+            {
+                "session": str(j.session_date),
+                "instrument_id": j.instrument_id,
+                "reference": label(int(j.instrument_id)) if j.instrument_id is not None else "—",
+                "stage": (j.context or {}).get("stage"),
+                "reasons": [str(r) for r in _list((j.context or {}).get("reasons"))],
+                "detail": j.rationale,
+            }
+            for j in reversed(declined_rows)
+        ],
         "marks_from": "forward record" if forward is not None else None,
         "names_from": "corpus" if corpus is not None else None,
     }

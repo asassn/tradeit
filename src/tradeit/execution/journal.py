@@ -69,6 +69,10 @@ class JournalEntryKind(StrEnum):
     #: Trading halted for a portfolio.
     HALT = "halt"
     NOTE = "note"
+    #: One session's decision pass, written **whether or not it declined
+    #: anything**. Without it a session that refused nothing and a session
+    #: whose refusals were never recorded leave the same trace: none.
+    DECISION = "decision"
 
 
 @dataclass(frozen=True, slots=True)

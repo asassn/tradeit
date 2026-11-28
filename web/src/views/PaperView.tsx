@@ -22,11 +22,12 @@ import "./PaperView.css";
  * portfolio the system actually *recorded* — what it holds, the orders still
  * waiting to fill, what it has bought and sold, and its equity since it began.
  *
- * **Two absences are rendered, not omitted.** A book never recorded at a close
- * says so instead of showing zeros, which would read as a book that traded and
- * went flat. And the book does not yet record what it *refused*; a page showing
- * only purchases looks the same whether the limits work or not, so that gap is
- * named on screen.
+ * **What it refused sits beside what it bought.** A page of purchases alone
+ * looks the same whether the limits work or not, so every candidate the run
+ * turned down is listed with the stage that refused it and every reason. A
+ * book never recorded at a close says so instead of showing zeros, and a book
+ * written before refusals were journalled says they were *not recorded*,
+ * which is a different fact from *none*.
  */
 export function PaperView() {
   const { data, error, loading } = useAsync(getPaper, []);
@@ -62,16 +63,18 @@ export function PaperView() {
       />
       <div className="paper__books">
         {data.portfolios.map((book) => (
-          <Book key={book.name} book={book} />
+          <Book key={book.name} book={book} notRecorded={data.not_recorded} />
         ))}
       </div>
-      <Caution title="Not recorded: what the book refused">{data.not_recorded}</Caution>
       <Provenance lines={data.caveats} summary="What this book is worth" />
     </>
   );
 }
 
-function Book({ book }: { book: PaperBook }) {
+/** `heat_limit_exceeded` reads as a phrase; the raw token does not. */
+const humanise = (s: string) => s.replace(/_/g, " ");
+
+function Book({ book, notRecorded }: { book: PaperBook; notRecorded: string }) {
   const heading = (
     <h2 className="paper__title">
       {book.name} <Pill tone="neutral">{book.mode}</Pill>
@@ -90,6 +93,8 @@ function Book({ book }: { book: PaperBook }) {
   const inFlight = book.in_flight ?? [];
   const recent = book.recent_orders ?? [];
   const closed = book.closed ?? [];
+  const refused = book.refused ?? [];
+  const decisions = book.decisions ?? [];
   const drawdown = book.drawdown_pct ?? null;
 
   return (
@@ -188,6 +193,49 @@ function Book({ book }: { book: PaperBook }) {
           <OrderRow key={o.client_order_id} order={o} />
         ))}
       </Section>
+
+      {/* Beside what it bought, because a page of purchases alone looks the
+          same whether the limits work or not. */}
+      {book.refusals_recorded ? (
+        <Section
+          title="Refused"
+          count={refused.length}
+          empty={`Nothing refused in the last ${decisions.length} session${
+            decisions.length === 1 ? "" : "s"
+          }.`}
+        >
+          {refused.map((r, i) => (
+            <div className="paper__row" key={`${r.session}-${r.instrument_id ?? i}-${i}`}>
+              <span className="paper__name">{r.reference}</span>
+              <Pill tone={r.stage === "risk" || r.stage === "ranker" ? "critical" : "warning"}>
+                {r.stage ?? "unknown stage"}
+              </Pill>
+              {r.reasons.map((reason) => (
+                <Pill key={reason} tone="neutral">
+                  {humanise(reason)}
+                </Pill>
+              ))}
+              <span className="paper__dim">
+                {r.session}
+                {r.detail ? ` · ${r.detail}` : ""}
+              </span>
+            </div>
+          ))}
+        </Section>
+      ) : (
+        <Caution title="Not recorded: what the book refused">{notRecorded}</Caution>
+      )}
+
+      {decisions.length > 0 && (
+        <Section title="Each session" count={decisions.length} empty="">
+          {decisions.map((d) => (
+            <div className="paper__row" key={d.session}>
+              <span className="paper__name">{d.session}</span>
+              <span className="paper__dim">{d.summary}</span>
+            </div>
+          ))}
+        </Section>
+      )}
 
       {closed.length > 0 && (
         <Section title="Closed" count={closed.length} empty="">

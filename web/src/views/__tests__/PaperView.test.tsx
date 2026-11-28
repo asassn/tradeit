@@ -119,9 +119,50 @@ describe("PaperView", () => {
     expect(screen.getByText(/stop \$45/)).toBeTruthy();
   });
 
-  it("says on screen that refusals are not recorded", async () => {
-    show([book()]);
+  it("says refusals were not recorded for a book written before they were", async () => {
+    show([book({ refusals_recorded: false })]);
     await waitFor(() => expect(screen.getByText(/Not recorded: what the book refused/)).toBeTruthy());
+    expect(screen.queryByText(/Nothing refused/)).toBeNull();
+  });
+
+  it("lists each refusal with the stage that refused it and every reason", async () => {
+    show([
+      book({
+        refusals_recorded: true,
+        decisions: [
+          { session: "2026-12-01", summary: "3 considered, 1 entered, 0 exit(s), 2 declined", declined: 2, undecided: null },
+        ],
+        refused: [
+          {
+            session: "2026-12-01",
+            instrument_id: 9,
+            reference: "CCC",
+            stage: "risk",
+            reasons: ["portfolio_heat", "max_positions"],
+            detail: "portfolio_heat: over 6%",
+          },
+        ],
+      }),
+    ]);
+    await waitFor(() => expect(screen.getByText("CCC")).toBeTruthy());
+    expect(screen.getByText(/Refused · 1/)).toBeTruthy();
+    expect(screen.getByText("risk")).toBeTruthy();
+    expect(screen.getByText("portfolio heat")).toBeTruthy();
+    expect(screen.getByText("max positions")).toBeTruthy();
+    expect(screen.queryByText(/Not recorded: what the book refused/)).toBeNull();
+  });
+
+  it("says nothing was refused only when the sessions were recorded", async () => {
+    show([
+      book({
+        refusals_recorded: true,
+        decisions: [
+          { session: "2026-12-01", summary: "0 considered, 0 entered, 0 exit(s), 0 declined", declined: 0, undecided: null },
+        ],
+        refused: [],
+      }),
+    ]);
+    await waitFor(() => expect(screen.getByText(/Nothing refused in the last 1 session\./)).toBeTruthy());
   });
 
   it("names the failure when the book is not attached", async () => {

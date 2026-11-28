@@ -85,6 +85,7 @@ from tradeit.observability.portfolio_record import (
     load_open_orders,
     load_portfolio_state,
     portfolio_named,
+    record_decision,
     record_portfolio,
     record_portfolio_snapshot,
     record_risk_snapshot,
@@ -467,6 +468,7 @@ def main() -> int:
     halted_on: dt.date | None = None
     quiet = 0
     opened = updated = closed = 0
+    refused = 0
     written = 0
     for session_date in sessions:
         bars = data.bars(session_date)
@@ -506,6 +508,12 @@ def main() -> int:
                 driver.intended_stops(),
                 decided_at=dt.datetime.combine(session_date, dt.time(20), tzinfo=dt.UTC),
             )
+            decision = driver.last_decision()
+            if decision is not None:
+                # What the session turned down, beside what it did. The two
+                # belong to one transaction: a book that recorded the trades
+                # and lost the refusals would look more decisive than it was.
+                refused += record_decision(record, portfolio_id, decision).declined
             record_portfolio_snapshot(record, state, session_date=session_date, peak_equity=peak)
             record_risk_snapshot(
                 record,
@@ -547,6 +555,7 @@ def main() -> int:
         print(
             f"\n  {written:,} sessions written to {args.record} as portfolio {portfolio_id}\n"
             f"    positions: {opened:,} opened, {updated:,} updated, {closed:,} closed\n"
+            f"    declined : {refused:,} candidate(s), each journalled with its reason\n"
             f"    peak equity {peak_text}"
         )
         print(

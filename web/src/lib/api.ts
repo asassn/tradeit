@@ -645,8 +645,29 @@ export interface PaperBook {
   in_flight?: PaperOrder[];
   recent_orders?: PaperOrder[];
   closed?: PaperClosed[];
+  /** False for a book written before refusals were journalled. */
+  refusals_recorded?: boolean;
+  decisions?: PaperDecision[];
+  refused?: PaperRefusal[];
   marks_from?: string | null;
   names_from?: string | null;
+}
+
+export interface PaperDecision {
+  session: string;
+  summary: string;
+  declined: number;
+  undecided: string | null;
+}
+
+export interface PaperRefusal {
+  session: string;
+  instrument_id: number | null;
+  reference: string;
+  /** ranker · risk · sizing · rounding */
+  stage: string | null;
+  reasons: string[];
+  detail: string | null;
 }
 
 export interface PaperPayload {

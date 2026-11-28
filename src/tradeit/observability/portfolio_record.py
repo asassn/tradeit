@@ -70,7 +70,8 @@ from tradeit.execution.base import OrderRequest
 # SQLAlchemy out of the backtest engine's import graph. `LadderState` is
 # imported rather than re-declared so the thing written and the thing resumed
 # cannot drift apart.
-from tradeit.execution.live_shape import LadderState
+from tradeit.execution.journal import JournalEntryKind, record_entry
+from tradeit.execution.live_shape import LadderState, SessionDecision
 from tradeit.execution.paper import PaperOrderStatus
 from tradeit.observability.record import record_order
 from tradeit.portfolio.base import PortfolioState, PositionState
@@ -78,6 +79,7 @@ from tradeit.risk.base import RiskSnapshot as RiskSnapshotValue
 from tradeit.storage.tables import Order, Portfolio, PortfolioSnapshot, Position, RiskSnapshot
 
 __all__ = [
+    "DecisionRecord",
     "OrderSync",
     "PositionSync",
     "RecordedOrder",
@@ -87,6 +89,7 @@ __all__ = [
     "load_open_orders",
     "load_portfolio_state",
     "portfolio_named",
+    "record_decision",
     "record_portfolio",
     "record_portfolio_snapshot",
     "record_position",
@@ -699,3 +702,76 @@ def load_open_orders(session: Session, portfolio_id: int) -> tuple[RecordedOrder
             )
         )
     return tuple(out)
+
+
+# -- what the session decided against ----------------------------------------
+
+#: Who writes these rows: the paper run, not a person.
+DECISION_AUTHOR = "paper-run"
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionRecord:
+    """What one session's write put in the journal."""
+
+    declined: int
+
+
+def record_decision(
+    session: Session, portfolio_id: int, decision: SessionDecision
+) -> DecisionRecord:
+    """Write one session's decision pass, and each candidate it turned down.
+
+    **Through `record_entry`, the journal's one writer**, into
+    ``journal_entries`` -- the table whose ``declined`` kind exists so "the
+    refusals are evidence about the system and the journal is where they
+    survive". No new table: `observability/record.py` records that a
+    ``risk_verdicts`` table was proposed and rejected, and this needs nothing
+    the journal lacks.
+
+    **One ``decision`` row per session, whatever it declined.** Without it a
+    session that refused nothing and a session never recorded both leave no
+    row, and the screen could not say which it was looking at. Then one
+    ``declined`` row per candidate, naming the stage and every reason.
+    """
+    if decision.undecided is not None:
+        summary = f"decided nothing: {decision.undecided}"
+    else:
+        summary = (
+            f"{decision.considered} considered, {decision.entered} entered, "
+            f"{decision.exits} exit(s), {len(decision.declined)} declined"
+        )
+    record_entry(
+        session,
+        kind=JournalEntryKind.DECISION,
+        session_date=decision.session_date,
+        portfolio_id=portfolio_id,
+        summary=summary[:512],
+        context={
+            "considered": decision.considered,
+            "entered": decision.entered,
+            "exits": decision.exits,
+            "declined": len(decision.declined),
+            "undecided": decision.undecided,
+        },
+        author=DECISION_AUTHOR,
+    )
+    for item in decision.declined:
+        record_entry(
+            session,
+            kind=JournalEntryKind.DECLINED,
+            session_date=decision.session_date,
+            portfolio_id=portfolio_id,
+            instrument_id=item.instrument_id,
+            summary=f"declined by {item.stage}: {', '.join(item.reasons) or 'unspecified'}"[:512],
+            rationale=item.detail,
+            context={
+                "stage": item.stage,
+                "reasons": list(item.reasons),
+                "score": item.score,
+                "entry_price": item.entry_price,
+                "stop_price": item.stop_price,
+            },
+            author=DECISION_AUTHOR,
+        )
+    return DecisionRecord(declined=len(decision.declined))

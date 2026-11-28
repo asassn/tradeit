@@ -43,8 +43,24 @@ It shows equity since inception, cash, drawdown, heat, the holdings marked at
 the last captured close, orders waiting to fill, recent orders and closed
 positions. The book is opened read-only at the driver. A book with no close
 recorded says so rather than showing zeros, a holding with no captured price
-shows a dash rather than its cost, and an ambiguous ticker shows its id. **The
-book does not record what it refused**, and the page says so by name.
+shows a dash rather than its cost, and an ambiguous ticker shows its id.
+
+**What it refused is recorded and shown** (added the same day). Each session
+journals one `decision` row — candidates considered, entered, exits, declined
+— and one `declined` row per candidate turned down, naming the stage and every
+reason: the **ranker**, a **risk** rule, the **sizer**, or **rounding** to zero
+shares. The `decision` row is written even when nothing was declined, so the
+page can say "nothing refused" only when that was recorded; a book written
+before then says the refusals were *not recorded*. Through `record_entry`, the
+journal's one writer, into `journal_entries` — no new table.
+
+Measured on a 195-name book over 2012-2014: **82 refusals**, 42 by risk rules
+(24 position limit, 11 sector limit, 7 both) and 40 by the sizer (39 out of heat
+budget, 1 liquidity). The engine reports a sizer refusal as a REJECT named
+`sizer`; it is recorded as **sizing**, because a full book and a size too small
+to place have different remedies. Recording changed no decision: final equity
+124,305.08 with and without it. On the forward book's first eight scratch
+sessions nothing was refused — every candidate was bought.
 
 Or inspect it with `tradeit plan --book out/paper_swing.sqlite --portfolio
 swing-paper --forward out/paper_backfill.sqlite --forward out/forward.sqlite
