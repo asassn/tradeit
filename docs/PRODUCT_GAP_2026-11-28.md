@@ -199,3 +199,46 @@ From your plugin catalog, reviewed 2026-11-28:
 
 **Recommended: Dashboard Design + frontend-design.** Review with the first,
 build with the second. Both are free plugins; nothing is purchased.
+
+---
+
+## Addendum, later the same day: the review, and what was fixed
+
+Phase A step 2 ran: the Dashboard Design review, on the rendered dashboard at
+desktop and phone width, in light and dark, against this document. Nineteen
+findings, ranked. The owner chose to fix the seven "must fix" ones; the text
+above is left as it was written.
+
+**Fixed (must fix):**
+
+1. The return no longer stands alone. Beside it: holding every stock the book
+   could pick, in equal amounts, from the same captured prices, with the line
+   drawn on the chart. "Unproven strategy" now sits under the book's name
+   rather than in a collapsed footer.
+2. The home screen is **Today**: the plan's shape (holds, at the next open,
+   refused at the last close) over the recorded paper book, with its date and
+   a warning when it is not current. The declared-portfolio screen is renamed
+   **What-if plan**, moved under Research, and carries its own age (the
+   example file was about 15 weeks old).
+3. Old prices carry their age. The stock page's heading shows the newest
+   captured close, the valuation tab says which close its figures use and how
+   old that is, and the yield chart ends on a date instead of "today".
+4. Decisions no longer opens on an error. The decision record predates
+   migration 0023, and the session read now names only columns every record
+   has.
+5. Capture health counts sessions missed on the exchange calendar. It now
+   reads "Not captured: 2026-11-27" where it read "within the 4-day window,
+   the agent working".
+6. On a phone, holdings are two lines each, with gain first; nothing runs off
+   the right edge.
+7. Text contrast passes 4.5:1 in both themes. Status colours used as words
+   now have their own darker "-ink" tokens.
+
+**Still open, in rank order (should fix, then nice to have):** menu
+organised by database rather than the five things you do; database plumbing in
+the top bar; closed trades without exit or result; refusals repeated as raw
+engine text; a stock page that says nothing about the portfolio or horizons;
+missing valuations named by XBRL tag; engineer numbers and IDs (raw scores,
+"Instrument 969", "39.00" shares, rule class names); five full-width cards
+before the chart on a phone; then clock-time stamps, chart axes and the theme
+controls' placement. (The plan's full file path went with item 2.)

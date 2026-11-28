@@ -29,13 +29,15 @@ from __future__ import annotations
 
 import datetime as dt
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import bindparam, select, text
 from sqlalchemy.orm import Session
 
+from tradeit.api.freshness import due_sessions_after
 from tradeit.core.enums import PositionStatus
 from tradeit.execution.journal import JournalEntryKind
+from tradeit.forward.discontinuity import find_discontinuities
 from tradeit.storage.tables import (
     JournalEntry,
     Order,
@@ -45,7 +47,7 @@ from tradeit.storage.tables import (
     RiskSnapshot,
 )
 
-__all__ = ["NOT_RECORDED", "paper_payload"]
+__all__ = ["HEADLINE_CAVEAT", "NOT_RECORDED", "paper_payload"]
 
 #: Carried on every response. See the module docstring.
 NOT_RECORDED = (
@@ -65,6 +67,12 @@ CAVEATS = (
     "system has a validated edge (ADR-0040), so the book is evidence that the "
     "machinery operates, not that it profits.",
 )
+
+#: The one caveat shown at the top of the page, next to the book's name.
+#: The return figure is the first thing a reader sees, and until 2026-11-28
+#: the sentence saying the strategy is unproven sat in a collapsed section at
+#: the foot of the page, where nobody reading the figure would find it.
+HEADLINE_CAVEAT = "Unproven strategy: this book shows the machinery works, not that it makes money."
 
 _TICKERS = text(
     "select security_id, alias_value from symbol_aliases where alias_kind = 'ticker' "
@@ -117,6 +125,109 @@ def _marks(
             dt.date.fromisoformat(str(session_date)[:10]),
         )
     return out
+
+
+_UNIVERSE_CLOSES = text(
+    "select instrument_id, session_date, close from ohlcv_bars "
+    "where timeframe = '1d' and session_date >= :first and session_date <= :last "
+    "order by instrument_id, session_date, knowledge_time"
+)
+
+
+class _Close(NamedTuple):
+    instrument_id: int
+    session_date: dt.date
+    close: Decimal
+
+
+def _benchmark(forward: Session | None, first: dt.date, sessions: list[dt.date]) -> dict[str, Any]:
+    """Equal-weight buy-and-hold of every stock the book could have picked.
+
+    **The comparison the book's return needs, and the one the research asked.**
+    145 trials found nothing that beat simply holding the stocks (ADR-0040), so
+    a return shown without that comparison invites exactly the conclusion the
+    research ruled out. The universe is the forward record's: the paper run
+    reads its prices from the same capture, so the benchmark holds the same
+    stocks at the same closes the book was offered.
+
+    Bought at the close of the book's first recorded session, the first close
+    it could act on, in equal dollars, and never rebalanced. A stock that stops
+    printing is held at its last close. Price return only: dividends are left
+    out.
+
+    **A stock with an unexplained jump is left out, as the book leaves it out.**
+    The capture stores raw prints and holds no corporate actions, so a 2-for-1
+    split arrives as a 50% fall. The paper run refuses any security with a
+    session-to-session move of at least ``DISCONTINUITY_RATIO``
+    (`tradeit.forward.paper_data`); the benchmark applies the same rule, so it
+    neither books a split as a loss nor holds a stock the book could not pick.
+    The count left out is reported. A split smaller than the ratio (a 3-for-2)
+    still gets through, on both sides alike -- CLAUDE.md limitation (3).
+
+    Rejected: an index fund. The capture holds none, buying one would be a
+    purchase, and an index of other stocks answers a different question from
+    "was picking among these better than holding all of them".
+
+    Fails closed. No forward record, or no captured close on the first session,
+    returns the reason rather than a number.
+    """
+    if forward is None:
+        return {"available": False, "note": "no forward record attached, so no prices to hold"}
+    last = sessions[-1]
+    rows = forward.execute(
+        _UNIVERSE_CLOSES, {"first": first.isoformat(), "last": last.isoformat()}
+    ).all()
+    series: dict[int, dict[dt.date, float]] = {}
+    for instrument_id, session_date, close in rows:
+        # Ordered by revision, so the latest one written wins.
+        series.setdefault(int(instrument_id), {})[dt.date.fromisoformat(str(session_date)[:10])] = (
+            float(close)
+        )
+    priced = {i: closes for i, closes in series.items() if closes.get(first, 0) > 0}
+    jumped = {
+        finding.instrument_id
+        for finding in find_discontinuities(
+            _Close(i, day, Decimal(str(close)))
+            for i, closes in priced.items()
+            for day, close in closes.items()
+        )
+    }
+    held = {i: closes for i, closes in priced.items() if i not in jumped}
+    if not held:
+        return {
+            "available": False,
+            "note": f"the forward record has no closing prices for {first}, so nothing to hold",
+        }
+    # Each stock's value relative to its first close, carried forward over
+    # sessions it did not print.
+    levels: list[float] = []
+    carried = {i: 1.0 for i in held}
+    for day in sessions:
+        for i, closes in held.items():
+            if day in closes:
+                carried[i] = closes[day] / closes[first]
+        levels.append(sum(carried.values()) / len(carried))
+    return {
+        "available": True,
+        "stocks": len(held),
+        "left_out": len(jumped),
+        "from_session": str(first),
+        "return": levels[-1] - 1,
+        "history": [
+            {"session": str(day), "level": level}
+            for day, level in zip(sessions, levels, strict=True)
+        ],
+        "note": (
+            f"{len(held)} stocks bought in equal amounts at the {first} close and held; "
+            "price return, dividends left out"
+            + (
+                f"; {len(jumped)} left out for a price jump the record cannot explain "
+                "(an unrecorded split looks like one), as the book leaves them out"
+                if jumped
+                else ""
+            )
+        ),
+    }
 
 
 def _portfolio(
@@ -249,9 +360,23 @@ def _portfolio(
         }
 
     initial = row.initial_capital
+    behind, missed = due_sessions_after(day)
+    first_equity = snapshots[0].equity
     return {
         **base,
         "recorded": True,
+        # How many trading sessions have closed since this book's last one.
+        # The screen is titled "Today"; a book that is not current says so.
+        "sessions_behind": behind,
+        "missed_sessions": missed,
+        # From the first recorded close, the same starting point as the
+        # benchmark, so the two numbers are measured over the same window.
+        "return_since_first_session": (
+            float(last.equity / first_equity - 1) if first_equity and first_equity > 0 else None
+        ),
+        "benchmark": _benchmark(
+            forward, snapshots[0].session_date, [s.session_date for s in snapshots]
+        ),
         "first_session": str(snapshots[0].session_date),
         "last_session": str(day),
         "sessions_recorded": len(snapshots),
@@ -331,5 +456,6 @@ def paper_payload(
         "generated_at": dt.datetime.now(dt.UTC).isoformat(),
         "portfolios": [_portfolio(book, row, corpus, forward) for row in rows],
         "not_recorded": NOT_RECORDED,
+        "headline_caveat": HEADLINE_CAVEAT,
         "caveats": list(CAVEATS),
     }

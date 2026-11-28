@@ -48,7 +48,12 @@ export function CaptureHealthView() {
   }
 
   const age = data.age_days ?? 0;
-  const stale = data.stale === true;
+  const missed = data.missed_count ?? 0;
+  // **Behind means a session was missed, on the exchange calendar.** The
+  // four-day age rule alone read "within the window, the agent working" on
+  // 2026-11-28 while Friday 27 November had never been asked for. The age
+  // rule still catches a record nobody can date against the calendar.
+  const stale = missed > 0 || data.stale === true;
 
   return (
     <>
@@ -60,33 +65,44 @@ export function CaptureHealthView() {
       <Card>
         <div className="hero">
           <div>
-            <div className="hero__cap">Most recent ask</div>
+            <div className="hero__cap">Sessions missed</div>
             <div
               className="hero__big num"
-              style={stale ? { color: "var(--critical)" } : undefined}
+              style={stale ? { color: "var(--critical-ink)" } : undefined}
             >
-              {age < 1
-                ? `${Math.round(age * 24)}h ago`
-                : `${age.toFixed(1)} days ago`}
+              {missed === 0 ? "None" : missed}
             </div>
-            <p className="hero__ctx">{data.liveness_note}</p>
+            <p className="hero__ctx">
+              Last session captured: {data.last_session ?? "—"}. Most recent ask{" "}
+              {age < 1 ? `${Math.round(age * 24)} hours` : `${age.toFixed(1)} days`} ago.
+            </p>
           </div>
           <div>
             {/* Status never rests on colour alone: the verdict is a sentence
                 as well, because a red number read at a glance by somebody who
                 does not know the threshold means nothing. */}
-            {stale ? (
+            {missed > 0 ? (
+              <Caution
+                title={
+                  data.missed_sessions && data.missed_sessions.length > 0
+                    ? `Not captured: ${data.missed_sessions.join(", ")}`
+                    : `${missed} sessions not captured`
+                }
+              >
+                Trading sessions have closed since {data.last_session} and the
+                nightly capture has not asked about them. It asks at 22:10 and a
+                Mac asleep then misses the run; the next run that happens asks
+                for the missed sessions again, so nothing is lost if it runs
+                soon. The paper book does not advance until it does.
+              </Caution>
+            ) : stale ? (
               <Caution title="The agent appears to have stopped">
                 Nothing has been asked for longer than {data.stale_after_days} days.
-                The capture runs on trading sessions, so a Friday ask is three
-                days old by Monday and that is normal — beyond that, a session
-                was missed.
               </Caution>
             ) : (
               <p className="hero__ctx">
-                Within the {data.stale_after_days}-day window. The capture runs
-                on trading sessions, so an ask up to three days old over a
-                weekend is the agent working, not failing.
+                Up to date: every session that has closed has been asked
+                about. Weekends and market holidays are not counted.
               </p>
             )}
           </div>

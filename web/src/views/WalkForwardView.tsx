@@ -73,7 +73,7 @@ export function WalkForwardView() {
             <div className="hero__cap">Windows keeping half the edge</div>
             <div
               className="hero__big num"
-              style={share < 0.5 ? { color: "var(--serious)" } : undefined}
+              style={share < 0.5 ? { color: "var(--serious-ink)" } : undefined}
             >
               {clearing} of {data.resolved_count}
             </div>
@@ -154,7 +154,7 @@ export function WalkForwardView() {
                     className="r"
                     style={
                       (w.out_of_sample.cagr ?? 0) < 0
-                        ? { color: "var(--critical)" }
+                        ? { color: "var(--critical-ink)" }
                         : undefined
                     }
                   >

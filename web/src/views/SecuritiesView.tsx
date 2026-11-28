@@ -6,6 +6,7 @@ import {
   Unresolved,
 } from "@/components/Absence";
 import { Figure, formatFigure } from "@/components/Figure";
+import { Age, sessionsOld } from "@/components/Freshness";
 import {
   Card,
   Empty,
@@ -107,6 +108,15 @@ export function SecuritiesView() {
           : `Cheaper than ${pct}% of its own ${size} observations since ${since}.`;
   }
 
+  // **The newest price the system holds goes in the heading.** The corpus
+  // ends where its last load ended; the nightly capture runs to last night.
+  // The valuation keeps its own price below, because every multiple on the
+  // tab was computed from it.
+  const capture = data.latest_capture ?? null;
+  const newer =
+    capture !== null && data.price !== undefined && capture.session > data.price.session;
+  const shown = !data.available ? null : newer ? capture : (data.price ?? null);
+
   const decline = data.quality?.find((q) => q.name === "free_cash_flow_declining");
   const mid = data.implied_growth?.[Math.floor((data.implied_growth.length ?? 1) / 2)];
 
@@ -128,13 +138,16 @@ export function SecuritiesView() {
           </>
         }
         aside={
-          data.available && data.price ? (
+          shown ? (
             <>
               <div style={{ font: "600 24px/1.2 var(--font)", letterSpacing: "-0.02em" }}>
-                <Figure value={data.price.close} kind="money" />
+                <Figure value={shown.close} kind="money" />
               </div>
+              {/* The date, and how old it is, every time: a price with only a
+                  date is read as today's. */}
               <div style={{ color: "var(--ink-3)", font: "var(--t-caption)" }}>
-                {data.price.session}
+                {newer ? "last captured close · " : "close · "}
+                {shown.session} <Age sessions={shown.sessions_behind} />
               </div>
             </>
           ) : undefined
@@ -181,6 +194,16 @@ export function SecuritiesView() {
 
       {tab === "valuation" && data.available && (
         <>
+          {data.price && (data.price.sessions_behind ?? 0) > 0 && (
+            <Caution title={`These figures use the ${data.price.session} close`}>
+              {formatFigure(data.price.close, "money")} on {data.price.session},{" "}
+              {sessionsOld(data.price.sessions_behind ?? 0)}: the research corpus
+              ends there.
+              {newer && capture
+                ? ` The latest captured close is ${formatFigure(capture.close, "money")} on ${capture.session}; the multiples here were computed at the earlier price.`
+                : ""}
+            </Caution>
+          )}
           {data.fcf_yield !== null && data.fcf_yield !== undefined && (
             <Card>
               <div className="hero">
@@ -191,7 +214,11 @@ export function SecuritiesView() {
                   </div>
                   <p className="hero__ctx">{context}</p>
                 </div>
-                <YieldChart series={history} current={data.fcf_yield} />
+                <YieldChart
+                  series={history}
+                  current={data.fcf_yield}
+                  asOf={data.price?.session ?? data.as_of ?? null}
+                />
               </div>
             </Card>
           )}

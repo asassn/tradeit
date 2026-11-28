@@ -347,6 +347,33 @@ class DecisionChain:
         return "\n".join(lines)
 
 
+#: The order columns every schema generation has. Migration 0023 added
+#: `intended_stop_price`; anything added later belongs here only once every
+#: record that will be read has it.
+ORDER_COLUMNS_IN_EVERY_SCHEMA = (
+    Order.id,
+    Order.portfolio_id,
+    Order.position_id,
+    Order.instrument_id,
+    Order.client_order_id,
+    Order.broker_order_id,
+    Order.side,
+    Order.order_type,
+    Order.time_in_force,
+    Order.status,
+    Order.quantity,
+    Order.filled_quantity,
+    Order.limit_price,
+    Order.stop_price,
+    Order.intent,
+    Order.submitted_at,
+    Order.completed_at,
+    Order.rejection_reason,
+    Order.run_manifest_id,
+    Order.created_at,
+)
+
+
 def reconstruct(session: Session, portfolio_id: int, session_date: dt.date) -> DecisionChain:
     """Walk one session's decisions, and name the links that hold nothing.
 
@@ -388,7 +415,14 @@ def reconstruct(session: Session, portfolio_id: int, session_date: dt.date) -> D
     day_end = day_start + dt.timedelta(days=1)
     orders = tuple(
         session.execute(
-            select(Order).where(
+            # Named columns, for the reason the scores above name theirs: a
+            # record written before migration 0023 has no
+            # `intended_stop_price`, and selecting the whole entity failed at
+            # the driver -- so the Decisions screen opened on a 500 for every
+            # session of the decision record. The chain does not read it.
+            select(Order)
+            .options(load_only(*ORDER_COLUMNS_IN_EVERY_SCHEMA))
+            .where(
                 Order.portfolio_id == portfolio_id,
                 Order.submitted_at >= day_start,
                 Order.submitted_at < day_end,

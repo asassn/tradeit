@@ -830,6 +830,44 @@ def test_every_route_answers_on_a_record_older_than_the_horizon_split(
         assert client.get(path).status_code == 200, path
 
 
+def _drop_columns_added_after_the_real_record(dsn: str) -> None:
+    """The shape of `TradeItData/out/decision_record.sqlite`, measured 2026-11-28.
+
+    Besides the horizon columns, it predates migration 0023
+    (`orders.intended_stop_price`) and the position-state columns. Opening
+    the dashboard on it, the Decisions screen answered 500 for its default
+    session -- `select(Order)` asked for `intended_stop_price` -- and the page
+    showed "/sessions/2016-12-28 → 500" as its whole content.
+    """
+    _drop_horizon_columns(dsn)
+    engine = create_engine(dsn, future=True)
+    with engine.begin() as connection:
+        connection.exec_driver_sql("alter table orders drop column intended_stop_price")
+        for column in ("highest_since_entry", "sessions_held", "partial_profit_taken"):
+            connection.exec_driver_sql(f"alter table positions drop column {column}")
+
+
+def test_every_route_answers_on_the_oldest_record_in_use(record: str) -> None:
+    """The sweep above, on every column the real record lacks rather than the
+    two noticed first -- the same lesson, learned a second time."""
+    _populate(record)
+    _drop_columns_added_after_the_real_record(record)
+    client = TestClient(create_app(record))
+    for path in (
+        "/",
+        "/health",
+        "/runs",
+        "/sessions",
+        f"/sessions/{SESSION.isoformat()}",
+        "/instruments",
+        "/instruments/7/panel",
+        "/instruments/7/scores",
+    ):
+        assert client.get(path).status_code == 200, path
+    body = client.get(f"/sessions/{SESSION.isoformat()}").json()
+    assert body["orders"], "the session's orders are still read, not silently dropped"
+
+
 def test_a_health_check_never_fails_on_a_schema_variation(record: str) -> None:
     """A health check that 500s is the least useful failure available.
 

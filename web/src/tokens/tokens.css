@@ -45,7 +45,9 @@
      which is the job of weight and size. */
   --ink: #0b0b0b;
   --ink-2: #52514e;
-  --ink-3: #898781;
+  /* Was #898781, which measured 3.2–3.6:1 on the light planes at 11–12px —
+     below 4.5:1 for the captions it is used for. Measured 2026-11-28. */
+  --ink-3: #6b6963;
   --on-fill: #ffffff;
   --on-fill-dark: #0b0b0b; /* for yellow and warning fills only */
 
@@ -75,6 +77,18 @@
   --serious-wash: #fdeee7;
   --critical-wash: #fbeced;
   --delta-up: #006300;
+
+  /* ---- status as TEXT -------------------------------------------------
+     The status colours above are for fills, rules and icons, where a label
+     carries the meaning. Used as the colour of words they fail: on
+     2026-11-28 "over the 6% limit — entries are refused", the most important
+     warning on the plan, measured 2.6:1 on the light surface. Words take
+     these instead — the same hue, dark enough to read (≥4.5:1 on every
+     light plane). Rejected: darkening the status colours themselves, which
+     the palette validation fixes and which would muddy every fill. */
+  --good-ink: #0b7a0b;
+  --serious-ink: #a84a1c;
+  --critical-ink: #b42d2d;
 
   /* ---- series: fixed order, assigned by entity, NEVER cycled ----------
      A ninth series is not a generated hue: it folds into "Other", becomes
@@ -205,7 +219,7 @@
     --sunken: #131313;
     --ink: #f0efec;
     --ink-2: #c3c2b7;
-    --ink-3: #898781;
+    --ink-3: #939189; /* #898781 measured 4.4:1 on --raise */
     --on-fill: #ffffff;
     --on-fill-dark: #0b0b0b;
     --line: #2c2c2a;
@@ -222,6 +236,10 @@
     --warning-wash: #251c0d;
     --serious-wash: #241610;
     --critical-wash: #231011;
+    --good-ink: #0ca30c;
+    --serious-ink: #ec835a;
+    /* #d03b3b measured 3.6:1 as 11px text on the dark surface. */
+    --critical-ink: #e86a6a;
     --delta-up: #0ca30c;
     --series-1: #3987e5;
     --series-2: #d95926;
@@ -255,7 +273,7 @@
   --sunken: #131313;
   --ink: #f0efec;
   --ink-2: #c3c2b7;
-  --ink-3: #898781;
+  --ink-3: #939189;
   --on-fill: #ffffff;
   --on-fill-dark: #0b0b0b;
   --line: #2c2c2a;
@@ -272,6 +290,10 @@
   --warning-wash: #251c0d;
   --serious-wash: #241610;
   --critical-wash: #231011;
+  --good-ink: #0ca30c;
+  --serious-ink: #ec835a;
+  /* #d03b3b measured 3.6:1 as 11px text on the dark surface. */
+  --critical-ink: #e86a6a;
   --delta-up: #0ca30c;
   --series-1: #3987e5;
   --series-2: #d95926;

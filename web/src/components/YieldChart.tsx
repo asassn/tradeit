@@ -17,9 +17,13 @@ import "./YieldChart.css";
 export function YieldChart({
   series,
   current,
+  asOf,
 }: {
   series: readonly { session: string; value: number }[];
   current: number;
+  /** The session the current value was measured on. Never "today": on
+      2026-11-28 the axis said "today" over a 4 September price. */
+  asOf: string | null;
 }) {
   if (series.length < 2) return null;
 
@@ -52,7 +56,7 @@ export function YieldChart({
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Free cash flow yield from ${firstYear} to today, ranging ${formatFigure(lo, "percent")} to ${formatFigure(hi, "percent")}, now ${formatFigure(current, "percent")}`}
+        aria-label={`Free cash flow yield from ${firstYear} to ${asOf ?? "the last measurement"}, ranging ${formatFigure(lo, "percent")} to ${formatFigure(hi, "percent")}, now ${formatFigure(current, "percent")}`}
       >
         <defs>
           <linearGradient id="yc-fill" x1="0" x2="0" y1="0" y2="1">
@@ -98,7 +102,7 @@ export function YieldChart({
         <span className="yc__range">
           {formatFigure(lo, "percent")} – {formatFigure(hi, "percent")}
         </span>
-        <span>today</span>
+        <span>{asOf ?? "latest"}</span>
       </figcaption>
     </figure>
   );

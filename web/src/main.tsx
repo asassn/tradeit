@@ -30,8 +30,11 @@ const router = createHashRouter([
     children: [
       // **The paper book is home**: the portfolio the system recorded,
       // ahead of the plan for one an operator declares.
-      { index: true, element: <Navigate to="/paper" replace /> },
-      { path: "paper", element: <PaperView /> },
+      { index: true, element: <Navigate to="/today" replace /> },
+      { path: "today", element: <PaperView /> },
+      // The address the home screen had until 2026-11-28; kept so a saved
+      // link still lands on it.
+      { path: "paper", element: <Navigate to="/today" replace /> },
       { path: "plan", element: <PlanView /> },
       { path: "securities", element: <SecuritiesView /> },
       { path: "securities/:securityId", element: <SecuritiesView /> },
@@ -41,7 +44,7 @@ const router = createHashRouter([
       { path: "decisions", element: <DecisionsView /> },
       { path: "system/capture", element: <CaptureHealthView /> },
       { path: "not-yet", element: <NotYetView /> },
-      { path: "*", element: <Navigate to="/paper" replace /> },
+      { path: "*", element: <Navigate to="/today" replace /> },
     ],
   },
 ]);

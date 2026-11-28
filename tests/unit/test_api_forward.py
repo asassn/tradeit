@@ -11,9 +11,10 @@ import datetime as dt
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
 
 from tradeit.api import create_app
-from tradeit.api.forward_route import SESSION_COUNTS_FROM, STALE_AFTER_DAYS
+from tradeit.api.forward_route import SESSION_COUNTS_FROM, STALE_AFTER_DAYS, forward_payload
 from tradeit.storage.tables import Base
 
 NOW = dt.datetime(2026, 11, 17, 12, 0, tzinfo=dt.UTC)
@@ -177,3 +178,32 @@ def test_health_says_whether_a_capture_record_is_attached(tmp_path: object) -> N
     assert TestClient(create_app(record)).get("/health").json()["forward_attached"] is False
     attached = TestClient(create_app(record, None, _fresh(tmp_path))).get("/health").json()
     assert attached["forward_attached"] is True
+
+
+def test_a_missed_session_is_named_even_inside_the_age_window(tmp_path: object) -> None:
+    """The case the age rule calls healthy.
+
+    Measured 2026-11-28: the last ask was for Wednesday 25 November, the
+    screen read "within the 4-day window, the agent working", and Friday 27
+    November -- a half-day session -- had never been asked for. Thursday was
+    Thanksgiving. The calendar knows which of the two days was owed.
+    """
+    path = str(tmp_path / "forward.sqlite")  # type: ignore[operator]
+    dsn = _forward(path, [("AAPL", "2026-11-25", "2026-11-26 03:13:38", "ok", 1)])
+    saturday_evening = dt.datetime(2026, 11, 28, 22, 40, tzinfo=dt.UTC)
+    with sessionmaker(bind=create_engine(dsn, future=True))() as session:
+        body = forward_payload(session, as_of=saturday_evening)
+    assert body["stale"] is False, "the age rule alone still passes it"
+    assert body["last_session"] == "2026-11-25"
+    assert body["missed_sessions"] == ["2026-11-27"]
+    assert body["missed_count"] == 1
+
+
+def test_a_weekend_is_not_a_miss(tmp_path: object) -> None:
+    path = str(tmp_path / "forward.sqlite")  # type: ignore[operator]
+    dsn = _forward(path, [("AAPL", "2026-11-20", "2026-11-21 03:10:00", "ok", 1)])
+    sunday = dt.datetime(2026, 11, 22, 18, 0, tzinfo=dt.UTC)
+    with sessionmaker(bind=create_engine(dsn, future=True))() as session:
+        body = forward_payload(session, as_of=sunday)
+    assert body["missed_count"] == 0
+    assert body["missed_sessions"] == []

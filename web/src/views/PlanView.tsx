@@ -5,6 +5,7 @@ import {
   Unresolved,
 } from "@/components/Absence";
 import { Figure, formatFigure } from "@/components/Figure";
+import { Age } from "@/components/Freshness";
 import {
   Card,
   Empty,
@@ -51,6 +52,8 @@ const ORDER = ["day", "swing", "retirement"];
 
 const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+const fileName = (path: string) => path.split("/").pop() ?? path;
+
 /** `sector_limit_reached` reads as a sentence; the raw token does not. */
 const humanise = (s: string) => s.replace(/_/g, " ");
 
@@ -62,8 +65,8 @@ export function PlanView() {
     return (
       <>
         <PageHeader
-          title="Today's plan"
-          subtitle="What each portfolio would do, and what it refused"
+          title="What-if plan"
+          subtitle="What a portfolio you write down would do, and what it refused"
         />
         <Unresolved what="The plan" reason={error.message} />
       </>
@@ -74,7 +77,7 @@ export function PlanView() {
   if (!data.available) {
     return (
       <>
-        <PageHeader title="Today's plan" subtitle={data.declaration} />
+        <PageHeader title="What-if plan" subtitle={fileName(data.declaration)} />
         <Unresolved
           what="The declared portfolios"
           reason={data.note ?? "The declaration could not be read."}
@@ -90,11 +93,15 @@ export function PlanView() {
   return (
     <>
       <PageHeader
-        title="Today's plan"
+        title="What-if plan"
         subtitle={
           <>
-            {horizons.length} horizon{horizons.length === 1 ? "" : "s"}, declared in{" "}
-            <code>{data.declaration}</code>. Nothing here places an order.
+            {/* Not the paper book: holdings typed into a file, planned as of
+                the session the file names. The file name alone; the full path
+                is machine detail. */}
+            {horizons.length} horizon{horizons.length === 1 ? "" : "s"} written down in{" "}
+            <code>{fileName(data.declaration)}</code> — a hypothesis, not the paper
+            book. Nothing here places an order.
           </>
         }
         aside={
@@ -139,7 +146,8 @@ function Horizon({ horizon }: { horizon: PlanHorizon }) {
       <h2 className="plan__mandate">
         {title(horizon.mandate)}{" "}
         <Pill tone="neutral">{plan.timeframe}</Pill>{" "}
-        <span className="plan__session">{plan.session_date}</span>
+        <span className="plan__session">as of {plan.session_date}</span>{" "}
+        <Age sessions={horizon.sessions_behind} />
       </h2>
       {horizon.declared.note && (
         <p className="plan__note">{horizon.declared.note}</p>

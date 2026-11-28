@@ -77,6 +77,7 @@ function show(portfolios: PaperBook[]) {
     generated_at: "2026-12-01T03:20:00Z",
     portfolios,
     not_recorded: "What the book refused is not recorded yet.",
+    headline_caveat: "Unproven strategy: this book shows the machinery works, not that it makes money.",
     caveats: ["Paper, not money."],
   };
   vi.stubGlobal(
@@ -105,8 +106,8 @@ describe("PaperView", () => {
 
   it("shows the holding, and a missing price as a dash rather than the entry", async () => {
     show([book()]);
-    await waitFor(() => expect(screen.getByText("AAA")).toBeTruthy());
-    const row = screen.getByText("AAA").closest("tr")!;
+    await waitFor(() => expect(screen.getAllByText(/AAA/).length).toBeGreaterThan(0));
+    const row = screen.getAllByRole("row").find((r) => r.textContent?.startsWith("AAA"))!;
     const cells = Array.from(row.querySelectorAll("td")).map((td) => td.textContent);
     expect(cells[3]).toBe("—"); // Last
     expect(cells[2]).not.toBe("—"); // Entry is known
@@ -115,7 +116,8 @@ describe("PaperView", () => {
   it("lists the order waiting to fill, with its decided stop", async () => {
     show([book()]);
     await waitFor(() => expect(screen.getByText("BBB")).toBeTruthy());
-    expect(screen.getByText(/Waiting to fill · 1/)).toBeTruthy();
+    expect(screen.getByText(/At the next open · 1/)).toBeTruthy();
+    expect(screen.getByText("will buy")).toBeTruthy();
     expect(screen.getByText(/stop \$45/)).toBeTruthy();
   });
 
@@ -145,7 +147,7 @@ describe("PaperView", () => {
       }),
     ]);
     await waitFor(() => expect(screen.getByText("CCC")).toBeTruthy());
-    expect(screen.getByText(/Refused · 1/)).toBeTruthy();
+    expect(screen.getByText(/Refused at the last close · 1/)).toBeTruthy();
     expect(screen.getByText("risk")).toBeTruthy();
     expect(screen.getByText("portfolio heat")).toBeTruthy();
     expect(screen.getByText("max positions")).toBeTruthy();
@@ -162,7 +164,53 @@ describe("PaperView", () => {
         refused: [],
       }),
     ]);
-    await waitFor(() => expect(screen.getByText(/Nothing refused in the last 1 session\./)).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText(/Nothing refused at the 2026-12-01 close\./)).toBeTruthy(),
+    );
+  });
+
+  it("sets the return beside holding every stock, and says why when it cannot", async () => {
+    show([
+      book({
+        return_since_first_session: 0.01,
+        benchmark: {
+          available: true,
+          note: "2 stocks bought in equal amounts",
+          stocks: 2,
+          from_session: "2026-11-27",
+          return: 0.05,
+          history: [
+            { session: "2026-11-27", level: 1 },
+            { session: "2026-11-30", level: 1.02 },
+            { session: "2026-12-01", level: 1.05 },
+          ],
+        },
+      }),
+    ]);
+    await waitFor(() => expect(screen.getByText("Holding every stock instead")).toBeTruthy());
+    expect(screen.getByText("+5.0%")).toBeTruthy();
+    expect(screen.getByText(/2 stocks, equal amounts, since 2026-11-27/)).toBeTruthy();
+    expect(screen.getByText(/\+1\.0% since 2026-11-27/)).toBeTruthy();
+  });
+
+  it("shows no comparison number when none could be computed", async () => {
+    show([book({ benchmark: { available: false, note: "no forward record attached" } })]);
+    await waitFor(() => expect(screen.getByText("Holding every stock instead")).toBeTruthy());
+    expect(screen.getAllByText(/no forward record attached/).length).toBeGreaterThan(0);
+  });
+
+  it("puts the unproven caveat at the top, not only in the footer", async () => {
+    show([book()]);
+    await waitFor(() => expect(screen.getByText(/^Unproven strategy/)).toBeTruthy());
+    const caveat = screen.getByText(/^Unproven strategy/);
+    expect(caveat.closest("details")).toBeNull();
+  });
+
+  it("says when the book is not current, and names the missed session", async () => {
+    show([book({ sessions_behind: 1, missed_sessions: ["2026-12-02"] })]);
+    await waitFor(() => expect(screen.getByText(/Not current/)).toBeTruthy());
+    expect(screen.getByText(/2026-12-02/)).toBeTruthy();
+    expect(screen.getByText("1 trading day old")).toBeTruthy();
   });
 
   it("names the failure when the book is not attached", async () => {

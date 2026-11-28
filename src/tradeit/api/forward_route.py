@@ -34,6 +34,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from tradeit.api.freshness import due_sessions_after
+
 __all__ = ["SESSION_COUNTS_FROM", "STALE_AFTER_DAYS", "forward_payload"]
 
 #: The instant `rows_returned` began counting the session rather than the
@@ -62,7 +64,8 @@ def forward_payload(session: Session, *, as_of: dt.datetime | None = None) -> di
             "select count(*) as asks, "
             "       count(distinct symbol) as symbols, "
             "       count(distinct session_date) as sessions, "
-            "       max(asked_at) as latest "
+            "       max(asked_at) as latest, "
+            "       max(session_date) as last_session "
             "from forward_observations"
         )
     ).one()
@@ -100,8 +103,20 @@ def forward_payload(session: Session, *, as_of: dt.datetime | None = None) -> di
         )
     ).all()
 
+    # **The verdict: sessions missed, counted on the exchange calendar.** The
+    # age above cannot tell a quiet weekend from a missed Friday -- on
+    # 2026-11-28 it read "within the 4-day window, the agent working" while
+    # the 27 November session (a half day) had never been asked for. A session
+    # whose data should exist by now and was never asked about is a miss
+    # whatever the calendar-day count says.
+    last_session = dt.date.fromisoformat(str(totals.last_session)[:10])
+    missed_count, missed = due_sessions_after(last_session, now)
+
     return {
         "available": True,
+        "last_session": last_session.isoformat(),
+        "missed_count": missed_count,
+        "missed_sessions": missed,
         # Liveness first, because it is the failure mode a scheduled job
         # actually has: it stops, and nothing says so.
         "latest_ask": latest.isoformat(),

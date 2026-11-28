@@ -223,7 +223,7 @@
 }
 
 .topbar__source.is-bad {
-  color: var(--critical);
+  color: var(--critical-ink);
 }
 
 .content {

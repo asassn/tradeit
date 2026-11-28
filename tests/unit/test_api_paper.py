@@ -214,3 +214,114 @@ def test_every_response_carries_its_caveats(record: str, tmp_path: Path) -> None
 
     assert any("Paper, not money" in line for line in got["caveats"])
     assert any("ADR-0040" in line for line in got["caveats"])
+
+
+def _universe(tmp_path: Path, closes: dict[int, dict[dt.date, str]]) -> str:
+    """A forward record holding several stocks over several sessions."""
+    dsn, forward = _db(tmp_path / "forward.sqlite")
+    for instrument_id, by_day in closes.items():
+        for day, close in by_day.items():
+            forward.add(
+                OhlcvBar(
+                    instrument_id=instrument_id,
+                    timeframe="1d",
+                    session_date=day,
+                    event_time=dt.datetime.combine(day, dt.time(21), tzinfo=dt.UTC),
+                    knowledge_time=dt.datetime.combine(day, dt.time(23), tzinfo=dt.UTC),
+                    knowledge_source="vendor_ingest",
+                    open=Decimal(close),
+                    high=Decimal(close),
+                    low=Decimal(close),
+                    close=Decimal(close),
+                    volume=Decimal(1),
+                    quality="ok",
+                    source="eodhd",
+                )
+            )
+    forward.commit()
+    return dsn
+
+
+def test_the_return_is_set_beside_holding_every_stock_it_could_pick(
+    record: str, tmp_path: Path
+) -> None:
+    """ADR-0040: nothing found beats holding the stocks, so the book's return
+    is never shown without that comparison. Equal dollars in each stock that
+    printed on the book's first session; a stock that stops printing stays at
+    its last close; one with no first-session close is not bought."""
+    later = DAY + dt.timedelta(days=3)  # Monday 30 November
+    forward = _universe(
+        tmp_path,
+        {
+            7: {DAY: "100", later: "110"},  # +10%
+            8: {DAY: "50"},  # stopped printing: held at 50, 0%
+            9: {later: "20"},  # no first-session close: not held
+        },
+    )
+    got = _get(record, paper=_book(tmp_path), forward=forward)
+
+    bench = got["portfolios"][0]["benchmark"]
+    assert bench["available"] is True
+    assert bench["stocks"] == 2
+    assert bench["from_session"] == str(DAY)
+    # The book has one recorded session, so the benchmark ends on it too.
+    assert bench["return"] == pytest.approx(0.0)
+    assert "dividends left out" in bench["note"]
+
+
+def test_the_benchmark_carries_a_silent_stock_and_averages_the_rest(tmp_path: Path) -> None:
+    from sqlalchemy.orm import sessionmaker as make
+
+    from tradeit.api.paper_route import _benchmark
+
+    later = DAY + dt.timedelta(days=3)
+    dsn = _universe(tmp_path, {7: {DAY: "100", later: "110"}, 8: {DAY: "50"}})
+    with make(bind=create_engine(dsn, future=True))() as forward:
+        bench = _benchmark(forward, DAY, [DAY, later])
+    assert bench["return"] == pytest.approx(0.05)  # (1.10 + 1.00) / 2 - 1
+    assert [p["level"] for p in bench["history"]] == pytest.approx([1.0, 1.05])
+
+
+def test_no_benchmark_is_invented_without_prices(record: str, tmp_path: Path) -> None:
+    book = _book(tmp_path)
+    without = _get(record, paper=book)["portfolios"][0]["benchmark"]
+    assert without["available"] is False
+    assert "no forward record" in without["note"]
+
+    elsewhere = _universe(tmp_path, {7: {DAY - dt.timedelta(days=30): "100"}})
+    got = _get(record, paper=book, forward=elsewhere)
+    bench = got["portfolios"][0]["benchmark"]
+    assert bench["available"] is False
+    assert str(DAY) in bench["note"]
+
+
+def test_the_unproven_caveat_travels_at_the_top(record: str, tmp_path: Path) -> None:
+    """It sat in a collapsed footer while the return led the page."""
+    got = _get(record, paper=_book(tmp_path))
+    assert got["headline_caveat"].startswith("Unproven strategy")
+
+
+def test_a_book_says_how_many_sessions_it_is_behind(record: str, tmp_path: Path) -> None:
+    (book,) = _get(record, paper=_book(tmp_path))["portfolios"]
+    assert isinstance(book["sessions_behind"], int)
+    assert book["sessions_behind"] >= 0
+
+
+def test_an_unrecorded_split_is_left_out_not_booked_as_a_loss(tmp_path: Path) -> None:
+    """The capture stores raw prints and holds no corporate actions, so a 2-for-1
+    arrives as a 50% fall. The paper run refuses such a stock; so does this."""
+    from sqlalchemy.orm import sessionmaker as make
+
+    from tradeit.api.paper_route import _benchmark
+
+    later = DAY + dt.timedelta(days=3)
+    dsn = _universe(
+        tmp_path,
+        {7: {DAY: "100", later: "110"}, 8: {DAY: "200", later: "100"}},  # 8 split 2:1
+    )
+    with make(bind=create_engine(dsn, future=True))() as forward:
+        bench = _benchmark(forward, DAY, [DAY, later])
+    assert bench["stocks"] == 1
+    assert bench["left_out"] == 1
+    assert bench["return"] == pytest.approx(0.10)
+    assert "price jump" in bench["note"]

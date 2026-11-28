@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Caution, Provenance, Unresolved } from "@/components/Absence";
 import { Figure, formatFigure } from "@/components/Figure";
+import { Age } from "@/components/Freshness";
 import {
   Card,
   Empty,
@@ -11,32 +12,54 @@ import {
   StatRow,
   TableScroller,
 } from "@/components/Primitives";
-import { getPaper, type PaperBook, type PaperOrder } from "@/lib/api";
+import {
+  getPaper,
+  type PaperBenchmark,
+  type PaperBook,
+  type PaperHolding,
+  type PaperOrder,
+  type PaperRefusal,
+} from "@/lib/api";
 import { useAsync } from "@/lib/useAsync";
 import "./PaperView.css";
 
 /**
- * **The paper book, as the nightly run left it.** The home screen.
+ * **Today: what the paper book holds, will do at the next open, and refused.**
+ * The home screen.
  *
- * "Today's plan" answers what a *declared* portfolio would do. This shows the
- * portfolio the system actually *recorded* — what it holds, the orders still
- * waiting to fill, what it has bought and sold, and its equity since it began.
+ * Until 2026-11-28 this was "Paper book", and a separate "Today's plan" screen
+ * showed a portfolio typed into a file — 100 NVDA, 60 AAPL, as of 14 August —
+ * under the word *today*. The plan screen had the right shape (holds, would
+ * buy, would sell, refused) and the wrong data; this one had the right data
+ * and a ledger's shape. Today is the plan's shape over the recorded book.
+ * Rejected: keeping two home screens and labelling them, which leaves the
+ * reader to work out which one is theirs.
  *
- * **What it refused sits beside what it bought.** A page of purchases alone
- * looks the same whether the limits work or not, so every candidate the run
- * turned down is listed with the stage that refused it and every reason. A
- * book never recorded at a close says so instead of showing zeros, and a book
- * written before refusals were journalled says they were *not recorded*,
- * which is a different fact from *none*.
+ * **The return never stands alone.** The research found nothing that beats
+ * holding the stocks (ADR-0040), so the book's return sits beside holding
+ * every stock it could have picked, and the sentence saying the strategy is
+ * unproven sits under the book's name rather than in a footer.
+ *
+ * **What it refused sits beside what it will do.** A page of purchases alone
+ * looks the same whether the limits work or not. A book never recorded at a
+ * close says so instead of showing zeros, and a book written before refusals
+ * were journalled says they were *not recorded*, which is a different fact
+ * from *none*.
  */
 export function PaperView() {
   const { data, error, loading } = useAsync(getPaper, []);
+  const header = (
+    <PageHeader
+      title="Today"
+      subtitle="What the paper portfolio holds, will do at the next open, and refused. Paper money; nothing here places an order."
+    />
+  );
 
   if (loading) return <Spinner label="Reading the paper book" />;
   if (error) {
     return (
       <>
-        <PageHeader title="Paper book" subtitle="What the paper portfolio holds and has done" />
+        {header}
         <Unresolved what="The paper book" reason={error.message} />
       </>
     );
@@ -44,7 +67,7 @@ export function PaperView() {
   if (!data || data.portfolios.length === 0) {
     return (
       <>
-        <PageHeader title="Paper book" subtitle="What the paper portfolio holds and has done" />
+        {header}
         <Empty>The book holds no portfolio.</Empty>
       </>
     );
@@ -52,18 +75,15 @@ export function PaperView() {
 
   return (
     <>
-      <PageHeader
-        title="Paper book"
-        subtitle={<>Recorded each night after the price capture. Paper money; nothing here places an order.</>}
-        aside={
-          <div className="paper__dim">
-            read {new Date(data.generated_at).toLocaleTimeString()}
-          </div>
-        }
-      />
+      {header}
       <div className="paper__books">
         {data.portfolios.map((book) => (
-          <Book key={book.name} book={book} notRecorded={data.not_recorded} />
+          <Book
+            key={book.name}
+            book={book}
+            notRecorded={data.not_recorded}
+            caveat={data.headline_caveat}
+          />
         ))}
       </div>
       <Provenance lines={data.caveats} summary="What this book is worth" />
@@ -74,12 +94,33 @@ export function PaperView() {
 /** `heat_limit_exceeded` reads as a phrase; the raw token does not. */
 const humanise = (s: string) => s.replace(/_/g, " ");
 
-function Book({ book, notRecorded }: { book: PaperBook; notRecorded: string }) {
+const signed = (value: number | null | undefined) =>
+  value === null || value === undefined
+    ? formatFigure(value, "percent")
+    : `${value > 0 ? "+" : ""}${formatFigure(value, "percent", 1)}`;
+
+function Book({
+  book,
+  notRecorded,
+  caveat,
+}: {
+  book: PaperBook;
+  notRecorded: string;
+  caveat: string;
+}) {
   const heading = (
-    <h2 className="paper__title">
-      {book.name} <Pill tone="neutral">{book.mode}</Pill>
-      {book.last_session && <span className="paper__dim">as of {book.last_session}</span>}
-    </h2>
+    <div className="paper__head">
+      <h2 className="paper__title">
+        {book.name} <Pill tone="neutral">{book.mode}</Pill>
+        {book.last_session && (
+          <span className="paper__dim">prices to {book.last_session}</span>
+        )}
+        <Age sessions={book.sessions_behind} />
+      </h2>
+      {/* At the top, beside the name, because the return below is the first
+          thing anybody reads. */}
+      {caveat && <p className="paper__caveat">{caveat}</p>}
+    </div>
   );
   if (!book.recorded) {
     return (
@@ -96,15 +137,38 @@ function Book({ book, notRecorded }: { book: PaperBook; notRecorded: string }) {
   const refused = book.refused ?? [];
   const decisions = book.decisions ?? [];
   const drawdown = book.drawdown_pct ?? null;
+  const bench = book.benchmark;
+  const lastClose = refused.filter((r) => r.session === book.last_session);
+  const earlier = refused.filter((r) => r.session !== book.last_session);
 
   return (
     <div className="paper__book">
       {heading}
+
+      {(book.sessions_behind ?? 0) > 0 && (
+        <Caution title={`Not current: the book's last close is ${book.last_session}`}>
+          {book.missed_sessions && book.missed_sessions.length > 0
+            ? `Sessions since then not yet recorded: ${book.missed_sessions.join(", ")}. `
+            : ""}
+          The book advances after the nightly price capture; until it runs, what
+          follows is as of {book.last_session}, not today.
+        </Caution>
+      )}
+
       <StatRow>
         <Stat
           label="Equity"
           value={<Figure value={book.equity} kind="money" />}
-          context={`${formatFigure(book.return_since_inception, "percent", 2)} since ${book.inception_date}`}
+          context={`${signed(book.return_since_first_session)} since ${book.first_session}`}
+        />
+        <Stat
+          label="Holding every stock instead"
+          value={bench?.available ? signed(bench.return) : "—"}
+          context={
+            bench?.available
+              ? `${bench.stocks} stocks, equal amounts, since ${bench.from_session}`
+              : (bench?.note ?? "not computed")
+          }
         />
         <Stat
           label="Cash"
@@ -128,14 +192,11 @@ function Book({ book, notRecorded }: { book: PaperBook; notRecorded: string }) {
           tone={(book.risk?.heat_pct ?? 0) > 0.06 ? "warning" : "neutral"}
           context="lost if every stop were hit"
         />
-        <Stat
-          label="Sessions"
-          value={<Figure value={book.sessions_recorded} kind="count" />}
-          context={`since ${book.first_session}`}
-        />
       </StatRow>
 
-      {(book.equity_history?.length ?? 0) > 1 && <Spark points={book.equity_history!} />}
+      {(book.equity_history?.length ?? 0) > 1 && (
+        <EquityChart points={book.equity_history!} benchmark={bench} />
+      )}
 
       {(book.risk?.limit_breaches.length ?? 0) > 0 && (
         <Caution title="Limits breached at the last close">
@@ -144,49 +205,36 @@ function Book({ book, notRecorded }: { book: PaperBook; notRecorded: string }) {
       )}
 
       <Section title="Holds" count={holdings.length} empty="Flat — no open position.">
-        <TableScroller>
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th className="r">Qty</th>
-                <th className="r">Entry</th>
-                <th className="r">Last</th>
-                <th className="r">Stop</th>
-                <th className="r">Gain</th>
-                <th className="r">At risk</th>
-                <th className="r">Held</th>
-              </tr>
-            </thead>
-            <tbody>
-              {holdings.map((h) => (
-                <tr key={h.instrument_id}>
-                  <td className="paper__name">{h.reference}</td>
-                  <td className="r"><Figure value={h.quantity} kind="quantity" /></td>
-                  <td className="r"><Figure value={h.average_entry_price} kind="money" /></td>
-                  {/* An em dash when nothing was captured — never the entry
-                      price, which would read as a flat position. */}
-                  <td className="r"><Figure value={h.last_price} kind="money" /></td>
-                  <td className="r"><Figure value={h.stop_price} kind="money" /></td>
-                  <td className="r"><Figure value={h.unrealised} kind="money" /></td>
-                  <td className="r"><Figure value={h.open_risk} kind="money" /></td>
-                  <td className="r">{h.sessions_held ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableScroller>
+        <Holdings holdings={holdings} />
       </Section>
 
       <Section
-        title="Waiting to fill"
+        title="At the next open"
         count={inFlight.length}
-        empty="No order in flight."
+        empty="Nothing to buy or sell at the next open."
       >
         {inFlight.map((o) => (
-          <OrderRow key={o.client_order_id} order={o} />
+          <OrderRow key={o.client_order_id} order={o} upcoming />
         ))}
       </Section>
+
+      {/* Beside what it will do, because a page of purchases alone looks the
+          same whether the limits work or not. */}
+      {book.refusals_recorded ? (
+        <Section
+          title="Refused at the last close"
+          count={lastClose.length}
+          empty={`Nothing refused at the ${book.last_session} close.`}
+        >
+          {lastClose.map((r, i) => (
+            <RefusalRow key={`${r.session}-${r.instrument_id ?? i}-${i}`} refusal={r} />
+          ))}
+        </Section>
+      ) : (
+        <Caution title="Not recorded: what the book refused">{notRecorded}</Caution>
+      )}
+
+      <h3 className="paper__history">History</h3>
 
       <Section title="Recent orders" count={recent.length} empty="No order placed yet.">
         {recent.map((o) => (
@@ -194,36 +242,12 @@ function Book({ book, notRecorded }: { book: PaperBook; notRecorded: string }) {
         ))}
       </Section>
 
-      {/* Beside what it bought, because a page of purchases alone looks the
-          same whether the limits work or not. */}
-      {book.refusals_recorded ? (
-        <Section
-          title="Refused"
-          count={refused.length}
-          empty={`Nothing refused in the last ${decisions.length} session${
-            decisions.length === 1 ? "" : "s"
-          }.`}
-        >
-          {refused.map((r, i) => (
-            <div className="paper__row" key={`${r.session}-${r.instrument_id ?? i}-${i}`}>
-              <span className="paper__name">{r.reference}</span>
-              <Pill tone={r.stage === "risk" || r.stage === "ranker" ? "critical" : "warning"}>
-                {r.stage ?? "unknown stage"}
-              </Pill>
-              {r.reasons.map((reason) => (
-                <Pill key={reason} tone="neutral">
-                  {humanise(reason)}
-                </Pill>
-              ))}
-              <span className="paper__dim">
-                {r.session}
-                {r.detail ? ` · ${r.detail}` : ""}
-              </span>
-            </div>
+      {book.refusals_recorded && earlier.length > 0 && (
+        <Section title="Refused earlier" count={earlier.length} empty="">
+          {earlier.map((r, i) => (
+            <RefusalRow key={`${r.session}-${r.instrument_id ?? i}-${i}`} refusal={r} />
           ))}
         </Section>
-      ) : (
-        <Caution title="Not recorded: what the book refused">{notRecorded}</Caution>
       )}
 
       {decisions.length > 0 && (
@@ -261,6 +285,9 @@ function Book({ book, notRecorded }: { book: PaperBook; notRecorded: string }) {
           book.names_from
             ? "tickers resolved per date from the corpus; an ambiguous one shows its id"
             : "no corpus attached, so instruments show their ids",
+          bench?.available
+            ? `the comparison: ${bench.note}`
+            : `no comparison: ${bench?.note ?? "not computed"}`,
         ]}
         summary="How this was read"
       />
@@ -268,47 +295,187 @@ function Book({ book, notRecorded }: { book: PaperBook; notRecorded: string }) {
   );
 }
 
-function OrderRow({ order }: { order: PaperOrder }) {
-  const tone =
-    order.status === "filled" ? "good" : order.status === "new" ? "accent" : "neutral";
+/**
+ * A table on a wide screen; two lines per holding on a phone.
+ *
+ * On a 375px screen the eight-column table put Gain, At risk and Held past the
+ * right edge with nothing to say it scrolled — and Gain is the column a reader
+ * looks for first. Both forms are rendered and the stylesheet shows one.
+ */
+function Holdings({ holdings }: { holdings: PaperHolding[] }) {
+  return (
+    <>
+      <div className="paper__wide">
+        <TableScroller>
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th className="r">Qty</th>
+                <th className="r">Entry</th>
+                <th className="r">Last</th>
+                <th className="r">Stop</th>
+                <th className="r">Gain</th>
+                <th className="r">At risk</th>
+                <th className="r">Held</th>
+              </tr>
+            </thead>
+            <tbody>
+              {holdings.map((h) => (
+                <tr key={h.instrument_id}>
+                  <td className="paper__name">{h.reference}</td>
+                  <td className="r"><Figure value={h.quantity} kind="quantity" /></td>
+                  <td className="r"><Figure value={h.average_entry_price} kind="money" /></td>
+                  {/* An em dash when nothing was captured — never the entry
+                      price, which would read as a flat position. */}
+                  <td className="r"><Figure value={h.last_price} kind="money" /></td>
+                  <td className="r"><Figure value={h.stop_price} kind="money" /></td>
+                  <td className="r"><Figure value={h.unrealised} kind="money" /></td>
+                  <td className="r"><Figure value={h.open_risk} kind="money" /></td>
+                  <td className="r">{h.sessions_held ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroller>
+      </div>
+      <ul className="paper__narrow" aria-label="Holdings">
+        {holdings.map((h) => {
+          const cost = h.average_entry_price * h.quantity;
+          const pct = h.unrealised !== null && cost > 0 ? h.unrealised / cost : null;
+          return (
+            <li key={h.instrument_id} className="paper__holding">
+              <div className="paper__holding-line">
+                <span className="paper__name">
+                  {h.reference}{" "}
+                  <span className="paper__dim">{formatFigure(h.quantity, "quantity")} sh</span>
+                </span>
+                <span className="num">
+                  <Figure value={h.unrealised} kind="money" />
+                  {pct !== null && <span className="paper__dim"> ({signed(pct)})</span>}
+                </span>
+              </div>
+              <div className="paper__dim">
+                last {formatFigure(h.last_price, "money")} · stop{" "}
+                {formatFigure(h.stop_price, "money")} · at risk{" "}
+                {formatFigure(h.open_risk, "money")} · {h.sessions_held ?? "—"} days
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+function RefusalRow({ refusal: r }: { refusal: PaperRefusal }) {
   return (
     <div className="paper__row">
-      <Pill tone={order.side === "buy" ? "accent" : "warning"}>{order.side}</Pill>
+      <span className="paper__name">{r.reference}</span>
+      <Pill tone={r.stage === "risk" || r.stage === "ranker" ? "critical" : "warning"}>
+        {r.stage ?? "unknown stage"}
+      </Pill>
+      {r.reasons.map((reason) => (
+        <Pill key={reason} tone="neutral">
+          {humanise(reason)}
+        </Pill>
+      ))}
+      <span className="paper__dim">
+        {r.session}
+        {r.detail ? ` · ${r.detail}` : ""}
+      </span>
+    </div>
+  );
+}
+
+function OrderRow({ order, upcoming }: { order: PaperOrder; upcoming?: boolean }) {
+  const tone =
+    order.status === "filled" ? "good" : order.status === "new" ? "accent" : "neutral";
+  const side = upcoming ? (order.side === "buy" ? "will buy" : "will sell") : order.side;
+  return (
+    <div className="paper__row">
+      <Pill tone={order.side === "buy" ? "accent" : "warning"}>{side}</Pill>
       <span className="paper__name">{order.reference}</span>
       <span className="paper__dim">
         {formatFigure(order.quantity, "quantity")} · decided {order.decided_on ?? "—"}
         {order.intended_stop_price !== null &&
           ` · stop ${formatFigure(order.intended_stop_price, "money")}`}
       </span>
-      <Pill tone={tone}>{order.status}</Pill>
+      {!upcoming && <Pill tone={tone}>{order.status}</Pill>}
     </div>
   );
 }
 
-/** Equity over the recorded sessions, scaled to its own range. */
-function Spark({ points }: { points: { session: string; equity: number }[] }) {
-  const values = points.map((p) => p.equity);
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
+/**
+ * The book against holding every stock it could have picked, both from 1.0 at
+ * the first recorded close. Labelled at the line ends rather than by a legend,
+ * and the benchmark is a dashed grey reference so it never reads as a second
+ * portfolio.
+ */
+function EquityChart({
+  points,
+  benchmark,
+}: {
+  points: { session: string; equity: number }[];
+  benchmark: PaperBenchmark | undefined;
+}) {
+  const base = points[0]!.equity || 1;
+  const book = points.map((p) => p.equity / base);
+  const bySession = new Map(
+    (benchmark?.available ? (benchmark.history ?? []) : []).map((h) => [h.session, h.level]),
+  );
+  const held = points.map((p) => bySession.get(p.session) ?? null);
+  const shown = [...book, ...held.filter((v): v is number => v !== null)];
+  const lo = Math.min(...shown);
+  const hi = Math.max(...shown);
   const span = hi - lo || 1;
-  const d = values
-    .map((v, i) => {
-      const x = (i / (values.length - 1)) * 100;
-      const y = 46 - ((v - lo) / span) * 44;
-      return `${i === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`;
-    })
-    .join(" ");
+  const path = (values: (number | null)[]) =>
+    values
+      .map((v, i) => {
+        if (v === null) return "";
+        const x = (i / (values.length - 1)) * 100;
+        const y = 46 - ((v - lo) / span) * 44;
+        return `${i === 0 || values[i - 1] === null ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`;
+      })
+      .join(" ");
+  const first = points[0]!.session;
+  const last = points.at(-1)!.session;
+  const bookReturn = book.at(-1)! - 1;
+  const heldReturn = held.at(-1);
   return (
-    <Card title={`Equity · ${formatFigure(lo, "money")} to ${formatFigure(hi, "money")}`}>
+    <Card title={`Since ${first}`}>
       <svg
         className="paper__spark"
         viewBox="0 0 100 48"
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Equity from ${points[0]?.session ?? ""} to ${points.at(-1)?.session ?? ""}`}
+        aria-label={`From ${first} to ${last}: the book ${signed(bookReturn)}${
+          heldReturn !== null && heldReturn !== undefined
+            ? `, holding every stock ${signed(heldReturn - 1)}`
+            : ""
+        }`}
       >
-        <path d={d} vectorEffect="non-scaling-stroke" />
+        {heldReturn !== null && heldReturn !== undefined && (
+          <path className="paper__spark-held" d={path(held)} vectorEffect="non-scaling-stroke" />
+        )}
+        <path className="paper__spark-book" d={path(book)} vectorEffect="non-scaling-stroke" />
       </svg>
+      <div className="paper__legend">
+        <span>
+          <span className="paper__key paper__key--book" /> The book {signed(bookReturn)}
+        </span>
+        {heldReturn !== null && heldReturn !== undefined ? (
+          <span>
+            <span className="paper__key paper__key--held" /> Holding every stock{" "}
+            {signed(heldReturn - 1)}
+          </span>
+        ) : (
+          <span className="paper__dim">No comparison: {benchmark?.note ?? "not computed"}</span>
+        )}
+        <span className="paper__dim">
+          {first} → {last}
+        </span>
+      </div>
     </Card>
   );
 }

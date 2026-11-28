@@ -73,7 +73,7 @@
 }
 
 .stat__context--warning {
-  color: var(--serious);
+  color: var(--serious-ink);
 }
 
 /* ---- pill ---- */
@@ -91,15 +91,15 @@
 
 .pill--good {
   border-color: color-mix(in srgb, var(--good) 45%, transparent);
-  color: var(--good);
+  color: var(--good-ink);
 }
 .pill--warning {
   border-color: color-mix(in srgb, var(--warning) 55%, transparent);
-  color: var(--serious);
+  color: var(--serious-ink);
 }
 .pill--critical {
   border-color: color-mix(in srgb, var(--critical) 45%, transparent);
-  color: var(--critical);
+  color: var(--critical-ink);
 }
 .pill--accent {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);

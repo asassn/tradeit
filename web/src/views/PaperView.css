@@ -52,6 +52,95 @@
 
 .paper__spark path {
   fill: none;
-  stroke: var(--accent);
   stroke-width: 1.5;
+}
+
+/* The book is the series; holding everything is a reference, so it is grey
+   and dashed and never competes with the book for attention. */
+.paper__spark-book {
+  stroke: var(--series-1);
+}
+
+.paper__spark-held {
+  stroke: var(--ink-3);
+  stroke-dasharray: 3 3;
+}
+
+.paper__legend {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font: var(--t-caption);
+  gap: var(--s-2) var(--s-4);
+  margin-top: var(--s-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.paper__key {
+  border-top: 2px solid var(--series-1);
+  display: inline-block;
+  margin-right: var(--s-1);
+  vertical-align: middle;
+  width: 16px;
+}
+
+.paper__key--held {
+  border-top: 2px dashed var(--ink-3);
+}
+
+.paper__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.paper__caveat {
+  color: var(--serious-ink);
+  font: var(--t-caption);
+  margin: 0;
+}
+
+.paper__history {
+  color: var(--ink-2);
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-label);
+  margin: var(--s-3) 0 0;
+  text-transform: uppercase;
+}
+
+/* Holdings: the table on a wide screen, two lines per holding on a phone. */
+.paper__narrow {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.paper__holding {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-mini);
+  padding: var(--s-2) 0;
+}
+
+.paper__holding:last-child {
+  border-bottom: 0;
+}
+
+.paper__holding-line {
+  align-items: baseline;
+  display: flex;
+  gap: var(--s-2);
+  justify-content: space-between;
+}
+
+@media (max-width: 640px) {
+  .paper__wide {
+    display: none;
+  }
+
+  .paper__narrow {
+    display: block;
+  }
 }

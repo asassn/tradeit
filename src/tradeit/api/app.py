@@ -45,20 +45,21 @@ written against a substrate this thin.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import InstrumentedAttribute, Session, load_only, sessionmaker
 
 from tradeit.api.evidence_route import walkforward_payload
 from tradeit.api.filings_route import filings_payload
 from tradeit.api.forward_route import forward_payload
+from tradeit.api.freshness import due_sessions_after
 from tradeit.api.fundamentals_route import fundamentals_payload
 from tradeit.api.page import PAGE
 from tradeit.api.paper_route import paper_payload
@@ -219,6 +220,54 @@ def _records_horizons(session: Session) -> bool:
     bind = session.get_bind()
     columns = sa_inspect(bind).get_columns(OpportunityScore.__tablename__)
     return any(column["name"] == "mandate" for column in columns)
+
+
+_LATEST_CAPTURE = text(
+    "select session_date, close from ohlcv_bars where timeframe = '1d' "
+    "and instrument_id = :id order by session_date desc, knowledge_time desc limit 1"
+)
+
+
+def _with_price_age(
+    payload: dict[str, Any],
+    security_id: int,
+    forward_factory: Callable[[], Session] | None,
+) -> dict[str, Any]:
+    """Say how old the valuation's price is, and what the capture saw since.
+
+    The corpus's prices end where its last load ended (2026-09-04 when this was
+    written) while the nightly capture runs to last night. The page showed the
+    corpus close as the stock's price, and a chart axis ending in "today",
+    with nothing to say the figure was twelve weeks old.
+
+    The valuation's own price is kept, because every multiple on the page was
+    computed from it; replacing it would make the page disagree with itself.
+    The newer close is reported beside it. The forward record and the corpus
+    share one id space -- the capture resolves its symbols to corpus security
+    ids -- so the lookup is by the same id.
+    """
+    price = payload.get("price")
+    if isinstance(price, dict) and price.get("session"):
+        price["sessions_behind"] = due_sessions_after(
+            dt.date.fromisoformat(str(price["session"])[:10])
+        )[0]
+    payload["latest_capture"] = None
+    if forward_factory is None:
+        return payload
+    forward = forward_factory()
+    try:
+        row = forward.execute(_LATEST_CAPTURE, {"id": security_id}).first()
+    finally:
+        forward.rollback()
+        forward.close()
+    if row is not None:
+        day = dt.date.fromisoformat(str(row.session_date)[:10])
+        payload["latest_capture"] = {
+            "close": float(row.close),
+            "session": day.isoformat(),
+            "sessions_behind": due_sessions_after(day)[0],
+        }
+    return payload
 
 
 def _horizons_for(session: Session, ids: list[int]) -> dict[int, list[str]]:
@@ -1015,10 +1064,11 @@ def create_app(
             )
         corpus = corpus_factory()
         try:
-            return valuation_payload(corpus, security_id)
+            payload = valuation_payload(corpus, security_id)
         finally:
             corpus.rollback()
             corpus.close()
+        return _with_price_age(payload, security_id, forward_factory)
 
     @app.get("/instruments/{instrument_id}/scores")
     def instrument_scores(

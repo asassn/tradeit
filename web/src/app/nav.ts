@@ -13,8 +13,9 @@
  * every database — positions, patterns, breakouts, strategies, indicators,
  * regimes, breadth, watchlists. `portfolios` was among them until 2026-11-24,
  * when the paper run began recording its book; since 2026-11-28 that book is
- * the home screen ("Paper book"), and "Today's plan" remains the view over a
- * portfolio an operator declares.
+ * the home screen ("Today"), and the view over a portfolio an operator
+ * declares is "What-if plan", under Research, because it is a hypothesis
+ * rather than the portfolio.
  *
  * So the unpopulated capabilities live under one heading that names what each
  * needs before it can exist, which is the `UNRESOLVED` discipline of the data
@@ -36,14 +37,16 @@ export interface NavGroup {
 export const NAV: NavGroup[] = [
   {
     label: "Portfolio",
-    items: [
-      { label: "Paper book", to: "/paper" },
-      { label: "Today's plan", to: "/plan", source: "corpus" },
-    ],
+    items: [{ label: "Today", to: "/today" }],
   },
   {
     label: "Research",
-    items: [{ label: "Securities", to: "/securities", source: "corpus" }],
+    items: [
+      { label: "Securities", to: "/securities", source: "corpus" },
+      // Not "Today's plan": it plans a portfolio typed into a file, as of the
+      // session that file names, and on 2026-11-28 that was 14 August.
+      { label: "What-if plan", to: "/plan", source: "corpus" },
+    ],
   },
   {
     label: "Evidence",

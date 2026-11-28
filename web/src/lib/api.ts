@@ -26,7 +26,12 @@ export class ApiError extends Error {
 async function get<T>(path: string): Promise<T> {
   const response = await fetch(`${BASE}${path}`);
   if (!response.ok) {
-    let detail = `${path} → ${response.status}`;
+    // A bare "path → 500" was the whole content of the Decisions screen on
+    // 2026-11-28. The status stays in the sentence for whoever debugs it.
+    let detail =
+      response.status >= 500
+        ? `the service failed while reading this (error ${response.status} on ${path}); the terminal running the dashboard shows why`
+        : `${path} → ${response.status}`;
     try {
       const body = (await response.json()) as { detail?: string };
       if (body.detail) detail = body.detail;
@@ -182,6 +187,8 @@ export interface PlanHorizon {
   declared: PlanDeclared;
   loaded?: PlanLoaded;
   plan?: Plan;
+  /** Trading sessions closed since the planned one. */
+  sessions_behind?: number;
 }
 
 export interface PlanPayload {
@@ -233,7 +240,9 @@ export interface Valuation {
   identity: Identity | null;
   note?: string;
   as_of?: string;
-  price?: { close: number; session: string };
+  price?: { close: number; session: string; sessions_behind?: number };
+  /** The newest close the nightly capture holds, when newer data exists. */
+  latest_capture?: { close: number; session: string; sessions_behind: number } | null;
   fcf_yield?: number | null;
   fcf_yield_rank?: number | null;
   fcf_yield_history_size?: number;
@@ -392,6 +401,11 @@ export interface ForwardHealth {
   age_days?: number;
   stale?: boolean;
   stale_after_days?: number;
+  /** The newest session the agent asked about. */
+  last_session?: string;
+  /** Sessions whose data should exist by now and were never asked about. */
+  missed_count?: number;
+  missed_sessions?: string[];
   liveness_note?: string;
   asks: number;
   symbols?: number;
@@ -633,6 +647,13 @@ export interface PaperBook {
   peak_equity?: number | null;
   drawdown_pct?: number | null;
   return_since_inception?: number | null;
+  /** From the first recorded close: the window the benchmark is measured over. */
+  return_since_first_session?: number | null;
+  /** Trading sessions closed since `last_session`; 0 means current. */
+  sessions_behind?: number;
+  /** The overdue sessions by date, when there are few enough to name. */
+  missed_sessions?: string[];
+  benchmark?: PaperBenchmark;
   position_count?: number;
   risk?: {
     heat_pct: number;
@@ -651,6 +672,18 @@ export interface PaperBook {
   refused?: PaperRefusal[];
   marks_from?: string | null;
   names_from?: string | null;
+}
+
+/** Equal-weight buy-and-hold of every stock the book could pick. */
+export interface PaperBenchmark {
+  available: boolean;
+  note: string;
+  stocks?: number;
+  /** Stocks left out for a price jump the record cannot explain. */
+  left_out?: number;
+  from_session?: string;
+  return?: number;
+  history?: { session: string; level: number }[];
 }
 
 export interface PaperDecision {
@@ -675,6 +708,7 @@ export interface PaperPayload {
   generated_at: string;
   portfolios: PaperBook[];
   not_recorded: string;
+  headline_caveat: string;
   caveats: string[];
 }
 

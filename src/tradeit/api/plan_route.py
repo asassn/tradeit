@@ -34,6 +34,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from tradeit.api.freshness import due_sessions_after
 from tradeit.decide import (
     DeclarationError,
     DeclaredPortfolio,
@@ -233,6 +234,10 @@ def plan_payload(session: Session, declaration: Path) -> dict[str, Any]:
                 "declared": _declared(entry),
                 "loaded": _loaded(result),
                 "plan": serialise_plan(result.plan),
+                # Trading sessions closed since the one planned. A declaration
+                # names its own session, so a plan can be months old while the
+                # page computing it ran a second ago; the age says which.
+                "sessions_behind": due_sessions_after(result.plan.session_date)[0],
             }
         )
 
