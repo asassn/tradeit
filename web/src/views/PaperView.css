@@ -1,0 +1,57 @@
+/**
+ * The paper book. One column per recorded portfolio; nothing totals them.
+ */
+
+.paper__books {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.paper__book {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.paper__title {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  font: var(--t-h2);
+  gap: var(--s-2);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.paper__dim {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.paper__name {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.paper__row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding: var(--s-1) 0;
+}
+
+.paper__spark {
+  display: block;
+  height: 48px;
+  width: 100%;
+}
+
+.paper__spark path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}

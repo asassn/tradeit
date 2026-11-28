@@ -140,12 +140,27 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
             return 2
         horizons = ", ".join(str(portfolio.mandate) for portfolio in declared)
 
-    app = create_app(dsn, corpus_dsn, forward_dsn, declaration)
+    paper_dsn: str | None = None
+    if args.paper is not None:
+        paper = Path(args.paper).expanduser().resolve()
+        if not paper.is_file():
+            # Checked first, as for every other input: SQLite would create an
+            # empty book on connect, and an empty book reads as one that holds
+            # nothing.
+            print(f"no paper book at {paper}", file=sys.stderr)
+            return 2
+        # Read-only at the driver, not by convention. The nightly run is the
+        # book's only writer; a dashboard that could write to it could make the
+        # next night resume from something the run never decided.
+        paper_dsn = f"sqlite:///file:{paper}?mode=ro&uri=true"
+
+    app = create_app(dsn, corpus_dsn, forward_dsn, declaration, paper_dsn)
     print(f"reading  : {dsn}")
     print(f"corpus   : {corpus_dsn or 'none -- valuation is disabled'}")
     print(f"forward  : {forward_dsn or 'none -- capture health is disabled'}")
     stated = f"{declaration} ({horizons})" if declaration else "none -- the plan is disabled"
     print(f"portfolio: {stated}")
+    print(f"paper    : {args.paper or 'none -- the home screen says so'}")
     print(f"serving  : http://{args.host}:{args.port}/")
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
     return 0
@@ -193,6 +208,15 @@ def add_dashboard_commands(sub: argparse._SubParsersAction) -> None:  # type: ig
             "row, so the operator states what each horizon holds and this file is the "
             "statement. See docs/examples/portfolios.example.json. Without it the plan "
             "route says so rather than serving an empty portfolio"
+        ),
+    )
+    parser.add_argument(
+        "--paper",
+        default=None,
+        help=(
+            "optional: the paper book the nightly run records "
+            "(TradeItData/out/paper_swing.sqlite), opened read-only. The home screen. "
+            "Pass --corpus for tickers and --forward for the prices holdings are marked at"
         ),
     )
     parser.add_argument("--host", default=LOOPBACK, help="interface to bind (default: loopback)")

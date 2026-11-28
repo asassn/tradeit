@@ -61,6 +61,7 @@ from tradeit.api.filings_route import filings_payload
 from tradeit.api.forward_route import forward_payload
 from tradeit.api.fundamentals_route import fundamentals_payload
 from tradeit.api.page import PAGE
+from tradeit.api.paper_route import paper_payload
 from tradeit.api.plan_route import plan_payload
 from tradeit.api.prices_route import DEFAULT_POINTS, MAX_POINTS, prices_payload
 from tradeit.api.provenance_route import provenance_payload
@@ -252,6 +253,7 @@ def create_app(
     corpus_dsn: str | None = None,
     forward_dsn: str | None = None,
     declaration: Path | None = None,
+    paper_dsn: str | None = None,
 ) -> FastAPI:
     """Build the service over one decision record.
 
@@ -304,6 +306,13 @@ def create_app(
     # indistinguishable from a portfolio that genuinely holds nothing.
     app.state.declaration = declaration
     app.state.forward_factory = forward_factory
+    # A **fifth**, and the one the dashboard opens on: the paper book the
+    # nightly run records. Opened read-only by the caller's DSN; nothing in
+    # this service writes to it.
+    paper_factory: sessionmaker[Session] | None = None
+    if paper_dsn is not None:
+        paper_factory = sessionmaker(bind=create_engine(paper_dsn, future=True), future=True)
+    app.state.paper_factory = paper_factory
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def index() -> HTMLResponse:
@@ -1094,6 +1103,34 @@ def create_app(
         finally:
             corpus.rollback()
             corpus.close()
+
+    @app.get("/paper")
+    def paper() -> dict[str, Any]:
+        """The paper book as the nightly run left it: holdings, orders, equity.
+
+        The home screen. Unlike ``/plan`` it reads a portfolio that was
+        *recorded*, not one declared. Without ``--paper`` it says so by name
+        rather than serving an empty book, which would read as a book that
+        holds nothing.
+        """
+        if paper_factory is None:
+            raise HTTPException(
+                status_code=501,
+                detail=(
+                    "no paper book is attached. The nightly run records it at "
+                    "TradeItData/out/paper_swing.sqlite; start with --paper pointing at it"
+                ),
+            )
+        book = paper_factory()
+        corpus = corpus_factory() if corpus_factory is not None else None
+        forward = forward_factory() if forward_factory is not None else None
+        try:
+            return paper_payload(book, corpus=corpus, forward=forward)
+        finally:
+            for open_session in (book, corpus, forward):
+                if open_session is not None:
+                    open_session.rollback()
+                    open_session.close()
 
     # Mounted LAST, deliberately: a static mount matches greedily, and
     # mounting it before the routes above would have `/runs` serve a 404 from

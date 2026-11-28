@@ -11,10 +11,10 @@
  * **What is still unpopulated stays honestly named.** Measured 2026-11-17,
  * roughly thirty tables in this schema are declared and hold zero rows in
  * every database — positions, patterns, breakouts, strategies, indicators,
- * regimes, breadth, watchlists. `portfolios` is still among them: the plan is
- * built from a declaration the operator writes, precisely because nothing
- * writes that table, and the plan says so on screen rather than implying a
- * persistence it does not have.
+ * regimes, breadth, watchlists. `portfolios` was among them until 2026-11-24,
+ * when the paper run began recording its book; since 2026-11-28 that book is
+ * the home screen ("Paper book"), and "Today's plan" remains the view over a
+ * portfolio an operator declares.
  *
  * So the unpopulated capabilities live under one heading that names what each
  * needs before it can exist, which is the `UNRESOLVED` discipline of the data
@@ -36,7 +36,10 @@ export interface NavGroup {
 export const NAV: NavGroup[] = [
   {
     label: "Portfolio",
-    items: [{ label: "Today's plan", to: "/plan", source: "corpus" }],
+    items: [
+      { label: "Paper book", to: "/paper" },
+      { label: "Today's plan", to: "/plan", source: "corpus" },
+    ],
   },
   {
     label: "Research",

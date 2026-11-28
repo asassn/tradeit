@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createHashRouter, Navigate, RouterProvider } from "react-router-dom";
 import { Shell } from "@/app/Shell";
 import { DecisionsView } from "@/views/DecisionsView";
+import { PaperView } from "@/views/PaperView";
 import { PlanView } from "@/views/PlanView";
 import { HorizonsView } from "@/views/HorizonsView";
 import { CaptureHealthView } from "@/views/CaptureHealthView";
@@ -27,7 +28,10 @@ const router = createHashRouter([
     path: "/",
     element: <Shell />,
     children: [
-      { index: true, element: <Navigate to="/plan" replace /> },
+      // **The paper book is home**: the portfolio the system recorded,
+      // ahead of the plan for one an operator declares.
+      { index: true, element: <Navigate to="/paper" replace /> },
+      { path: "paper", element: <PaperView /> },
       { path: "plan", element: <PlanView /> },
       { path: "securities", element: <SecuritiesView /> },
       { path: "securities/:securityId", element: <SecuritiesView /> },
@@ -37,7 +41,7 @@ const router = createHashRouter([
       { path: "decisions", element: <DecisionsView /> },
       { path: "system/capture", element: <CaptureHealthView /> },
       { path: "not-yet", element: <NotYetView /> },
-      { path: "*", element: <Navigate to="/plan" replace /> },
+      { path: "*", element: <Navigate to="/paper" replace /> },
     ],
   },
 ]);

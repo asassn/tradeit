@@ -575,3 +575,86 @@ export interface Filings {
 
 export const getFilings = (id: number | string) =>
   get<Filings>(`/securities/${id}/filings`);
+
+/* ---- the paper book ------------------------------------------------------ */
+
+export interface PaperHolding {
+  instrument_id: number;
+  reference: string;
+  quantity: number;
+  average_entry_price: number;
+  stop_price: number | null;
+  initial_stop_price: number | null;
+  opened_on: string;
+  sessions_held: number | null;
+  highest_since_entry: number | null;
+  /** Null when no price was captured — never the entry price. */
+  last_price: number | null;
+  marked_on: string | null;
+  market_value: number | null;
+  unrealised: number | null;
+  open_risk: number | null;
+}
+
+export interface PaperOrder {
+  client_order_id: string;
+  instrument_id: number;
+  reference: string;
+  side: string;
+  quantity: number;
+  filled_quantity: number;
+  status: string;
+  decided_on: string | null;
+  intended_stop_price: number | null;
+}
+
+export interface PaperClosed {
+  instrument_id: number;
+  reference: string;
+  opened_on: string;
+  closed_on: string | null;
+  quantity: number;
+  average_entry_price: number;
+}
+
+export interface PaperBook {
+  name: string;
+  mode: string;
+  initial_capital: number;
+  inception_date: string;
+  recorded: boolean;
+  /** Set when nothing is recorded yet. */
+  note?: string;
+  first_session?: string;
+  last_session?: string;
+  sessions_recorded?: number;
+  cash?: number;
+  equity?: number;
+  peak_equity?: number | null;
+  drawdown_pct?: number | null;
+  return_since_inception?: number | null;
+  position_count?: number;
+  risk?: {
+    heat_pct: number;
+    gross_exposure_pct: number;
+    largest_position_pct: number;
+    limit_breaches: string[];
+  } | null;
+  equity_history?: { session: string; equity: number }[];
+  holdings?: PaperHolding[];
+  in_flight?: PaperOrder[];
+  recent_orders?: PaperOrder[];
+  closed?: PaperClosed[];
+  marks_from?: string | null;
+  names_from?: string | null;
+}
+
+export interface PaperPayload {
+  available: boolean;
+  generated_at: string;
+  portfolios: PaperBook[];
+  not_recorded: string;
+  caveats: string[];
+}
+
+export const getPaper = () => get<PaperPayload>("/paper");

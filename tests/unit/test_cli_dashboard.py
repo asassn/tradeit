@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 
 from tradeit.cli_dashboard import LOOPBACK, _sqlite_url, add_dashboard_commands, cmd_dashboard
 from tradeit.storage.tables import Base
@@ -31,6 +31,7 @@ def _args(**overrides: object) -> argparse.Namespace:
         # so a test that omitted it would exercise a Namespace the command can
         # never actually receive.
         "declaration": None,
+        "paper": None,
         "host": LOOPBACK,
         "port": 8000,
         "log_level": "info",
@@ -254,3 +255,27 @@ def test_a_valid_declaration_names_the_horizons_it_will_plan(
     out = capsys.readouterr().out
     assert "portfolio:" in out
     assert "(swing)" in out, "which horizons will be planned is part of what is being served"
+
+
+def test_a_missing_paper_book_is_refused_rather_than_created(
+    a_record: Path, tmp_path: Path, served: list[dict[str, Any]]
+) -> None:
+    """An empty book would read as one that holds nothing."""
+    missing = tmp_path / "paper_swing.sqlite"
+
+    assert cmd_dashboard(_args(record=str(a_record), paper=str(missing))) == 2
+    assert not missing.exists()
+    assert served == []
+
+
+def test_the_paper_book_is_opened_read_only(
+    a_record: Path, tmp_path: Path, served: list[dict[str, Any]]
+) -> None:
+    """The nightly run is the book's only writer."""
+    book = tmp_path / "paper_swing.sqlite"
+    Base.metadata.create_all(create_engine(f"sqlite:///{book}", future=True))
+
+    assert cmd_dashboard(_args(record=str(a_record), paper=str(book))) == 0
+    factory = served[0]["app"].state.paper_factory
+    with factory() as session, pytest.raises(Exception, match="readonly"):
+        session.execute(text("create table intruder (x int)"))

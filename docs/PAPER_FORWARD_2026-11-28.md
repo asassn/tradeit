@@ -32,7 +32,21 @@ or a laptop that slept through one and woke for the other would decide on a
 session the record did not yet hold. A paper problem never changes the job's
 exit code or costs a capture.
 
-Inspect the book with `tradeit plan --book out/paper_swing.sqlite --portfolio
+**See it on the dashboard** — the home screen since 2026-11-28:
+
+```
+tradeit dashboard --record out/decision_record.sqlite --corpus research01.sqlite \
+    --forward out/forward.sqlite --paper out/paper_swing.sqlite
+```
+
+It shows equity since inception, cash, drawdown, heat, the holdings marked at
+the last captured close, orders waiting to fill, recent orders and closed
+positions. The book is opened read-only at the driver. A book with no close
+recorded says so rather than showing zeros, a holding with no captured price
+shows a dash rather than its cost, and an ambiguous ticker shows its id. **The
+book does not record what it refused**, and the page says so by name.
+
+Or inspect it with `tradeit plan --book out/paper_swing.sqlite --portfolio
 swing-paper --forward out/paper_backfill.sqlite --forward out/forward.sqlite
 --tickers ... --start 2025-06-02 --as-of <next session>`.
 

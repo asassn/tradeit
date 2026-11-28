@@ -1,0 +1,145 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PaperBook, PaperPayload } from "@/lib/api";
+import { PaperView } from "../PaperView";
+
+/**
+ * The home screen. What is tested is what it must not hide: a book with no
+ * close recorded is not shown as zeros, a holding with no captured price is not
+ * shown at cost, and the fact that refusals are not recorded is on screen.
+ */
+
+function book(overrides: Partial<PaperBook> = {}): PaperBook {
+  return {
+    name: "swing-paper",
+    mode: "paper",
+    initial_capital: 100000,
+    inception_date: "2026-11-27",
+    recorded: true,
+    first_session: "2026-11-27",
+    last_session: "2026-12-01",
+    sessions_recorded: 3,
+    cash: 90000,
+    equity: 101000,
+    peak_equity: 101500,
+    drawdown_pct: 0.0049,
+    return_since_inception: 0.01,
+    position_count: 1,
+    risk: { heat_pct: 0.012, gross_exposure_pct: 0.1, largest_position_pct: 0.1, limit_breaches: [] },
+    equity_history: [
+      { session: "2026-11-27", equity: 100000 },
+      { session: "2026-11-30", equity: 101500 },
+      { session: "2026-12-01", equity: 101000 },
+    ],
+    holdings: [
+      {
+        instrument_id: 7,
+        reference: "AAA",
+        quantity: 100,
+        average_entry_price: 100,
+        stop_price: 92,
+        initial_stop_price: 92,
+        opened_on: "2026-11-30",
+        sessions_held: 2,
+        highest_since_entry: 101,
+        last_price: null,
+        marked_on: null,
+        market_value: null,
+        unrealised: null,
+        open_risk: null,
+      },
+    ],
+    in_flight: [
+      {
+        client_order_id: "e-8-2026-12-01",
+        instrument_id: 8,
+        reference: "BBB",
+        side: "buy",
+        quantity: 10,
+        filled_quantity: 0,
+        status: "new",
+        decided_on: "2026-12-01",
+        intended_stop_price: 45,
+      },
+    ],
+    recent_orders: [],
+    closed: [],
+    marks_from: null,
+    names_from: "corpus",
+    ...overrides,
+  };
+}
+
+function show(portfolios: PaperBook[]) {
+  const body: PaperPayload = {
+    available: true,
+    generated_at: "2026-12-01T03:20:00Z",
+    portfolios,
+    not_recorded: "What the book refused is not recorded yet.",
+    caveats: ["Paper, not money."],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response)),
+  );
+  return render(
+    <MemoryRouter>
+      <PaperView />
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("PaperView", () => {
+  it("shows a book with no close recorded as such, not as zeros", async () => {
+    const unrecorded: PaperBook = book({ recorded: false, note: "no session recorded yet" });
+    delete unrecorded.equity;
+    show([unrecorded]);
+    await waitFor(() => expect(screen.getByText(/no session recorded yet/)).toBeTruthy());
+    expect(screen.queryByText("Equity")).toBeNull();
+  });
+
+  it("shows the holding, and a missing price as a dash rather than the entry", async () => {
+    show([book()]);
+    await waitFor(() => expect(screen.getByText("AAA")).toBeTruthy());
+    const row = screen.getByText("AAA").closest("tr")!;
+    const cells = Array.from(row.querySelectorAll("td")).map((td) => td.textContent);
+    expect(cells[3]).toBe("—"); // Last
+    expect(cells[2]).not.toBe("—"); // Entry is known
+  });
+
+  it("lists the order waiting to fill, with its decided stop", async () => {
+    show([book()]);
+    await waitFor(() => expect(screen.getByText("BBB")).toBeTruthy());
+    expect(screen.getByText(/Waiting to fill · 1/)).toBeTruthy();
+    expect(screen.getByText(/stop \$45/)).toBeTruthy();
+  });
+
+  it("says on screen that refusals are not recorded", async () => {
+    show([book()]);
+    await waitFor(() => expect(screen.getByText(/Not recorded: what the book refused/)).toBeTruthy());
+  });
+
+  it("names the failure when the book is not attached", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status: 501,
+          json: () => Promise.resolve({ detail: "no paper book is attached" }),
+        } as Response),
+      ),
+    );
+    render(
+      <MemoryRouter>
+        <PaperView />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText(/no paper book is attached/)).toBeTruthy());
+  });
+});
