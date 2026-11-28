@@ -1,0 +1,201 @@
+# What TradeIt was meant to be, and what it is — 2026-11-28
+
+Written because the owner opened the app and could not tell what it is for. He
+is right, and this says why in plain terms before it says anything technical.
+
+---
+
+## The short version
+
+**We set out to build a portfolio manager you use. We built the engine room
+of one, and a control-room screen for engineers.**
+
+Almost all the work went into making the data trustworthy and testing whether
+any trading idea actually makes money. That work is real and mostly done. But
+the parts a person actually opens and uses — a screener, a page per stock, a
+strategy builder, an assistant that explains — were deferred again and again,
+and the screens that do exist talk about database files and migration numbers.
+
+And the hardest fact: **the system has not found a strategy that makes money.**
+145 tests, none beat simply holding stocks. So even a beautiful app has nothing
+proven to recommend yet. A redesign makes TradeIt usable and honest; it does
+not by itself make it profitable.
+
+---
+
+## What we set out to build
+
+From the project's own founding documents (`README.md`, `CLAUDE.md`,
+`docs/ROADMAP.md`):
+
+> "A stock screening, breakout-confirmation, portfolio-construction and
+> compounding platform, built to behave like an intelligent portfolio manager."
+
+In plain terms, the owner should be able to open TradeIt and:
+
+1. **See each portfolio** — Day, Swing, Retirement, kept separate — what it
+   holds, how it's doing, and what it wants to do today and why.
+2. **Screen the market** — a ranked list of opportunities for each horizon,
+   with the reasons behind each.
+3. **Look up any stock** and get three separate verdicts (day, swing,
+   long-term) with the evidence for *and* against — never one blended
+   buy/sell number.
+4. **See valuation** — is this cheap or expensive, and why.
+5. **Build and test strategies without writing code** — create, backtest,
+   compare, paper-trade, promote, retire.
+6. **Watch the news and attention** around names it cares about.
+7. **Ask an assistant "why?"** — and get the system's actual reasoning, never
+   an invented one.
+8. Over 10–15 years, **make money out-of-sample** with controlled risk —
+   paper first, then a little real money, only when the evidence earns it.
+
+---
+
+## What we actually built
+
+Measured today, not remembered.
+
+| | |
+|---|---|
+| Python code | ~105,000 lines |
+| …of which the user sees (web service + screens) | **~8,400 lines, about 8%** |
+| Tests | ~69,000 lines, 5,107 passing |
+| Documents | ~44,000 lines, 40 decision records |
+| Commits | 582, of which about 13 were about the screens |
+| Research tests run | 145 — **none found a money-making edge** |
+
+**Where the effort went (largest first):** chart-pattern detection (18.6k
+lines), breakout detection (9.7k), SEC filings for company identity (7.7k), data
+vendors (7.6k), data handling (7.5k), the research database (6.2k),
+validation (5.8k). That is the foundation — and it is good: prices are
+point-in-time, delisted companies are counted, nothing is guessed.
+
+### Promise by promise
+
+| What was promised | Engine built? | In the app? | Usable by you today? |
+|---|---|---|---|
+| 1. Portfolios per horizon | Swing: yes. Day: blocked (no intraday data, purchase declined). Retirement: no strategy. | Paper book page (started tonight); "Today's plan" errors without a hand-written file | **Partly** — one paper portfolio, from tonight |
+| 2. Screener | Partly; too slow to run across the market (3.5s per stock) | **No** — listed under "Not yet produced" | **No** |
+| 3. Three-horizon page per stock | Data model yes; only Swing has anything, and no swing signal is proven | A "Horizons" screen full of warnings about database migrations | **No** |
+| 4. Valuation | Yes, computed | Inside the stock page; the cheap/expensive verdict deliberately not shown | **Partly** |
+| 5. Strategy builder | The definition format and lifecycle exist in code; **one strategy exists** | **No** | **No** |
+| — Backtesting | Strong engine | One row on a "Strategy runs" screen, with a data-defect warning | **Barely** |
+| — Pattern & breakout detection | 12 detectors, a 13-stage breakout engine | **No** — "Not yet produced" | **No** (and as trades they failed testing) |
+| 6. News & attention | Nothing | No | No |
+| 7. AI assistant | Nothing | No | No |
+| 8. Profitable strategy | 145 tests, none passed | — | **No** |
+
+### What the screens actually show (checked in the browser today)
+
+- **Paper book** — the one real portfolio screen. Correct and honest, but the
+  real book has no day recorded until tonight.
+- **Today's plan** — an error unless you start the app with a hand-written file.
+- **Securities** — an empty page with a search hint.
+- **Strategy runs** — one run, plus a warning that a database column was
+  never written.
+- **Horizons** — two warnings: "symbol_mappings row" missing and "this record
+  predates migration 0020".
+- **Decisions** — "This session not computed · /sessions/2016-12-28 → 500".
+- **Not yet produced** — a whole screen listing eight capabilities that have
+  never produced a row: patterns, breakouts, portfolios, strategies, screener,
+  market analytics, Day horizon…
+- **Top bar, every screen** — "record decision_record.sqlite · corpus attached
+  · capture attached": database plumbing, not information.
+
+**It is an engineer's audit console.** Every message is accurate, and almost
+none of it is for you.
+
+---
+
+## Why we drifted this far
+
+Four reasons, in order of weight. The last is mine.
+
+1. **The rules put correctness first, and correctness is expensive.** A
+   backtest on stocks that survived is fiction, so three months went into
+   counting the companies that died and proving who was who. Right call, long
+   road — and the product layer was deferred behind it ("Phase 10 deliberately
+   deferred as non-gating", Delivery Plan, 2026-10-17).
+2. **The research found no edge.** With nothing proven to recommend, every
+   "what to buy" screen had to carry a warning that it isn't a
+   recommendation — which pushed the screens toward showing plumbing instead
+   of decisions.
+3. **The screens were built as a view over the database** ("the dashboard
+   shows what the record holds", ADR-0035). Honest, but a database is mostly
+   empty tables, so the app became mostly empty states and warnings.
+4. **I built bottom-up.** I kept building what the data could support rather
+   than what you'd actually do in the app. I noticed this once before and
+   corrected one screen, not the approach.
+
+---
+
+## What TradeIt is for — the purpose, restated
+
+> **TradeIt is a personal portfolio manager for one owner. Every day it should
+> tell you, per horizon, what you hold, what it would do and why, and what it
+> refused and why — and let you check any stock, strategy or decision behind
+> that in plain language. It must be honest about what is proven and what is
+> not.**
+
+The app should be organised around **five things you do**, not around the
+database:
+
+1. **Today** — each portfolio (Day / Swing / Retirement side by side): value,
+   gain or loss, what it bought, sold and refused, and what's pending.
+2. **Opportunities** — the screener: what each horizon would consider
+   today, ranked, with reasons for and against.
+3. **A stock** — one page per ticker: price, valuation, three horizon verdicts
+   with evidence for and against, news, and what any portfolio did with it.
+4. **Strategies** — each strategy as a card: what it does, its evidence,
+   where it is on the ladder (research → backtest → paper → live), and
+   create / edit / compare without code.
+5. **Ask** — the assistant, answering "why" from the system's own record.
+
+Everything else — data health, survivorship, decision records, walk-forward
+grids — moves to an **"Under the hood"** area for checking, out of the way.
+
+---
+
+## The gap that a redesign cannot close
+
+**A better UI will make TradeIt usable and trustworthy. It will not make it
+profitable.** The research layer is closed by your decision (ADR-0040) until
+there is new information. The three open routes are the ones the record
+names: intraday data (declined), a different market, or the short side. None is
+free of cost or effort. That is a separate decision from the redesign, and it
+is the one that decides whether the app ever has something worth recommending.
+
+---
+
+## Proposed plan
+
+**Phase A — Redesign around the five things you do (no money).**
+1. Install a professional UI/dashboard design tool (proposed below).
+2. Review every current screen against the five-journey purpose and produce a
+   ranked list of what to change.
+3. Rebuild navigation and the home screen ("Today"), then Opportunities, the
+   stock page, Strategies; move the audit screens under "Under the hood";
+   remove database language from everything you see; design for phone first.
+
+**Phase B — Make the missing capabilities real, in this order:** the
+screener (needs a fast summary table, measured at 3.5s/stock today), the
+strategy builder screens (the engine half-exists), the assistant (needs the
+decision record it reads, which now exists for the paper book).
+
+**Phase C — The profitability question.** Yours to decide, separately:
+whether to fund new information (data, another market) or build the short side.
+
+---
+
+## The UI design tools available
+
+From your plugin catalog, reviewed 2026-11-28:
+
+| Tool | By | Fit |
+|---|---|---|
+| **Dashboard Design** | UXKIN | Best fit: dashboards people can read — layout, the few numbers that matter on top, tables and charts, empty/error states, desktop and phone. Has a review command. |
+| **UI Design Review** | UXKIN | Senior-designer review of rendered screens on phone and desktop, fixes ranked most important first, compares against real products. |
+| **frontend-design** | Anthropic | Official, self-contained skill for building polished interfaces. |
+
+**Recommended: Dashboard Design + frontend-design.** Review with the first,
+build with the second. Both are free plugins; nothing is purchased.
