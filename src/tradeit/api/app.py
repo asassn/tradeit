@@ -61,6 +61,7 @@ from tradeit.api.filings_route import filings_payload
 from tradeit.api.forward_route import forward_payload
 from tradeit.api.freshness import due_sessions_after
 from tradeit.api.fundamentals_route import fundamentals_payload
+from tradeit.api.opportunities_route import opportunities_payload
 from tradeit.api.page import PAGE
 from tradeit.api.paper_route import holding_payload, paper_payload
 from tradeit.api.plan_route import plan_payload
@@ -1250,6 +1251,28 @@ def create_app(
             return paper_payload(book, corpus=corpus, forward=forward)
         finally:
             for open_session in (book, corpus, forward):
+                if open_session is not None:
+                    open_session.rollback()
+                    open_session.close()
+
+    @app.get("/paper/opportunities")
+    def paper_opportunities() -> dict[str, Any]:
+        """What each horizon's rule saw at the book's last close, and what it did.
+
+        Read from what the nightly run recorded (``rule_observations``), never
+        a fresh scan of the market. Without ``--paper`` it is 501 by name.
+        """
+        if paper_factory is None:
+            raise HTTPException(
+                status_code=501,
+                detail="no paper book is attached; start with --paper",
+            )
+        book = paper_factory()
+        corpus = corpus_factory() if corpus_factory is not None else None
+        try:
+            return opportunities_payload(book, corpus=corpus)
+        finally:
+            for open_session in (book, corpus):
                 if open_session is not None:
                     open_session.rollback()
                     open_session.close()

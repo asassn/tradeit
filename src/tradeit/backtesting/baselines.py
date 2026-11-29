@@ -76,12 +76,29 @@ from tradeit.strategy.config import StrategyConfig
 
 __all__ = [
     "BuyAndHold",
+    "CrossReading",
     "EqualWeightBenchmark",
     "MovingAverageCross",
     "NaiveMomentumClassifier",
     "base_rules",
     "build_engine",
 ]
+
+
+@dataclass(frozen=True)
+class CrossReading:
+    """The crossover rule's state for one security, as of the last session it saw.
+
+    ``closes`` is the stored history, oldest first, already restated for any
+    split -- so a volatility computed from it is on the same basis as the
+    means.
+    """
+
+    sessions: int
+    closes: tuple[Decimal, ...]
+    fast_mean: Decimal | None
+    slow_mean: Decimal | None
+    above: bool | None
 
 
 @dataclass
@@ -174,6 +191,32 @@ class MovingAverageCross:
         if not np.isfinite(atr_pct) or atr_pct <= 0:
             return None
         return bar.close * (Decimal(1) - self.stop_atr_multiple * Decimal(str(atr_pct)))
+
+    def reading(self, instrument_id: int) -> CrossReading | None:
+        """What the rule holds for one security after the last session it saw.
+
+        **Read-only, and the same numbers the rule decides on**: the stored
+        history after any split restatement, and the means computed exactly as
+        ``__call__`` computes them. The Opportunities screen shows this rather
+        than re-deriving a moving average of its own, because a second
+        derivation is a second rule, and two copies of this one already
+        disagreed once (``tests/unit/test_one_crossover_rule.py``).
+
+        None for a security the rule has never been shown. The means are None
+        while fewer than ``slow`` sessions are held -- warming, not flat.
+        """
+        history = self.closes.get(instrument_id)
+        if not history:
+            return None
+        values = tuple(history)
+        warm = len(values) >= self.slow
+        return CrossReading(
+            sessions=len(values),
+            closes=values,
+            fast_mean=sum(values[-self.fast :], Decimal(0)) / self.fast if warm else None,
+            slow_mean=sum(values, Decimal(0)) / self.slow if warm else None,
+            above=self._was_above.get(instrument_id) if warm else None,
+        )
 
     def _restate_for_splits(self, session_date: dt.date) -> None:
         """Put stored history on the post-split share count, as the engine does."""

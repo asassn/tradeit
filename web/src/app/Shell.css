@@ -233,6 +233,27 @@
   color: var(--ink-3);
 }
 
+.topbar__search-short {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    gap: var(--s-2);
+    padding: 0 var(--s-4);
+  }
+  .topbar__search {
+    flex: 0 0 auto;
+  }
+  .topbar__search-long,
+  .topbar__search kbd {
+    display: none;
+  }
+  .topbar__search-short {
+    display: inline;
+  }
+}
+
 .topbar__sources {
   margin-left: auto;
   display: flex;

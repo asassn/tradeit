@@ -1,0 +1,198 @@
+/**
+ * Opportunities. Phone first: every row wraps onto its own lines rather than
+ * running off the right edge, and nothing is a table that needs scrolling.
+ */
+
+.opps__stamp {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.opps__caveat {
+  color: var(--serious-ink);
+  font: var(--t-caption);
+  margin: 0 0 var(--s-4);
+}
+
+.opps__horizons {
+  display: grid;
+  gap: var(--s-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: var(--s-5);
+}
+
+@media (max-width: 640px) {
+  .opps__horizons {
+    grid-template-columns: 1fr;
+  }
+}
+
+.opps__horizon {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font: var(--t-body);
+  padding: var(--s-3);
+}
+
+/* The one horizon with a rule is the one the page is about. */
+.opps__horizon--on {
+  border-color: var(--line-strong);
+}
+
+.opps__label {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  letter-spacing: 0.04em;
+  margin-bottom: var(--s-1);
+  text-transform: uppercase;
+}
+
+.opps__dim {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin: 0;
+}
+
+.opps__lead {
+  margin-bottom: var(--s-3);
+}
+
+.opps__groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.opps__cards,
+.opps__rows,
+.opps__out,
+.opps__reasons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.opps__cards {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.opps__card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--s-3);
+}
+
+.opps__head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  margin-bottom: var(--s-3);
+}
+
+.opps__ticker {
+  color: var(--ink);
+  font: var(--t-body-strong);
+  min-width: 5ch;
+  text-decoration: none;
+}
+
+.opps__ticker:hover {
+  text-decoration: underline;
+}
+
+.opps__num {
+  font: var(--t-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.opps__pros {
+  display: grid;
+  gap: var(--s-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .opps__pros {
+    grid-template-columns: 1fr;
+  }
+}
+
+.opps__reasons li {
+  font: var(--t-body);
+  margin-bottom: var(--s-1);
+}
+
+.opps__rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.opps__row {
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  font: var(--t-body);
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-2) 0;
+}
+
+.opps__row:first-child {
+  border-top: none;
+}
+
+.opps__gap,
+.opps__vol {
+  font: var(--t-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.opps__gap {
+  color: var(--ink-2);
+  min-width: 18ch;
+}
+
+.opps__vol {
+  color: var(--ink-3);
+}
+
+.opps__vol.is-good {
+  color: var(--good-ink);
+}
+
+.opps__vol.is-bad {
+  color: var(--serious-ink);
+}
+
+.opps__more {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  cursor: pointer;
+  font: var(--t-caption);
+  margin-top: var(--s-3);
+  padding: var(--s-1) var(--s-3);
+}
+
+.opps__more:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.opps__out li {
+  font: var(--t-body);
+  margin-bottom: var(--s-2);
+}
+
+.opps__foot {
+  max-width: 72ch;
+}
+
+details > summary.opps__dim {
+  cursor: pointer;
+  margin-bottom: var(--s-2);
+}

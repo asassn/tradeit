@@ -89,11 +89,13 @@ from tradeit.observability.portfolio_record import (
     record_portfolio,
     record_portfolio_snapshot,
     record_risk_snapshot,
+    record_rule_observations,
     recorded_peak_equity,
     sync_executions,
     sync_orders,
     sync_positions,
 )
+from tradeit.opportunity.screen import observe_crossover
 from tradeit.portfolio.allocation import DiversityAwareRanker
 from tradeit.portfolio.base import PortfolioState
 from tradeit.portfolio.cycle import PortfolioCycle
@@ -475,13 +477,15 @@ def main() -> int:
     opened = updated = closed = 0
     refused = 0
     executions = 0
+    observed = 0
     written = 0
     for session_date in sessions:
         bars = data.bars(session_date)
+        candidates = data.candidates(session_date)
         outcome = driver.run_session(
             session_date,
             bars,
-            data.candidates(session_date),
+            candidates,
             data.splits_on(session_date),
         )
         orders += outcome.orders_placed
@@ -529,6 +533,24 @@ def main() -> int:
                 # belong to one transaction: a book that recorded the trades
                 # and lost the refusals would look more decisive than it was.
                 refused += record_decision(record, portfolio_id, decision).declined
+            # What the rule held for every security it watches, beside what it
+            # raised: the Opportunities screen's rows. Read from the rule that
+            # decided, after this session, never re-derived (see
+            # `tradeit.opportunity.screen`).
+            observed += record_rule_observations(
+                record,
+                portfolio_id,
+                observe_crossover(
+                    rule,
+                    session_date,
+                    universe_ids,
+                    printed=bars.keys(),
+                    crossed_up={c.score.instrument_id for c in candidates},
+                    # Only the splice refuses securities; a corpus-only run
+                    # shows the rule every one it loaded.
+                    excluded=data.refused if isinstance(data, SplicedSessionData) else {},
+                ),
+            )
             record_portfolio_snapshot(record, state, session_date=session_date, peak_equity=peak)
             record_risk_snapshot(
                 record,
@@ -572,6 +594,7 @@ def main() -> int:
             f"    positions: {opened:,} opened, {updated:,} updated, {closed:,} closed\n"
             f"    declined : {refused:,} candidate(s), each journalled with its reason\n"
             f"    fills    : {executions:,} written against their orders\n"
+            f"    watched  : {observed:,} rule observation(s), for Opportunities\n"
             f"    peak equity {peak_text}"
         )
         print(

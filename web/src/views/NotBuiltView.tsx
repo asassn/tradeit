@@ -3,7 +3,8 @@ import { Card, PageHeader } from "@/components/Primitives";
 import "./NotBuiltView.css";
 
 /**
- * Three of the five things TradeIt is for, which do not exist yet.
+ * The things TradeIt is for that do not exist yet. Opportunities left this
+ * file on 2026-11-28, when it was built.
  *
  * They are in the menu anyway (docs/PRODUCT_GAP_2026-11-28.md): a menu showing
  * only what is built would make the product look finished and hide the
@@ -38,18 +39,6 @@ function NotBuiltPage({ title, purpose, exists, needs, see }: NotBuilt) {
         )}
       </Card>
     </>
-  );
-}
-
-export function OpportunitiesView() {
-  return (
-    <NotBuiltPage
-      title="Opportunities"
-      purpose="What each horizon would consider today, ranked, with the reasons for and against."
-      exists="A scanner that records what each stock did and did not trigger, with reasons (src/tradeit/scanning/). The paper book already ranks its own candidates every night and lists what it refused."
-      needs="A summary table computed overnight. Valuing one stock takes about 3.5 seconds against the 73 GB research corpus, so the market cannot be scanned each time the page opens."
-      see={{ label: "Today — refused at the last close", to: "/today" }}
-    />
   );
 }
 

@@ -274,3 +274,41 @@ file path, went with item 11):
     so on a phone they could not be reached at all before.
 
 Nothing from the review is still open.
+
+---
+
+## Addendum, later 2026-11-28 — Opportunities is built (Phase B, item 1)
+
+**What it is.** For the swing horizon, every stock the rule watches, as it
+stood at the book's last close: the ones that signalled, each with its
+reasons for and against and what the book did (bought, refused and why,
+already held); the ones closest to a signal, nearest first; the ones already
+above, which cannot signal again until they fall back; and the ones not
+considered, each with its reason. Day and Retirement are shown with why they
+are not running. The rule is called unproven before anything else.
+
+**How it is fed — and the alternative rejected.** The nightly paper run now
+records what its rule held for every stock (`rule_observations`, migration
+0024), and the screen reads that. The "summary table computed overnight" this
+document asked for is that table. Recomputing at page load was rejected: it
+would be a second implementation of the rule, and two copies of this rule had
+already disagreed (below). The page now costs nothing to open, against ~3.5s
+a stock for a live scan.
+
+**Reasons for and against are only what the system has evidence for**: the
+rule's own signal, the book's refusal and its reasons, a missing price, and
+60-day volatility -- the one signal that held up out of sample (scoreboard
+§35), shown in both directions and labelled as not profitable on its own
+(§37). Nothing rates a stock.
+
+**A defect found on the way, fixed with the owner's approval.** The paper
+book, and eight research scripts, ran a copy of the moving-average rule that
+the 2026-09-18 split fix never reached: it read every 2-for-1 as a 50% fall
+for the next 200 sessions. The copies are gone and a test forbids another.
+Measured on this book's universe it changed nothing yet -- the same 12
+crossings since October either way -- and it would have at the first split.
+
+**What it does not do yet.** It shows one close, not a history; and the real
+book has no reading until its first nightly session records one. Next in
+Phase B: the strategy builder screens.
+

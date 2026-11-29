@@ -565,6 +565,55 @@ export const getPaperHolding = (id: number | string) =>
     `/paper/securities/${id}`,
   );
 
+/* ---- opportunities: what each horizon's rule saw ------------------------ */
+
+export type OpportunityGroup = "signalled" | "below" | "above" | "not_considered";
+
+export type OpportunityAction =
+  | { kind: "bought" }
+  | { kind: "refused"; stage: string | null; reasons: string[] }
+  | { kind: "held"; since: string };
+
+export interface OpportunityRow {
+  instrument_id: number;
+  ticker: string | null;
+  group: OpportunityGroup;
+  close: number | null;
+  /** False when the stock had no price at this close; the averages are older. */
+  printed: boolean;
+  /** Short average over long, minus one: 0.02 is 2% above. */
+  gap: number | null;
+  sessions_held: number;
+  volatility_60: number | null;
+  /** Share of the other watched stocks that were more volatile. */
+  quieter_than: number | null;
+  /** Why the rule was not shown this stock at all. */
+  excluded: string | null;
+  book: OpportunityAction | null;
+}
+
+export type OpportunityBook =
+  | { name: string; mode: string; observed: false; note: string }
+  | {
+      name: string;
+      mode: string;
+      observed: true;
+      session: string;
+      sessions_behind: number;
+      watched: number;
+      rows: OpportunityRow[];
+    };
+
+export interface OpportunitiesPayload {
+  available: boolean;
+  rule: { fast: number; slow: number; stop_pct: number; text: string };
+  caveat: string;
+  horizons: Record<string, string>;
+  portfolios: OpportunityBook[];
+}
+
+export const getOpportunities = () => get<OpportunitiesPayload>("/paper/opportunities");
+
 /* ---- fundamentals ------------------------------------------------------ */
 
 export interface FundamentalCell {

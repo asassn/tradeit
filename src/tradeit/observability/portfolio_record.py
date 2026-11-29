@@ -49,6 +49,7 @@ import datetime as dt
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -84,6 +85,10 @@ from tradeit.storage.tables import (
     Position,
     RiskSnapshot,
 )
+from tradeit.storage.tables import RuleObservation as RuleObservationRow
+
+if TYPE_CHECKING:
+    from tradeit.opportunity.screen import RuleObservation
 
 __all__ = [
     "DecisionRecord",
@@ -101,6 +106,7 @@ __all__ = [
     "record_portfolio_snapshot",
     "record_position",
     "record_risk_snapshot",
+    "record_rule_observations",
     "recorded_peak_equity",
     "sync_executions",
     "sync_orders",
@@ -855,3 +861,53 @@ def record_decision(
             author=DECISION_AUTHOR,
         )
     return DecisionRecord(declined=len(decision.declined))
+
+
+def record_rule_observations(
+    session: Session, portfolio_id: int, observations: Sequence[RuleObservation]
+) -> int:
+    """Write what the entry rule held for each security at one close.
+
+    **Idempotent per session**: a session that already has observations is
+    left as it is and 0 is returned, so a re-run cannot double a row or
+    replace what the first run saw with what a later one re-derived. All the
+    observations passed must be for one session.
+
+    Not committed here, like the rest of this module; the paper run commits
+    once per session, with the decision these sit beside.
+    """
+    if not observations:
+        return 0
+    days = {o.session_date for o in observations}
+    if len(days) != 1:
+        raise ValueError(f"observations span {len(days)} sessions; write one session at a time")
+    day = days.pop()
+    already = session.execute(
+        select(func.count())
+        .select_from(RuleObservationRow)
+        .where(
+            RuleObservationRow.portfolio_id == portfolio_id,
+            RuleObservationRow.session_date == day,
+        )
+    ).scalar_one()
+    if already:
+        return 0
+    session.add_all(
+        RuleObservationRow(
+            portfolio_id=portfolio_id,
+            session_date=o.session_date,
+            instrument_id=o.instrument_id,
+            sessions_held=o.sessions_held,
+            close=o.close,
+            fast_mean=o.fast_mean,
+            slow_mean=o.slow_mean,
+            above=o.above,
+            crossed_up=o.crossed_up,
+            printed=o.printed,
+            volatility_60=o.volatility_60,
+            excluded=o.excluded,
+        )
+        for o in observations
+    )
+    session.flush()
+    return len(observations)

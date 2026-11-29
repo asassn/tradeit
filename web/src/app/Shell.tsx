@@ -161,7 +161,11 @@ export function Shell() {
             className="topbar__search"
             onClick={() => setPaletteOpen(true)}
           >
-            <span>Search securities and views</span>
+            {/* Two labels, one shown by width: on a phone the long one
+                wrapped to four lines once the Display menu shared the bar,
+                and a key shortcut means nothing without a keyboard. */}
+            <span className="topbar__search-long">Search securities and views</span>
+            <span className="topbar__search-short">Search</span>
             <kbd>⌘K</kbd>
           </button>
 

@@ -123,6 +123,11 @@ RESEARCH01_TABLES = frozenset(
         # `UTCDateTime()` where the ORM has `DateTime(timezone=True)`, and an
         # unlisted table would have carried that type mismatch silently.
         "forward_observations",
+        # Added by 0024 for the same reason as the line above: not research-01
+        # evidence, but created by the numbered chain (the paper book itself is
+        # a SQLite file built with `create_all`). Listed so its columns and
+        # types are checked against `RuleObservation` too.
+        "rule_observations",
     }
 )
 

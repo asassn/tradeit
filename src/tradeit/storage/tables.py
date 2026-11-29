@@ -2137,6 +2137,48 @@ class JournalEntry(Base):
     )
 
 
+class RuleObservation(Base):
+    """What a portfolio's entry rule held for each security it watches, per close.
+
+    Written by the paper run beside its decision, one row per security in the
+    universe, so the Opportunities screen can show the securities that did
+    *not* signal and how far each is from doing so -- the journal records only
+    the candidates the rule raised. See ``tradeit.opportunity.screen`` for why
+    this is recorded rather than recomputed when the page opens.
+
+    The means are the rule's own, after split restatement; null while the
+    rule holds fewer sessions than its slow window (``sessions_held``), and
+    every measured column is null when ``excluded`` names why the rule was not
+    shown the security at all. ``printed`` is false when the security had no
+    bar at this close and the means are from an earlier one.
+    """
+
+    __tablename__ = "rule_observations"
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    portfolio_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolios.id", ondelete="CASCADE"), nullable=False
+    )
+    session_date: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    instrument_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sessions_held: Mapped[int] = mapped_column(Integer, nullable=False)
+    close: Mapped[Decimal | None] = mapped_column(PRICE)
+    fast_mean: Mapped[Decimal | None] = mapped_column(PRICE)
+    slow_mean: Mapped[Decimal | None] = mapped_column(PRICE)
+    above: Mapped[bool | None] = mapped_column(Boolean)
+    crossed_up: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    printed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    volatility_60: Mapped[float | None] = mapped_column(Float)
+    excluded: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "portfolio_id", "session_date", "instrument_id", name="uq_rule_observation"
+        ),
+        Index("ix_rule_observation_session", "portfolio_id", "session_date"),
+    )
+
+
 class ForwardObservation(Base):
     """One symbol asked about on one session, and what came back — including nothing.
 
