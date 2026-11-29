@@ -111,5 +111,8 @@ Nine other scripts used the unfixed copy. Five back recorded documents:
 compares two arms, both arms ran the same copy, so the defect sits on both
 sides of the comparison: their levels are likely understated as R2's was, and
 whether their differences moved is not known. No registration in
-`docs/prereg/` and no section of the signal scoreboard names any of them.
-Re-running them is a separate decision.
+`docs/prereg/` names any of them. **Corrected the same day:** an earlier
+version added "and no section of the signal scoreboard" -- true of the file
+names and misleading, because §57 was measured with `backtest_fit_ranked.py`
+without naming it. Their re-runs are in
+[`SPLIT_FIX_STUDIES_2026-11-29.md`](SPLIT_FIX_STUDIES_2026-11-29.md).

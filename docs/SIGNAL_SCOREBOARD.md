@@ -4425,6 +4425,12 @@ into selection is trading logic and needs a scoped proposition.
 
 ## §57 — score 3 wired into the decision path: it changes decisions, and in sample it loses — 2026-10-18
 
+> **Re-run 2026-11-29 (§60).** Both arms here used a copy of the crossover rule
+> that read stock splits as price falls. On the fixed rule the fit ranker earns
+> 55.54% against 54.66% (Sharpe 0.34 against 0.33): **"in sample it loses" no
+> longer holds**, and the two rankers are indistinguishable in sample. The rest
+> of this section stands as the record of what was measured then.
+
 **Not a trial, and this one is worth being emphatic about.** No
 pre-registration, no held-out window, no ledger spend — 144 trials before, 144
 after. A return number appears below and **must not be cited as a result.**
@@ -4688,3 +4694,27 @@ a pass. No default moved and no published result moved.
 
 **Ledger: 144 → 145 trials.** Sixty-two measurements. Hurdle now
 |t| > 2.6587 on the normal scale.
+
+---
+
+## §60 — the crossover split fix, re-run against §57 and three other studies — 2026-11-29
+
+**Not a trial. No trials added; ledger unchanged at 145.** Until 2026-11-28
+thirteen scripts used a copy of `MovingAverageCross` that read every stock
+split inside its 200-session window as a price fall. The results the dashboard
+reads were re-run first ([`SPLIT_FIX_RERUN_2026-11-29.md`](SPLIT_FIX_RERUN_2026-11-29.md));
+the older studies that compared two arms on the copy are re-run in
+[`SPLIT_FIX_STUDIES_2026-11-29.md`](SPLIT_FIX_STUDIES_2026-11-29.md), with
+what counts as a changed conclusion registered before any run.
+
+**§57's conclusion is the one the fix overturns.** The fit-aware ranker
+published as losing in sample (44.40% against 48.31%, Sharpe 0.25 against
+0.28) earns 55.54% against 54.66% (0.34 against 0.33) on the fixed rule:
+indistinguishable, not better. Nothing switches; the ranker a book uses is
+trading logic.
+
+**The baseline is still below every hurdle.** 2003-2019 on 195 names rises
+from 2.05% to 3.82% a year; 2010-2019 on 27 names from 1.70% to 1.91%, below
+the 2% cash rate; the cost stress test's baseline from 0.61% to 0.75%, still
+`below_hurdle`. §37's random arm, 7.77% a year, selects at random rather than by the crossover, so the defect never reached it; it stands, and nothing here beats it.
+

@@ -112,3 +112,5 @@ ledger budget.
 **`insufficient_cash` remains unreachable** through `RiskBasedSizer`, which
 caps quantity at `cash / entry_price`, so a notional taken from it equals
 available cash at most. Recorded in §56; unchanged by this decision.
+
+> **Re-run 2026-11-29 with the crossover split fix** ([`SPLIT_FIX_STUDIES_2026-11-29.md`](../SPLIT_FIX_STUDIES_2026-11-29.md)). Both arms of the table above used a copy of the crossover rule that read stock splits as price falls. On the fixed rule: DiversityAware 792 trades, 54.66%, Sharpe 0.33; OpportunityFit 776 trades, 55.54%, 0.34. **"It performed worse in sample" no longer holds**; the two are indistinguishable. The decision -- that score 3 occupies the allocation seat -- did not rest on the return, and is unchanged. This ADR is left as written.

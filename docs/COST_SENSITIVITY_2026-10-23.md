@@ -76,3 +76,5 @@ survivorship gate's own verdict — `SURVIVOR_BIASED` against this corpus, the
 companies that failed substantially absent — and both are `below_hurdle` on the
 trial check. The runs exercise the machinery and calibrate the cost model's
 reach. Nothing here moves a strategy toward capital.
+
+> **Re-run 2026-11-29 with the crossover split fix** ([`SPLIT_FIX_STUDIES_2026-11-29.md`](SPLIT_FIX_STUDIES_2026-11-29.md)). On the fixed rule the declared-model CAGR is 0.75% and doubling every cost takes it to 0.67% (−0.08 pp), 95 trades, still `below_hurdle`. The finding stands: there is no edge to stress. This document is left as written.

@@ -154,3 +154,5 @@ the weeks the plan allowed, for the same reason: the work was already there and
 the audit was the work.
 
 Track A's next gate is **Phase 7 — opportunity scoring**, target 2026-11-07.
+
+> **Re-run 2026-11-29 with the crossover split fix** ([`SPLIT_FIX_STUDIES_2026-11-29.md`](SPLIT_FIX_STUDIES_2026-11-29.md)). The sector cap still binds by resizing (7.74% → 7.64% on the fixed rule). The correlation limit **now binds on these fifteen names**: one pair at 0.77 and 4 refused trades, under both the fixed and the unfixed rule and under this phase's own code on today's corpus -- so the change is not the fix, and its cause (the corpus between 17 and 20 October, or different arguments) was not established. The daily risk record below used the unfixed rule and was not re-run. This document is left as written.

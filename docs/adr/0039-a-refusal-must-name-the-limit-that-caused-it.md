@@ -264,3 +264,5 @@ least and embarrasses most: a symptom was observed in a measuring instrument
 and attributed to the thing being measured.
 
 > **Re-run 2026-11-29 with the split fix** ([`SPLIT_FIX_RERUN_2026-11-29.md`](../SPLIT_FIX_RERUN_2026-11-29.md)). The 1.70% cited here was measured with a crossover copy that read stock splits as falls; with the fix it is **1.91% a year at a Sharpe of −0.020**, which changes nothing this decision rests on. This document is left as written: it records what was true on its own record.
+
+> **Re-run 2026-11-29 with the crossover split fix** ([`SPLIT_FIX_STUDIES_2026-11-29.md`](../SPLIT_FIX_STUDIES_2026-11-29.md)). §57's comparison used the unfixed rule on both arms. On the fixed rule the fit ranker earns 55.54% against 54.66% (Sharpe 0.34 against 0.33): it no longer loses in sample, and the two are indistinguishable. Nothing this decision rests on -- that the fit was wired and that a refusal must name its limit -- changes. This document is left as written.
