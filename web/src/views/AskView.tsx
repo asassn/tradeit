@@ -70,6 +70,22 @@ function Ask({ index }: { index: AskIndex }) {
   const questions = index.questions ?? [];
   const sessions = index.sessions ?? [];
 
+  // Asked by the reader, as opposed to opened on: only then is the answer
+  // brought into view. The question list and the form can sit a screen below
+  // the answer, and an answer that changed out of sight looks like no answer.
+  const answerRef = useRef<HTMLDivElement>(null);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (asked === 0) return;
+    const box = answerRef.current;
+    // Under the sticky header counts as out of sight.
+    const header = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+    if (box && box.getBoundingClientRect().top < header) {
+      box.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    }
+  }, [asked]);
+
+
   if (!index.portfolio || sessions.length === 0) {
     return (
       <>
@@ -93,21 +109,6 @@ function Ask({ index }: { index: AskIndex }) {
     : questions[0]
       ? String(questions[0].instrument_id)
       : null;
-
-  // Asked by the reader, as opposed to opened on: only then is the answer
-  // brought into view. The question list and the form can sit a screen below
-  // the answer, and an answer that changed out of sight looks like no answer.
-  const answerRef = useRef<HTMLDivElement>(null);
-  const [asked, setAsked] = useState(0);
-  useEffect(() => {
-    if (asked === 0) return;
-    const box = answerRef.current;
-    // Under the sticky header counts as out of sight.
-    const header = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
-    if (box && box.getBoundingClientRect().top < header) {
-      box.scrollIntoView?.({ block: "start", behavior: "smooth" });
-    }
-  }, [asked]);
 
   const choose = (session: string, instrument: number | null) => {
     const next = new URLSearchParams({ session });
