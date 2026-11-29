@@ -1,0 +1,205 @@
+/**
+ * Strategies. A card per strategy; the ladder reads left to right on a wide
+ * screen and top to bottom on a phone, so no rung is ever scrolled off.
+ */
+
+.strat__horizons {
+  display: grid;
+  gap: var(--s-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: var(--s-5);
+}
+
+@media (max-width: 640px) {
+  .strat__horizons {
+    grid-template-columns: 1fr;
+  }
+}
+
+.strat__horizon {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font: var(--t-body);
+  padding: var(--s-3);
+}
+
+.strat__horizon--on {
+  border-color: var(--line-strong);
+}
+
+.strat__label {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  letter-spacing: 0.04em;
+  margin-bottom: var(--s-1);
+  text-transform: uppercase;
+}
+
+.strat__dim {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin: 0;
+}
+
+.strat__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.strat__card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-5);
+}
+
+.strat__card p {
+  margin: 0;
+}
+
+.strat__head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-3);
+}
+
+.strat__title {
+  font: var(--t-h2);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.strat__summary {
+  font: var(--t-body-strong);
+}
+
+.strat__sub {
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font: var(--t-caption);
+  letter-spacing: 0.04em;
+  margin: var(--s-3) 0 0;
+  padding-top: var(--s-3);
+  text-transform: uppercase;
+}
+
+.strat__ladder {
+  display: grid;
+  gap: var(--s-1);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 760px) {
+  .strat__ladder {
+    grid-template-columns: 1fr;
+  }
+}
+
+.strat__rung {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink-3);
+  font: var(--t-caption);
+  padding: var(--s-2);
+  text-align: center;
+}
+
+.strat__rung.is-reached {
+  color: var(--ink-2);
+}
+
+/* The current rung is marked by weight and border as well as colour, so it
+   reads without colour vision. */
+.strat__rung.is-current {
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  font: var(--t-body-strong);
+}
+
+.strat__fail,
+.strat__caveat {
+  color: var(--serious-ink);
+}
+
+.strat__caveat {
+  font: var(--t-caption);
+}
+
+.strat__plain,
+.strat__evidence {
+  margin: 0;
+  padding-left: var(--s-5);
+}
+
+.strat__plain li,
+.strat__evidence li {
+  font: var(--t-body);
+  margin-bottom: var(--s-2);
+}
+
+.strat__evidence li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.strat__raw {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin-top: var(--s-1);
+}
+
+.strat__raw summary,
+.strat__params summary {
+  cursor: pointer;
+}
+
+.strat__params {
+  border-top: 1px solid var(--line);
+  margin-top: var(--s-3);
+  padding-top: var(--s-3);
+}
+
+.strat__params summary {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.strat__params dl {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-3) 0 0;
+}
+
+.strat__params dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+}
+
+.strat__params dt {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  min-width: 14ch;
+}
+
+.strat__params dd {
+  font: var(--t-body);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.strat__horizon a {
+  color: var(--ink);
+  font: var(--t-body-strong);
+}

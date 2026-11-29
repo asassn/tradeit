@@ -67,7 +67,7 @@ from pathlib import Path
 sys.path.insert(0, "src")
 sys.path.insert(0, "scripts")
 
-from backtest_research01 import MovingAverageCross, _universe
+from backtest_research01 import _universe
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -112,7 +112,7 @@ from tradeit.risk.rules import (
 from tradeit.risk.snapshot import build_snapshot
 from tradeit.storage.session import install_sqlite_busy_timeout
 from tradeit.storage.tables import Base
-from tradeit.strategy.config import StrategyConfig
+from tradeit.strategy.library import SWING_BASELINE
 
 
 def _read_only(path: str) -> Session:
@@ -220,13 +220,17 @@ def main() -> int:
             print(f"  not resolved: {ticker} ({why})")
     else:
         resolved = _universe(session, tickers)
-    config = StrategyConfig(name="ma_cross_baseline")
+    # **From the one definition** (`tradeit.strategy.library`), which the
+    # Opportunities and Strategies screens read too. Until 2026-11-28 the
+    # windows and the stop were literals here and restated on the screen.
+    strategy = SWING_BASELINE
+    config = strategy.engine_config()
     universe_ids = set(resolved.values())
     rows = session.execute(SECTORS_AS_OF, {"as_of": start.isoformat()}).all()
     sectors = {int(i): str(s) for i, s in rows if int(i) in universe_ids}
     print(f"universe: {len(resolved)} of {len(tickers)} resolved, {len(sectors)} classified")
 
-    rule = MovingAverageCross(fast=50, slow=200, stop_pct=Decimal("0.08"))
+    rule = strategy.rule()
     data: CorpusSessionData | SplicedSessionData
     if forwards:
         data = SplicedSessionData(

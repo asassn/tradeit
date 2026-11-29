@@ -1,0 +1,240 @@
+"""The strategies that exist, each defined once.
+
+Until 2026-11-28 the swing strategy had no definition anywhere. Its engine
+settings were ``StrategyConfig(name="ma_cross_baseline")``, whose digest
+covers risk and sizing but **not the rule**: the 50- and 200-session windows
+and the 8% stop were literals in ``scripts/paper_live_shape.py``, and the
+Opportunities screen restated them in a constant pinned by a regex. Three
+places, one rule, nothing tying them together -- the shape that had just let
+a split fix reach some copies of the rule and not others
+(``tests/unit/test_one_crossover_rule.py``).
+
+So a :class:`StrategyDefinition` holds all of it: the entry rule's
+parameters, the stop, the engine settings, the mandate, and a digest over the
+lot. The nightly run builds its rule *from* it, and the Opportunities and
+Strategies screens read it, so a changed parameter changes all three or none.
+This is ``STRATEGY_BUILDER.md`` §9 item 1 -- "a strategy definition is a new,
+versioned, content-hashed object; the existing config becomes one of its
+resolved outputs" -- for the one strategy that runs.
+
+**In code, versioned by Git, rather than in a table.** The rejected
+alternative was the ``strategy_versions`` table §9 item 2 anticipates. A
+table is the right home once strategies are *created* without code -- the
+builder's next slice -- but today every definition is code, and a row copied
+from code is a second copy that can drift from it. When the builder writes
+definitions, it writes them there; this module then becomes the seed.
+
+**The stage is what was recorded, never inferred.** ``promotions`` is the
+lifecycle history (``tradeit.strategy.lifecycle``), replayed through
+:meth:`StrategyVersion.transition` so an illegal or uncited promotion cannot
+even be written here. The swing baseline has none, so it stands at ``DRAFT``
+-- although the paper book runs it, because the book runs it to exercise the
+machinery, not because it earned paper trading. Promoting it would be a
+claim; nobody has made one.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Any
+
+from tradeit.backtesting.baselines import MovingAverageCross
+from tradeit.portfolio.mandate import Mandate
+from tradeit.reproducibility.versioning import content_hash
+from tradeit.strategy.config import StrategyConfig
+from tradeit.strategy.lifecycle import Evidence, StrategyState, StrategyVersion
+
+__all__ = [
+    "LIBRARY",
+    "RUNG_NEEDS",
+    "SWING_BASELINE",
+    "UNSERVED_HORIZONS",
+    "CrossoverEntry",
+    "Finding",
+    "StrategyDefinition",
+]
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One recorded result about a strategy, with where it is written down.
+
+    ``caveat`` travels with the finding rather than in a footnote: a number
+    whose limitation is elsewhere is read without it.
+    """
+
+    source: str
+    recorded: dt.date
+    text: str
+    caveat: str | None = None
+
+
+@dataclass(frozen=True)
+class CrossoverEntry:
+    """Enter when the ``fast``-session mean crosses above the ``slow`` one."""
+
+    fast: int
+    slow: int
+
+
+@dataclass(frozen=True)
+class StrategyDefinition:
+    """Everything that decides what one strategy does, and what it has earned."""
+
+    name: str
+    title: str
+    mandate: Mandate
+    summary: str
+    #: Why it exists. For the baseline that is the most important sentence on
+    #: its card: it is a hurdle and a machinery exercise, not a candidate.
+    purpose: str
+    entry: CrossoverEntry
+    stop_pct: Decimal
+    engine_config_name: str
+    #: The paper books that run it, by portfolio name.
+    runs_in: tuple[str, ...] = ()
+    findings: tuple[Finding, ...] = ()
+    #: Recorded promotions, oldest first. Replayed, never assumed.
+    promotions: tuple[tuple[StrategyState, str, dt.datetime], ...] = field(default=())
+    #: One sentence on why it stands where it stands.
+    standing: str = ""
+
+    def engine_config(self) -> StrategyConfig:
+        """The engine settings: risk, sizing, stop ladder, timeframes."""
+        return StrategyConfig(name=self.engine_config_name)
+
+    def rule(self) -> MovingAverageCross:
+        """The entry rule, built from this definition. ``splits_on`` is the
+        caller's to set, and the rule refuses to run until it is."""
+        return MovingAverageCross(
+            fast=self.entry.fast, slow=self.entry.slow, stop_pct=self.stop_pct
+        )
+
+    def parameters(self) -> dict[str, Any]:
+        """The definition as data: what the digest covers."""
+        return {
+            "name": self.name,
+            "mandate": self.mandate.value,
+            "entry": {
+                "kind": "moving_average_cross",
+                "fast": self.entry.fast,
+                "slow": self.entry.slow,
+            },
+            "stop_pct": str(self.stop_pct),
+            "engine_config": {
+                "name": self.engine_config_name,
+                "digest": self.engine_config().digest,
+            },
+        }
+
+    @property
+    def digest(self) -> str:
+        return content_hash(self.parameters())
+
+    def version(self) -> StrategyVersion:
+        """Version 1 at ``DRAFT``, walked through every recorded promotion.
+
+        Raises if a recorded promotion is illegal or uncited, which is the
+        point: the history in this file is checked by the same rules a
+        promotion made anywhere else would be.
+        """
+        version = StrategyVersion(
+            strategy_name=self.name, version=1, digest=self.digest, mandate=self.mandate
+        )
+        for to, citation, when in self.promotions:
+            version = version.transition(to, citation=citation, now=when)
+        return version
+
+    @property
+    def history(self) -> tuple[Evidence, ...]:
+        return self.version().history
+
+
+#: What each rung asks for, in words, from ``STRATEGY_BUILDER.md`` §5 and the
+#: readiness framework. Descriptions, not thresholds: no number here decides.
+RUNG_NEEDS: dict[StrategyState, str] = {
+    StrategyState.DRAFT: "Written down.",
+    StrategyState.VALIDATED: (
+        "Everything it refers to exists, and its timeframes are ones its horizon allows."
+    ),
+    StrategyState.BACKTESTING: (
+        "Runs at all, on data whose survivorship classification permits the claim."
+    ),
+    StrategyState.OUT_OF_SAMPLE_TESTING: "A backtest worth testing further, cited by run.",
+    StrategyState.PAPER_TRADING: "Holds up on data the backtest never saw.",
+    StrategyState.ELIGIBLE_FOR_CAPITAL: (
+        "A paper track record on the live code path that meets the readiness criteria."
+    ),
+    StrategyState.LIVE: (
+        "The owner's written authorisation, through the live-trading interlock. "
+        "Evidence alone never reaches it."
+    ),
+}
+
+#: Horizons no strategy serves, and why. Statements about the system.
+UNSERVED_HORIZONS: dict[Mandate, str] = {
+    Mandate.DAY: "Not running: it needs intraday prices the system does not have (ADR-0030).",
+    Mandate.RETIREMENT: "Not running: no strategy has been defined for it.",
+}
+
+_SPLIT_FIX = dt.date(2026, 11, 28)
+
+SWING_BASELINE = StrategyDefinition(
+    name="ma_cross_baseline",
+    title="Moving-average baseline",
+    mandate=Mandate.SWING,
+    summary=(
+        "Buys when a stock's 50-day average price crosses above its 200-day average, "
+        "with a stop 8% below the entry."
+    ),
+    purpose=(
+        "A hurdle and a machinery exercise, never a candidate: it exists so the "
+        "platform has something deliberately unimpressive to trade, and so anything "
+        "proposed later has a floor to beat."
+    ),
+    entry=CrossoverEntry(fast=50, slow=200),
+    stop_pct=Decimal("0.08"),
+    engine_config_name="ma_cross_baseline",
+    runs_in=("swing-paper",),
+    findings=(
+        Finding(
+            source="docs/SIGNAL_SCOREBOARD.md",
+            recorded=dt.date(2026, 9, 9),
+            text=(
+                "No strategy has been evaluated as a candidate; this baseline exists "
+                "to exercise the machinery and to serve as a hurdle."
+            ),
+        ),
+        Finding(
+            source="docs/RESEARCH_FRONTIER_2026-11-21.md",
+            recorded=dt.date(2026, 11, 21),
+            text=(
+                "On 27 stocks over 2010-2019 it earned 1.70% a year at a Sharpe ratio "
+                "of -0.087: less than cash. A random selection through the same stops "
+                "earned about four times as much."
+            ),
+            caveat=(
+                "Measured on the copy of the rule that read stock splits as price "
+                f"falls, fixed {_SPLIT_FIX}; re-run before relying on it."
+            ),
+        ),
+        Finding(
+            source="docs/adr/0040-the-signal-search-is-answered.md",
+            recorded=dt.date(2026, 11, 26),
+            text=(
+                "The search for a better swing strategy is closed: 145 registered trials, "
+                "and none beat simply holding a random selection of stocks."
+            ),
+        ),
+    ),
+    standing=(
+        "No promotion has been recorded, so it stands at the first rung. The paper "
+        "book runs it to prove the machinery works on real prices, not because it "
+        "earned paper trading."
+    ),
+)
+
+#: Every strategy that exists. One, today.
+LIBRARY: tuple[StrategyDefinition, ...] = (SWING_BASELINE,)

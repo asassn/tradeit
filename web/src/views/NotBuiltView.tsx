@@ -3,8 +3,8 @@ import { Card, PageHeader } from "@/components/Primitives";
 import "./NotBuiltView.css";
 
 /**
- * The things TradeIt is for that do not exist yet. Opportunities left this
- * file on 2026-11-28, when it was built.
+ * The things TradeIt is for that do not exist yet. Opportunities and
+ * Strategies left this file on 2026-11-28, when each was built.
  *
  * They are in the menu anyway (docs/PRODUCT_GAP_2026-11-28.md): a menu showing
  * only what is built would make the product look finished and hide the
@@ -39,18 +39,6 @@ function NotBuiltPage({ title, purpose, exists, needs, see }: NotBuilt) {
         )}
       </Card>
     </>
-  );
-}
-
-export function StrategiesView() {
-  return (
-    <NotBuiltPage
-      title="Strategies"
-      purpose="Each strategy as a card: what it does, its evidence, where it stands (research, backtest, paper, live), and create, edit or compare one without code."
-      exists="One strategy, written in code: the moving-average baseline, which the paper book runs every night. The format for declaring strategies and the stages they move through exist (src/tradeit/strategy/); no strategy has been stored through them yet."
-      needs="Storing strategy versions, and the screens over them. And a strategy worth promoting: 145 research trials found none that beats simply holding the stocks (ADR-0040)."
-      see={{ label: "Strategy runs", to: "/evidence/runs" }}
-    />
   );
 }
 

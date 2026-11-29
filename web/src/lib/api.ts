@@ -614,6 +614,61 @@ export interface OpportunitiesPayload {
 
 export const getOpportunities = () => get<OpportunitiesPayload>("/paper/opportunities");
 
+/* ---- strategies --------------------------------------------------------- */
+
+export interface StrategyRung {
+  state: string;
+  label: string;
+  needs: string;
+  reached: boolean;
+  current: boolean;
+}
+
+export interface StrategyBook {
+  name: string;
+  attached: boolean;
+  found?: boolean;
+  mode?: string;
+  inception_date?: string;
+  sessions_recorded?: number;
+  first_session?: string | null;
+  last_session?: string | null;
+  initial_capital?: number;
+  equity?: number | null;
+}
+
+export interface Strategy {
+  name: string;
+  title: string;
+  mandate: string;
+  summary: string;
+  purpose: string;
+  version: number;
+  digest: string;
+  parameters: { label: string; value: string }[];
+  state: string;
+  state_label: string;
+  standing: string;
+  ladder: StrategyRung[];
+  next: { state: string; label: string; needs: string } | null;
+  first_gate: {
+    passes: boolean;
+    findings: { defect: string; subject: string; detail: string }[];
+  };
+  history: { from: string; to: string; citation: string; recorded_at: string }[];
+  findings: { source: string; recorded: string; text: string; caveat: string | null }[];
+  runs_in: StrategyBook[];
+}
+
+export interface StrategiesPayload {
+  available: boolean;
+  strategies: Strategy[];
+  unserved: Record<string, string>;
+  not_built: string[];
+}
+
+export const getStrategies = () => get<StrategiesPayload>("/strategies");
+
 /* ---- fundamentals ------------------------------------------------------ */
 
 export interface FundamentalCell {

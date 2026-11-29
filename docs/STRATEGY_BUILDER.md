@@ -373,7 +373,7 @@ no threshold in them is a recommendation.**
 
 ## 8. Future dashboard modules
 
-Documented so the data model is designed for them. **No UI is built.**
+Documented so the data model is designed for them. **Two are now built, in part** (2026-11-28): the Strategies screen is a first **Strategy Library** and **Strategy Detail** -- each definition, its fingerprint, its stage replayed from recorded promotions, the `DRAFT → VALIDATED` check run live, its evidence with caveats, and the paper books running it. The rest are not built, and the screen says so.
 
 | module | shows |
 |---|---|
@@ -395,7 +395,7 @@ Assessed against the code as it stands. **Nothing is changed by this document.**
 
 | # | area | change |
 |---|---|---|
-| 1 | `strategy/config.py` | `TimeframeConfig` and friends are engine configuration, not a strategy definition. A strategy definition is a new, versioned, content-hashed object; the existing config becomes one of its resolved *outputs* |
+| 1 | `strategy/config.py` | `TimeframeConfig` and friends are engine configuration, not a strategy definition. A strategy definition is a new, versioned, content-hashed object; the existing config becomes one of its resolved *outputs*. **Begun 2026-11-28:** `tradeit.strategy.library` holds `StrategyDefinition` -- rule parameters, stop, engine config and mandate under one digest -- and the paper run builds from it. Kept in code rather than a table until definitions are created without code |
 | 2 | new tables | `strategies`, `strategy_versions`, `strategy_runs`, and the promotion/gate evidence. None exist |
 | 3 | `scan_runs` | already carries `config_digest`, `data_snapshot_digest`, `code_version`. A `strategy_version_id` joins naturally and is the obvious binding point |
 | 4 | `registry.SUPPORTED_TIMEFRAMES` | already the per-detector eligibility mechanism. The builder needs the same shape per *mandate*, one layer up |

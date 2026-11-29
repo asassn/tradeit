@@ -3,8 +3,9 @@
 Commit 35b10f7 (2026-09-18) taught the canonical rule in
 ``tradeit.backtesting.baselines`` to restate its stored history at each split,
 and added ``rule.splits_on = data.splits_on`` to every caller. Three scripts
-kept their own copy of the class, so for nine callers -- the nightly paper
-book among them -- that line set an attribute nothing read, and a 2-for-1
+kept their own copy of the class, so for thirteen scripts -- the nightly
+paper book, and the ones that wrote the decision and robustness records,
+among them -- that line set an attribute nothing read, and a 2-for-1
 inside the 200-session window went on reading as a 50% fall. Nothing failed,
 because a copy that ignores an attribute raises nothing.
 
@@ -37,14 +38,18 @@ def test_the_crossover_rule_is_defined_once() -> None:
     assert _definitions("MovingAverageCross") == [CANONICAL]
 
 
-def test_the_paper_book_takes_the_rule_from_the_harness_that_imports_it() -> None:
-    """The nightly book imports the rule from the primary harness, by name.
+def test_the_paper_book_builds_the_canonical_rule() -> None:
+    """The nightly book builds its rule from the strategy library, which builds
+    the canonical class. (It imported it by name from the primary harness until
+    the library existed; the invariant -- the book runs the one rule -- is the
+    same.) Asserted on the source rather than by importing the script, which
+    puts ``src`` on ``sys.path`` and opens databases in places."""
+    from tradeit.backtesting.baselines import MovingAverageCross
+    from tradeit.strategy.library import SWING_BASELINE
 
-    Asserted on the source rather than by importing the scripts, which put
-    ``src`` on ``sys.path`` and open databases at import in places.
-    """
+    assert type(SWING_BASELINE.rule()) is MovingAverageCross
+    paper = (REPO / "scripts" / "paper_live_shape.py").read_text(encoding="utf-8")
+    assert "rule = strategy.rule()" in paper
+    assert "rule.splits_on = data.splits_on" in paper
     harness = (REPO / "scripts" / "backtest_research01.py").read_text(encoding="utf-8")
     assert "from tradeit.backtesting.baselines import MovingAverageCross" in harness
-    paper = (REPO / "scripts" / "paper_live_shape.py").read_text(encoding="utf-8")
-    assert "from backtest_research01 import MovingAverageCross" in paper
-    assert "rule.splits_on = data.splits_on" in paper

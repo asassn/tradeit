@@ -312,3 +312,34 @@ crossings since October either way -- and it would have at the first split.
 book has no reading until its first nightly session records one. Next in
 Phase B: the strategy builder screens.
 
+---
+
+## Addendum, later 2026-11-28 — Strategies, first slice (Phase B, item 2)
+
+**What it is.** A card per strategy: what it does and why it exists; its stage
+on the seven-rung ladder to real money; what the next rung needs; the first
+gate (`DRAFT → VALIDATED`) run each time the page opens and shown failing when
+it fails; the recorded evidence, each finding with its source and caveat; the
+paper books running it; and the definition with its fingerprint. Day and
+Retirement say why no strategy serves them. What the builder cannot do yet --
+create, edit, compare, record a promotion -- is listed on the screen.
+
+**What it found.** The swing strategy had no definition: its 50/200/8% rule
+was literals in the nightly script, outside the engine config's digest. It now
+has one (`tradeit.strategy.library`), and the nightly run, Opportunities and
+Strategies all read it. It stands at **Draft**, because no promotion was ever
+recorded -- the paper book runs it to exercise the machinery, which is not a
+promotion and is not shown as one. And it **fails the first gate as written**:
+its engine settings enable a 4-hour timeframe the swing horizon does not admit.
+That is shown, not fixed: the rule only reads daily bars, but changing the
+engine settings changes the definition, and that is a change to make on
+purpose, not in passing.
+
+**A correction to the split-fix addendum above.** The unfixed copy of the rule
+reached **thirteen** scripts, not nine: beside the paper book they include
+`record_decisions.py` and `record_robustness.py`, which wrote the decision and
+robustness records the Decisions and Walk-forward screens read, and
+`measure_unarmed_rules.py`, which measured the baseline's 1.70% a year. Those
+results were computed on the unfixed rule and should be re-run before they are
+relied on; the Strategies screen carries that caveat beside the 1.70%.
+

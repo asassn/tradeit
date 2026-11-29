@@ -73,6 +73,7 @@ from tradeit.api.securities_route import (
     SORTS,
     securities_payload,
 )
+from tradeit.api.strategies_route import strategies_payload
 from tradeit.api.valuation_route import search_securities, valuation_payload
 from tradeit.observability.record import reconstruct
 from tradeit.storage.tables import (
@@ -1254,6 +1255,21 @@ def create_app(
                 if open_session is not None:
                     open_session.rollback()
                     open_session.close()
+
+    @app.get("/strategies")
+    def strategies() -> dict[str, Any]:
+        """Every strategy the system defines: what it does, its stage, its evidence.
+
+        Needs nothing attached: the definitions are code. With ``--paper`` it
+        also says how far each paper book running a strategy has got.
+        """
+        paper = paper_factory() if paper_factory is not None else None
+        try:
+            return strategies_payload(paper)
+        finally:
+            if paper is not None:
+                paper.rollback()
+                paper.close()
 
     @app.get("/paper/opportunities")
     def paper_opportunities() -> dict[str, Any]:

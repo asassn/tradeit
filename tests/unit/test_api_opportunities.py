@@ -10,7 +10,6 @@ the nightly run constructs.
 from __future__ import annotations
 
 import datetime as dt
-import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -25,6 +24,7 @@ from tradeit.execution.journal import JournalEntryKind, record_entry
 from tradeit.observability.portfolio_record import record_portfolio, record_position
 from tradeit.portfolio.base import PositionState
 from tradeit.storage.tables import Base, Order, RuleObservation
+from tradeit.strategy.library import SWING_BASELINE
 
 DAY = dt.date(2026, 11, 27)
 REPO = Path(__file__).resolve().parents[2]
@@ -193,14 +193,14 @@ def test_every_response_says_the_rule_is_unproven_and_why_other_horizons_are_abs
     assert set(got["horizons"]) == {"day", "retirement"}
 
 
-def test_the_rule_described_is_the_rule_the_nightly_run_constructs() -> None:
+def test_the_rule_described_is_the_rule_the_nightly_run_builds() -> None:
+    """The screen and the run read one definition; neither restates the other.
+
+    Was a regex over the run's literal construction until the definition
+    existed. The invariant is unchanged: the screen never describes a rule
+    nobody runs.
+    """
     source = (REPO / "scripts" / "paper_live_shape.py").read_text(encoding="utf-8")
-    match = re.search(
-        r'MovingAverageCross\(fast=(\d+), slow=(\d+), stop_pct=Decimal\("([\d.]+)"\)\)', source
-    )
-    assert match, "the paper run no longer constructs the rule the way this test reads it"
-    assert (int(match[1]), int(match[2]), float(match[3])) == (
-        FAST_SESSIONS,
-        SLOW_SESSIONS,
-        STOP_PCT,
-    )
+    assert "rule = strategy.rule()" in source and "strategy = SWING_BASELINE" in source
+    assert (SWING_BASELINE.entry.fast, SWING_BASELINE.entry.slow) == (FAST_SESSIONS, SLOW_SESSIONS)
+    assert float(SWING_BASELINE.stop_pct) == STOP_PCT

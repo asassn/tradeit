@@ -37,33 +37,26 @@ from tradeit.storage.tables import (
     Position,
     RuleObservation,
 )
+from tradeit.strategy.library import SWING_BASELINE, UNSERVED_HORIZONS
 
 __all__ = ["HORIZONS", "SWING_RULE", "opportunities_payload"]
 
-#: The rule the swing book runs, as the nightly run constructs it in
-#: ``scripts/paper_live_shape.py``. The record does not store the rule's
-#: windows, so they are stated here and ``tests/unit/test_api_opportunities.py``
-#: pins this text to that construction: if the run changes, the test fails
-#: rather than the screen describing a rule nobody runs.
-FAST_SESSIONS = 50
-SLOW_SESSIONS = 200
-STOP_PCT = 0.08
+#: The rule the swing book runs, from its one definition
+#: (``tradeit.strategy.library``), which the nightly run also builds from. Until
+#: 2026-11-28 these were literals here, pinned to the run's own literals by a
+#: regex; now neither restates the other.
+FAST_SESSIONS = SWING_BASELINE.entry.fast
+SLOW_SESSIONS = SWING_BASELINE.entry.slow
+STOP_PCT = float(SWING_BASELINE.stop_pct)
 SWING_RULE: dict[str, Any] = {
     "fast": FAST_SESSIONS,
     "slow": SLOW_SESSIONS,
     "stop_pct": STOP_PCT,
-    "text": (
-        "Buys when a stock's 50-day average price crosses above its 200-day average, "
-        "with a stop 8% below the entry."
-    ),
+    "text": SWING_BASELINE.summary,
 }
 
-#: Why the other two horizons have nothing to consider. Statements about the
-#: system, not about any stock; update them when that changes.
-HORIZONS = {
-    "day": "Not running: it needs intraday prices the system does not have (ADR-0030).",
-    "retirement": "Not running: no strategy has been defined for it.",
-}
+#: Why the other two horizons have nothing to consider.
+HORIZONS = {mandate.value: why for mandate, why in UNSERVED_HORIZONS.items()}
 
 CAVEAT = (
     "No strategy here has a proven edge: 145 research trials found none that beat "
