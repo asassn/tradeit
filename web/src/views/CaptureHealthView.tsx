@@ -9,8 +9,10 @@ import {
   StatRow,
   TableScroller,
 } from "@/components/Primitives";
-import { ApiError, getForwardHealth } from "@/lib/api";
+import { useOutletContext } from "react-router-dom";
+import { ApiError, getForwardHealth, type Health } from "@/lib/api";
 import { useAsync } from "@/lib/useAsync";
+import "./CaptureHealthView.css";
 
 /**
  * The nightly capture agent — the only live-updating data in the system.
@@ -23,6 +25,7 @@ import { useAsync } from "@/lib/useAsync";
  */
 export function CaptureHealthView() {
   const { data, error, loading } = useAsync(getForwardHealth, []);
+  const health = useOutletContext<Health | null>();
 
   if (loading) return <Spinner />;
   if (error) {
@@ -58,9 +61,11 @@ export function CaptureHealthView() {
   return (
     <>
       <PageHeader
-        title="Capture health"
-        subtitle="The unattended nightly agent — the one part of this system that is still moving"
+        title="Data and capture"
+        subtitle="What this dashboard is reading, and the unattended nightly agent that keeps the prices current"
       />
+
+      <Sources health={health} />
 
       <Card>
         <div className="hero">
@@ -167,5 +172,34 @@ export function CaptureHealthView() {
         {data.silent_note} {data.earlier_note}
       </p>
     </>
+  );
+}
+
+/**
+ * Which databases this dashboard is reading. It used to sit in the header of
+ * every screen; it lives here now, where somebody checking looks for it.
+ * Reading one database while meaning another is this project's commonest
+ * confusion, so it is stated in full rather than summarised.
+ */
+function Sources({ health }: { health: Health | null }) {
+  if (!health) return null;
+  const record = health.record.replace(/^sqlite:\/+/, "/");
+  const rows: [string, string][] = [
+    ["Decision record", record],
+    ["Research corpus", health.corpus_attached ? "attached" : "not attached"],
+    ["Nightly price capture", health.forward_attached ? "attached" : "not attached"],
+    ["Paper book", health.paper_attached ? "attached" : "not attached"],
+  ];
+  return (
+    <Card title="What this dashboard is reading">
+      <dl className="sources">
+        {rows.map(([name, value]) => (
+          <div key={name} className="sources__row">
+            <dt>{name}</dt>
+            <dd className="mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   );
 }

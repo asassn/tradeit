@@ -50,6 +50,10 @@ export function formatFigure(
       // Scaled like money but without a currency symbol. A share count sits
       // in a column beside $359.2B, and `14,773,260,000` there is eleven
       // digits the eye has to parse while every neighbour is four.
+      //
+      // A whole number of shares below a thousand is written whole: the paper
+      // book showed "39.00" and "2.00", decimals no share count has.
+      if (Number.isInteger(value) && Math.abs(value) < 1e3) return value.toString();
       return formatScaled(value, "");
     case "score":
       return formatScore(value);

@@ -134,8 +134,9 @@ describe("a refusal names every limit that bound it", () => {
     });
 
     await waitFor(() => expect(screen.getByText("TXN")).toBeInTheDocument());
-    expect(screen.getByText("sector limit reached")).toBeInTheDocument();
-    expect(screen.getByText("heat limit exceeded")).toBeInTheDocument();
+    // In words now; both limits still shown.
+    expect(screen.getByText("Too much already in this sector")).toBeInTheDocument();
+    expect(screen.getByText("Total risk across holdings is at its limit")).toBeInTheDocument();
   });
 
   it("states what the limit cost by showing where it would have ranked", async () => {
@@ -188,7 +189,10 @@ describe("absence is rendered", () => {
       ],
     });
 
-    await waitFor(() => expect(screen.getByText("trailing_stop")).toBeInTheDocument());
+    // Named by what it does, with the code name kept beside it; a control
+    // with no plain name yet is shown by its code name rather than dropped.
+    await waitFor(() => expect(screen.getByText("Trailing stop")).toBeInTheDocument());
+    expect(screen.getByText("trailing_stop")).toBeInTheDocument();
     expect(screen.getByText("CorrelationRule")).toBeInTheDocument();
     expect(screen.getByText(/cannot fire/)).toBeInTheDocument();
   });

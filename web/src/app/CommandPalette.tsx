@@ -41,7 +41,7 @@ export function CommandPalette({
       kind: "view" as const,
       id: item.to,
       label: item.label,
-      hint: group.label,
+      hint: group.label || "TradeIt",
       to: item.to,
     })),
   );

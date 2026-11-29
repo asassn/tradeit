@@ -62,7 +62,7 @@ from tradeit.api.forward_route import forward_payload
 from tradeit.api.freshness import due_sessions_after
 from tradeit.api.fundamentals_route import fundamentals_payload
 from tradeit.api.page import PAGE
-from tradeit.api.paper_route import paper_payload
+from tradeit.api.paper_route import holding_payload, paper_payload
 from tradeit.api.plan_route import plan_payload
 from tradeit.api.prices_route import DEFAULT_POINTS, MAX_POINTS, prices_payload
 from tradeit.api.provenance_route import provenance_payload
@@ -79,6 +79,7 @@ from tradeit.storage.tables import (
     BacktestTrade,
     JournalEntry,
     OpportunityScore,
+    RunManifest,
     SymbolMapping,
 )
 
@@ -124,6 +125,55 @@ def _get_session(request: Request) -> Iterator[Session]:
 
 
 SessionDep = Annotated[Session, Depends(_get_session)]
+
+
+#: The run label `scripts/record_decisions.py` writes for a record built over
+#: research-01. The record has no data snapshot rows, so this label is the only
+#: place it states which corpus its instrument ids belong to.
+RESEARCH01_RUNS = "research01"
+
+
+def _declares_research01(session: Session) -> bool:
+    """Whether every run in this record says it read research-01.
+
+    **The condition for borrowing the corpus's tickers.** The record's
+    instrument ids are the corpus's security ids only if the record was built
+    over that corpus; a record from another corpus would get confident wrong
+    names. All runs must say so -- one that does not, or none at all, and the
+    ids stay unnamed.
+    """
+    labels = session.execute(select(RunManifest.code_version)).scalars().all()
+    return bool(labels) and all(
+        label is not None and str(label).startswith(RESEARCH01_RUNS) for label in labels
+    )
+
+
+def _corpus_names(
+    record: Session,
+    corpus_factory: Callable[[], Session] | None,
+    wanted: dict[int, dt.date],
+) -> dict[int, str]:
+    """Tickers from the corpus, each as of its own date, for a research-01 record.
+
+    Date-correct, which is what `_tickers_for` could not be: a security's
+    ticker on the session being labelled, and none when two claim it.
+    """
+    if corpus_factory is None or not wanted or not _declares_research01(record):
+        return {}
+    from tradeit.api.paper_route import tickers_on
+
+    corpus = corpus_factory()
+    try:
+        out: dict[int, str] = {}
+        by_day: dict[dt.date, list[int]] = {}
+        for instrument_id, day in wanted.items():
+            by_day.setdefault(day, []).append(instrument_id)
+        for day, ids in by_day.items():
+            out.update(tickers_on(corpus, ids, day))
+        return out
+    finally:
+        corpus.rollback()
+        corpus.close()
 
 
 def _tickers_for(session: Session, ids: list[int]) -> dict[int, str]:
@@ -415,6 +465,7 @@ def create_app(
             "record": record_label,
             "corpus_attached": corpus_factory is not None,
             "forward_attached": forward_factory is not None,
+            "paper_attached": paper_factory is not None,
             "has_scores": scores,
             "has_runs": runs,
             "note": (
@@ -523,14 +574,34 @@ def create_app(
         ).all()
         ids = [int(row[0]) for row in rows]
         tickers = _tickers_for(session, ids)
+        # The record's own mappings first; for the rest, the corpus's ticker on
+        # the instrument's last scored session, when the record says it was
+        # built over that corpus.
+        borrowed = _corpus_names(
+            session,
+            corpus_factory,
+            {int(row[0]): row[3] for row in rows if int(row[0]) not in tickers},
+        )
         horizons = _horizons_for(session, ids)
         return {
             "returned": len(rows),
             "instruments": [
                 {
                     "instrument_id": int(row[0]),
-                    "ticker": tickers.get(int(row[0])),
-                    "ticker_note": None if int(row[0]) in tickers else NO_TICKER,
+                    "ticker": tickers.get(int(row[0])) or borrowed.get(int(row[0])),
+                    # Null whenever a ticker was found: a note here is read as
+                    # a warning ("Ticker unrecorded"), so where a ticker came
+                    # from is a separate field.
+                    "ticker_note": (
+                        None if int(row[0]) in tickers or int(row[0]) in borrowed else NO_TICKER
+                    ),
+                    "ticker_source": (
+                        "record"
+                        if int(row[0]) in tickers
+                        else f"research corpus, as of {row[3].isoformat()}"
+                        if int(row[0]) in borrowed
+                        else None
+                    ),
                     "scores": int(row[1]),
                     "first_session": row[2].isoformat(),
                     "last_session": row[3].isoformat(),
@@ -965,6 +1036,7 @@ def create_app(
         security_id: int,
         basis: Annotated[str, Query(pattern="^(raw|total)$")] = "raw",
         points: Annotated[int, Query(ge=20, le=MAX_POINTS)] = DEFAULT_POINTS,
+        years: Annotated[int | None, Query(ge=1, le=50)] = None,
     ) -> dict[str, Any]:
         """One security's price history, on the basis the caller names.
 
@@ -984,7 +1056,7 @@ def create_app(
             )
         corpus = corpus_factory()
         try:
-            return prices_payload(corpus, security_id, basis=basis, points=points)
+            return prices_payload(corpus, security_id, basis=basis, points=points, years=years)
         except OperationalError as missing:
             return {
                 "security_id": security_id,
@@ -1181,6 +1253,25 @@ def create_app(
                 if open_session is not None:
                     open_session.rollback()
                     open_session.close()
+
+    @app.get("/paper/securities/{security_id}")
+    def paper_holding(security_id: int) -> dict[str, Any]:
+        """What the paper book has done with one stock, for its page.
+
+        Without ``--paper`` it is 501 and the page leaves the strip out with
+        its reason, rather than showing a stock the book never touched.
+        """
+        if paper_factory is None:
+            raise HTTPException(
+                status_code=501,
+                detail="no paper book is attached; start with --paper",
+            )
+        book = paper_factory()
+        try:
+            return holding_payload(book, security_id)
+        finally:
+            book.rollback()
+            book.close()
 
     # Mounted LAST, deliberately: a static mount matches greedily, and
     # mounting it before the routes above would have `/runs` serve a 404 from

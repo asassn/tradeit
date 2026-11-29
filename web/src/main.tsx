@@ -8,6 +8,7 @@ import { PlanView } from "@/views/PlanView";
 import { HorizonsView } from "@/views/HorizonsView";
 import { CaptureHealthView } from "@/views/CaptureHealthView";
 import { NotYetView } from "@/views/NotYetView";
+import { AskView, OpportunitiesView, StrategiesView } from "@/views/NotBuiltView";
 import { RunsView } from "@/views/RunsView";
 import { WalkForwardView } from "@/views/WalkForwardView";
 import { SecuritiesView } from "@/views/SecuritiesView";
@@ -36,6 +37,9 @@ const router = createHashRouter([
       // link still lands on it.
       { path: "paper", element: <Navigate to="/today" replace /> },
       { path: "plan", element: <PlanView /> },
+      { path: "opportunities", element: <OpportunitiesView /> },
+      { path: "strategies", element: <StrategiesView /> },
+      { path: "ask", element: <AskView /> },
       { path: "securities", element: <SecuritiesView /> },
       { path: "securities/:securityId", element: <SecuritiesView /> },
       { path: "evidence/runs", element: <RunsView /> },

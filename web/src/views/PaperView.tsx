@@ -20,6 +20,7 @@ import {
   type PaperOrder,
   type PaperRefusal,
 } from "@/lib/api";
+import { reasonsText } from "@/lib/reasons";
 import { useAsync } from "@/lib/useAsync";
 import "./PaperView.css";
 
@@ -90,9 +91,6 @@ export function PaperView() {
     </>
   );
 }
-
-/** `heat_limit_exceeded` reads as a phrase; the raw token does not. */
-const humanise = (s: string) => s.replace(/_/g, " ");
 
 const signed = (value: number | null | undefined) =>
   value === null || value === undefined
@@ -226,9 +224,7 @@ function Book({
           count={lastClose.length}
           empty={`Nothing refused at the ${book.last_session} close.`}
         >
-          {lastClose.map((r, i) => (
-            <RefusalRow key={`${r.session}-${r.instrument_id ?? i}-${i}`} refusal={r} />
-          ))}
+          <RefusalGroups refusals={lastClose} />
         </Section>
       ) : (
         <Caution title="Not recorded: what the book refused">{notRecorded}</Caution>
@@ -244,9 +240,7 @@ function Book({
 
       {book.refusals_recorded && earlier.length > 0 && (
         <Section title="Refused earlier" count={earlier.length} empty="">
-          {earlier.map((r, i) => (
-            <RefusalRow key={`${r.session}-${r.instrument_id ?? i}-${i}`} refusal={r} />
-          ))}
+          <RefusalGroups refusals={earlier} dated />
         </Section>
       )}
 
@@ -262,16 +256,8 @@ function Book({
       )}
 
       {closed.length > 0 && (
-        <Section title="Closed" count={closed.length} empty="">
-          {closed.map((c) => (
-            <div className="paper__row" key={`${c.instrument_id}-${c.opened_on}`}>
-              <span className="paper__name">{c.reference}</span>
-              <span className="paper__dim">
-                {c.opened_on} → {c.closed_on ?? "—"} · entry{" "}
-                {formatFigure(c.average_entry_price, "money")}
-              </span>
-            </div>
-          ))}
+        <Section title="Closed" count={book.closed_count ?? closed.length} empty="">
+          <ClosedTrades book={book} />
         </Section>
       )}
 
@@ -368,23 +354,118 @@ function Holdings({ holdings }: { holdings: PaperHolding[] }) {
   );
 }
 
-function RefusalRow({ refusal: r }: { refusal: PaperRefusal }) {
+/**
+ * Refusals grouped by why, in words, with the names under each reason.
+ *
+ * The same engine sentence eleven times read as noise and hid the one refusal
+ * that was different. The engine's own text is kept, one click away.
+ */
+function RefusalGroups({ refusals, dated }: { refusals: PaperRefusal[]; dated?: boolean }) {
+  const groups = new Map<string, PaperRefusal[]>();
+  for (const r of refusals) {
+    const key = reasonsText(r.reasons);
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const ordered = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
   return (
-    <div className="paper__row">
-      <span className="paper__name">{r.reference}</span>
-      <Pill tone={r.stage === "risk" || r.stage === "ranker" ? "critical" : "warning"}>
-        {r.stage ?? "unknown stage"}
-      </Pill>
-      {r.reasons.map((reason) => (
-        <Pill key={reason} tone="neutral">
-          {humanise(reason)}
-        </Pill>
+    <div className="paper__groups">
+      {ordered.map(([why, rows]) => (
+        <div className="paper__group" key={why}>
+          <div className="paper__group-head">
+            <span className="paper__group-why">{why}</span>
+            <span className="paper__dim">{rows.length}</span>
+          </div>
+          <div className="paper__group-names">
+            {rows
+              .map((r) => (dated ? `${r.reference} (${r.session})` : r.reference))
+              .join(", ")}
+          </div>
+          {rows.some((r) => r.detail) && (
+            <details className="paper__group-detail">
+              <summary>The engine's words</summary>
+              <ul>
+                {rows.map((r, i) => (
+                  <li key={`${r.session}-${r.instrument_id ?? i}-${i}`}>
+                    {r.reference} · {r.session} · {r.stage ?? "unknown stage"}
+                    {r.detail ? ` · ${r.detail}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
       ))}
-      <span className="paper__dim">
-        {r.session}
-        {r.detail ? ` · ${r.detail}` : ""}
-      </span>
     </div>
+  );
+}
+
+/**
+ * Each closed trade with its exit and what it made, and a line totalling them.
+ *
+ * A result comes only from the fills the run wrote. `positions.realised_pnl`
+ * is 0 on every close, so a book written before fills were recorded shows a
+ * dash and says why, rather than a page of trades that each broke even.
+ */
+function ClosedTrades({ book }: { book: PaperBook }) {
+  const closed = book.closed ?? [];
+  const summary = book.closed_summary;
+  return (
+    <>
+      {!book.results_recorded ? (
+        <p className="paper__dim">
+          Results not recorded: this book was written before the nightly run
+          began recording fills (28 November 2026), so no exit price exists for
+          these trades.
+        </p>
+      ) : (
+        summary &&
+        summary.with_result > 0 && (
+          <p className="paper__summary">
+            {summary.with_result} with a result · {summary.won} made money ·{" "}
+            {summary.net_pnl !== null ? (
+              <>
+                net <Figure value={summary.net_pnl} kind="money" /> after commissions
+              </>
+            ) : (
+              <>
+                <Figure value={summary.gross_pnl} kind="money" /> before commissions
+              </>
+            )}
+          </p>
+        )
+      )}
+      <TableScroller>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Held</th>
+              <th className="r">Entry</th>
+              <th className="r">Exit</th>
+              <th className="r">Result</th>
+              <th className="r">Return</th>
+            </tr>
+          </thead>
+          <tbody>
+            {closed.map((c) => (
+              <tr key={`${c.instrument_id}-${c.opened_on}`}>
+                <td className="paper__name">{c.reference}</td>
+                <td className="paper__dim">
+                  {c.opened_on} → {c.closed_on ?? "—"}
+                  {c.sessions_held !== null ? ` · ${c.sessions_held} days` : ""}
+                </td>
+                <td className="r"><Figure value={c.average_entry_price} kind="money" /></td>
+                <td className="r"><Figure value={c.exit_price} kind="money" /></td>
+                <td className="r">
+                  <Figure value={c.net_pnl ?? c.gross_pnl} kind="money" />
+                </td>
+                <td className="r">{c.return_pct === null ? "—" : signed(c.return_pct)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroller>
+    </>
   );
 }
 

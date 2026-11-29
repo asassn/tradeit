@@ -20,7 +20,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from tradeit.api import create_app
@@ -912,3 +912,58 @@ def test_a_current_record_carries_no_pre_migration_explanation(record: str) -> N
     panel = TestClient(create_app(record)).get("/instruments/7/panel").json()
     assert panel["horizons_not_recorded"] is None
     assert "swing" in panel["horizons"]
+
+
+def _corpus_naming(tmp_path: object, security_id: int, ticker: str) -> str:
+    from tradeit.storage.tables import SymbolAlias
+
+    dsn = f"sqlite:///{tmp_path / 'corpus.sqlite'}"  # type: ignore[operator]
+    engine = create_engine(dsn, future=True)
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine, future=True)() as session:
+        session.add(
+            SymbolAlias(
+                security_id=security_id,
+                alias_kind="ticker",
+                alias_value=ticker,
+                valid_from=dt.date(2000, 1, 1),
+                valid_to=None,
+                knowledge_source="test",
+                knowledge_time=dt.datetime(2000, 1, 1, tzinfo=dt.UTC),
+                source="test",
+            )
+        )
+        session.commit()
+    return dsn
+
+
+def _label_runs(dsn: str, code_version: str) -> None:
+    with create_engine(dsn, future=True).begin() as connection:
+        connection.execute(text("update run_manifests set code_version = :v"), {"v": code_version})
+
+
+def test_a_research01_record_borrows_the_corpus_ticker_as_of_its_date(
+    record: str, tmp_path: object
+) -> None:
+    """The real records hold no `symbol_mappings`, so Horizons listed
+    "Instrument 969". A record whose runs say they read research-01 keys its
+    instruments by that corpus's security ids, so the corpus names them -- on
+    the instrument's own last scored session, and saying where it came from."""
+    _populate(record)
+    _label_runs(record, "research01-backtest")
+    corpus = _corpus_naming(tmp_path, 7, "AAA")
+    row = TestClient(create_app(record, corpus)).get("/instruments").json()["instruments"][0]
+    assert row["ticker"] == "AAA"
+    assert row["ticker_note"] is None, "a found ticker carries no warning"
+    assert row["ticker_source"] == f"research corpus, as of {SESSION.isoformat()}"
+
+
+def test_a_record_that_does_not_name_its_corpus_is_not_named_from_one(
+    record: str, tmp_path: object
+) -> None:
+    """Fail closed: another corpus's ids would get confident wrong names."""
+    _populate(record)
+    corpus = _corpus_naming(tmp_path, 7, "AAA")
+    row = TestClient(create_app(record, corpus)).get("/instruments").json()["instruments"][0]
+    assert row["ticker"] is None
+    assert "unrecorded, not absent" in row["ticker_note"]

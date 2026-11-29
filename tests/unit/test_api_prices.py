@@ -185,3 +185,27 @@ def test_without_a_corpus_the_route_names_the_missing_database(
     response = TestClient(create_app(record)).get("/securities/1/prices")
     assert response.status_code == 501
     assert "different database" in response.json()["detail"]
+
+
+def test_a_window_counts_back_from_the_series_own_end_and_scopes_every_figure(
+    corpus: str,
+) -> None:
+    """The corpus ends where its last load ended, so "the last year" is the
+    year before the series stops, not before today. The extremes and the
+    splits are measured inside the window, or the figures beside a one-year
+    chart would describe forty."""
+    _bar(corpus, dt.date(2010, 6, 1), 500.0)  # an old peak, outside the window
+    _bar(corpus, dt.date(2025, 3, 3), 90.0)
+    _bar(corpus, dt.date(2025, 9, 2), 100.0)
+    _bar(corpus, dt.date(2026, 9, 4), 120.0)
+    _split(corpus, dt.date(2011, 1, 3), 2.0)
+
+    whole = _read(corpus)
+    year = _read(corpus, years=1)
+
+    assert whole["since"] is None and whole["sessions"] == 4
+    assert year["since"] == "2025-09-04"
+    assert year["sessions"] == 1
+    assert year["high"] == 120.0
+    assert year["peak_close"] == {"session": "2026-09-04", "close": 120.0}
+    assert year["splits"] == []

@@ -144,3 +144,44 @@
     display: block;
   }
 }
+
+/* Refusals grouped by reason. */
+.paper__groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.paper__group-head {
+  align-items: baseline;
+  display: flex;
+  gap: var(--s-2);
+  justify-content: space-between;
+}
+
+.paper__group-why {
+  font: var(--t-body-strong);
+}
+
+.paper__group-names {
+  color: var(--ink-2);
+  font: var(--t-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.paper__group-detail {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin-top: var(--s-1);
+}
+
+.paper__group-detail ul {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-4);
+}
+
+.paper__summary {
+  font: var(--t-body);
+  margin: 0 0 var(--s-2);
+  font-variant-numeric: tabular-nums;
+}

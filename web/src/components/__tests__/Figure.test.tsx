@@ -40,4 +40,10 @@ describe("Figure", () => {
     render(<Figure value={null} kind="money" />);
     expect(screen.getByLabelText("not recorded")).toBeInTheDocument();
   });
+
+  it("writes a whole number of shares whole, and scales a large one", () => {
+    expect(formatFigure(39, "quantity")).toBe("39");
+    expect(formatFigure(2.5, "quantity")).toBe("2.50");
+    expect(formatFigure(14_773_260_000, "quantity")).toBe("14.8B");
+  });
 });

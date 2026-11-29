@@ -22,6 +22,7 @@ import { ApiError, getValuation } from "@/lib/api";
 import { FilingsTab } from "./FilingsTab";
 import { FundamentalsTab } from "./FundamentalsTab";
 import { OverviewTab } from "./OverviewTab";
+import { StockContext } from "./StockContext";
 import { ProvenanceTab } from "./ProvenanceTab";
 import "./SecuritiesView.css";
 import { useAsync } from "@/lib/useAsync";
@@ -49,6 +50,17 @@ type Tab =
   | "fundamentals"
   | "filings"
   | "provenance";
+
+/**
+ * A refusal reason with the filing's field names in words. The reasons quote
+ * XBRL tags ("no CommonStockSharesOutstanding balance was usable"), which are
+ * exact and unreadable; the exact form stays one click away.
+ */
+function plainReason(reason: string): string {
+  return reason.replace(/\b(?:[A-Z][a-z]+){3,}\b/g, (tag) =>
+    tag.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(),
+  );
+}
 
 export function SecuritiesView() {
   const { securityId } = useParams();
@@ -153,6 +165,8 @@ export function SecuritiesView() {
           ) : undefined
         }
       />
+
+      <StockContext securityId={securityId} />
 
       <nav className="tabs" role="tablist">
         {(
@@ -284,10 +298,30 @@ export function SecuritiesView() {
             </Caution>
           )}
 
-          {/* Refusals beside the results, never filtered out. */}
-          {(data.unresolved ?? []).map((u) => (
-            <Unresolved key={u.basis} what={title(u.basis)} reason={u.reason} />
-          ))}
+          {/* Refusals beside the results, never filtered out -- but as one
+              list in words, not one warning card per figure. KMB showed four
+              stacked "not computed" cards naming XBRL tags. */}
+          {(data.unresolved ?? []).length > 0 && (
+            <Card title={`Not computed · ${data.unresolved!.length}`}>
+              <ul className="val__gaps">
+                {data.unresolved!.map((u) => (
+                  <li key={u.basis}>
+                    <strong>{title(u.basis)}</strong>: {plainReason(u.reason)}
+                  </li>
+                ))}
+              </ul>
+              <details className="val__gaps-raw">
+                <summary>As the filings name it</summary>
+                <ul>
+                  {data.unresolved!.map((u) => (
+                    <li key={u.basis}>
+                      {title(u.basis)}: {u.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </Card>
+          )}
 
           {(data.implied_growth?.length ?? 0) > 1 && (
             <Card title="What this price is paying for" flush>

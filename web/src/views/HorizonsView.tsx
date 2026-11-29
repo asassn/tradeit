@@ -61,7 +61,7 @@ export function HorizonsView() {
           >
             {list.data.instruments.map((i) => (
               <option key={i.instrument_id} value={i.instrument_id}>
-                {i.ticker ?? `Instrument ${i.instrument_id}`} — {i.scores} scores
+                {i.ticker ?? `#${i.instrument_id}`} — {i.scores} score{i.scores === 1 ? "" : "s"}
               </option>
             ))}
           </select>
@@ -72,6 +72,11 @@ export function HorizonsView() {
           security has no ticker"; the truth is that nobody wrote one down. */}
       {meta?.ticker_note && (
         <Caution title="Ticker unrecorded">{meta.ticker_note}</Caution>
+      )}
+      {meta?.ticker && meta.ticker_source && meta.ticker_source !== "record" && (
+        <p style={{ color: "var(--ink-3)", font: "var(--t-caption)", margin: 0 }}>
+          Ticker from the {meta.ticker_source}.
+        </p>
       )}
 
       {panel.loading && <Spinner />}

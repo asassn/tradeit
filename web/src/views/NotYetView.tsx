@@ -28,13 +28,8 @@ const CAPABILITIES = [
     needs:
       "Patterns first — a breakout is measured against a pattern's boundary, and no structural boundary exists outside full-01.",
   },
-  {
-    capability: "Portfolios, positions and risk",
-    built:
-      "Three mandates, risk-based sizing that names its binding constraint, a ratcheting stop ladder, a diversity-aware ranker (src/tradeit/portfolio/, src/tradeit/risk/).",
-    needs:
-      "A portfolio that has been run. portfolios, positions, trades, portfolio_snapshots and risk_snapshots are all empty, so there is no equity curve, position list or heat series anywhere on disk.",
-  },
+  // "Portfolios, positions and risk" was listed here until 2026-11-28. It is
+  // produced now: the nightly paper book records them, and Today shows them.
   {
     capability: "Strategies",
     built:

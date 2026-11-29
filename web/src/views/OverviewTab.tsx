@@ -15,6 +15,13 @@ import "./OverviewTab.css";
 
 type Basis = "raw" | "total";
 type Scale = "log" | "linear";
+type Range = 1 | 5 | null;
+
+const RANGES: { value: Range; label: string }[] = [
+  { value: 1, label: "1Y" },
+  { value: 5, label: "5Y" },
+  { value: null, label: "Max" },
+];
 
 /**
  * The price history, on the basis the reader chooses.
@@ -29,13 +36,20 @@ type Scale = "log" | "linear";
  * On Apple the contrast is the whole lesson: raw runs $37 in 1990 to a $702
  * peak in 2012; adjusted runs $0.26 to $340. Same company, four splits, a
  * factor of 112 between the two pictures.
+ *
+ * **It opens on adjusted prices over the last year** (2026-11-28). Opening on
+ * thirty-six years of raw prints put a cliff at every split in front of a
+ * reader asking how the stock has done lately; the raw print and the whole
+ * history are one click away. The last year is the series' own last year,
+ * counted back from where the corpus ends.
  */
 export function OverviewTab({ securityId }: { securityId: string }) {
-  const [basis, setBasis] = useState<Basis>("raw");
-  const [scale, setScale] = useState<Scale>("log");
+  const [basis, setBasis] = useState<Basis>("total");
+  const [scale, setScale] = useState<Scale>("linear");
+  const [range, setRange] = useState<Range>(1);
   const { data, error, loading } = useAsync(
-    () => getPrices(securityId, basis),
-    [securityId, basis],
+    () => getPrices(securityId, basis, range),
+    [securityId, basis, range],
   );
 
   if (loading) return <Spinner />;
@@ -62,9 +76,22 @@ export function OverviewTab({ securityId }: { securityId: string }) {
   return (
     <>
       <Card
-        title="Price history"
+        title={data.since ? `Price since ${data.since}` : "Price history"}
         action={
           <div className="ov__controls">
+            <div className="ov__seg" role="group" aria-label="Range">
+              {RANGES.map((r) => (
+                <button
+                  key={r.label}
+                  type="button"
+                  className={range === r.value ? "is-on" : ""}
+                  aria-pressed={range === r.value}
+                  onClick={() => setRange(r.value)}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
             <div className="ov__seg" role="group" aria-label="Price basis">
               {(["raw", "total"] as const).map((b) => (
                 <button
@@ -118,7 +145,7 @@ export function OverviewTab({ securityId }: { securityId: string }) {
         />
         <Stat label="Low" value={<Figure value={data.low} kind="money" />} />
         <Stat
-          label="Splits"
+          label={data.since ? "Splits in this range" : "Splits"}
           value={<Figure value={splits.length} kind="count" />}
           context={
             splits.length

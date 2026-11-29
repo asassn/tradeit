@@ -29,6 +29,7 @@ series is bucketed — but the high, the low and their dates are measured over
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any
 
 from sqlalchemy import text
@@ -64,9 +65,35 @@ def prices_payload(
     *,
     basis: str = "raw",
     points: int = DEFAULT_POINTS,
+    years: int | None = None,
 ) -> dict[str, Any]:
-    """The price history, sampled for drawing, with exact extremes."""
+    """The price history, sampled for drawing, with exact extremes.
+
+    ``years`` keeps the last that many years **of this series** -- counted back
+    from its own last session, not from today, because the corpus ends where
+    its last load ended and "the last year" of a series that stopped in
+    September is the year before September. Every figure, the extremes
+    included, is then measured over that window, and the payload says so.
+    Without it the series is the whole history, as before.
+    """
     view, basis_note = _BASES.get(basis, _BASES["raw"])
+    since: str | None = None
+    if years is not None:
+        last = session.execute(
+            text(f"select max(session_date) from {view} where security_id = :sid").bindparams(
+                sid=security_id
+            )
+        ).scalar()
+        if last is not None:
+            end = dt.date.fromisoformat(str(last)[:10])
+            try:
+                since = end.replace(year=end.year - years).isoformat()
+            except ValueError:  # 29 February
+                since = end.replace(year=end.year - years, day=28).isoformat()
+    window = " and session_date >= :since" if since else ""
+    params: dict[str, Any] = {"sid": security_id}
+    if since:
+        params["since"] = since
 
     # The view name is interpolated, never user input: `basis` is validated
     # against a fixed pattern at the route and looked up in `_BASES` here, so
@@ -75,8 +102,8 @@ def prices_payload(
         text(
             f"select count(*) as n, min(session_date) as first, "
             f"       max(session_date) as last, min(low) as low, max(high) as high "
-            f"from {view} where security_id = :sid"
-        ).bindparams(sid=security_id)
+            f"from {view} where security_id = :sid{window}"
+        ).bindparams(**params)
     ).one()
 
     if not summary.n:
@@ -93,10 +120,10 @@ def prices_payload(
     extremes = session.execute(
         text(
             f"select session_date, close from {view} "
-            "where security_id = :sid and close = ("
-            f"  select max(close) from {view} where security_id = :sid)"
+            f"where security_id = :sid{window} and close = ("
+            f"  select max(close) from {view} where security_id = :sid{window})"
             " limit 1"
-        ).bindparams(sid=security_id)
+        ).bindparams(**params)
     ).first()
 
     stride = max(1, summary.n // max(1, min(points, MAX_POINTS)))
@@ -104,17 +131,18 @@ def prices_payload(
         text(
             "select session_date, close from ("
             f"  select session_date, close, row_number() over (order by session_date)"
-            f"         as rn from {view} where security_id = :sid"
+            f"         as rn from {view} where security_id = :sid{window}"
             ") where rn % :stride = 0 or rn = 1 or rn = :n order by session_date"
-        ).bindparams(sid=security_id, stride=stride, n=summary.n)
+        ).bindparams(**params, stride=stride, n=summary.n)
     ).all()
 
     splits = session.execute(
         text(
             "select ex_date, ratio from security_corporate_action_facts "
             "where security_id = :sid and action_type = 'split' "
-            "order by ex_date"
-        ).bindparams(sid=security_id)
+            + ("and ex_date >= :since " if since else "")
+            + "order by ex_date"
+        ).bindparams(**params)
     ).all()
 
     return {
@@ -122,6 +150,8 @@ def prices_payload(
         "basis": basis,
         "basis_note": basis_note,
         "available": True,
+        # Null for the whole history; otherwise the first session included.
+        "since": since,
         "sessions": int(summary.n),
         "first_session": str(summary.first),
         "last_session": str(summary.last),

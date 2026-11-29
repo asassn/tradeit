@@ -17,6 +17,7 @@ import {
   TableScroller,
 } from "@/components/Primitives";
 import { getPlan, type PlanHorizon } from "@/lib/api";
+import { reasonText } from "@/lib/reasons";
 import { useAsync } from "@/lib/useAsync";
 import "./PlanView.css";
 
@@ -56,6 +57,19 @@ const fileName = (path: string) => path.split("/").pop() ?? path;
 
 /** `sector_limit_reached` reads as a sentence; the raw token does not. */
 const humanise = (s: string) => s.replace(/_/g, " ");
+
+/**
+ * The controls the plan reports as not armed, by what they do. The class or
+ * check name stays beside it in small type, for whoever goes to the code.
+ */
+const CONTROLS: Record<string, string> = {
+  PyramidRule: "Limit on adding to a position",
+  DrawdownHaltRule: "Stop trading after a drawdown",
+  DailyLossRule: "Daily loss limit",
+  SectorExposureRule: "Sector limit on holdings already owned",
+  trailing_stop: "Trailing stop",
+  insufficient_cash_veto: "Not-enough-cash check",
+};
 
 export function PlanView() {
   const { data, error, loading } = useAsync(getPlan, []);
@@ -324,13 +338,17 @@ function Horizon({ horizon }: { horizon: PlanHorizon }) {
                   limit look slack. */}
               {refusal.reasons.map((reason) => (
                 <Pill key={reason} tone="critical">
-                  {humanise(reason)}
+                  {reasonText(reason)}
                 </Pill>
               ))}
             </div>
-            <div className="plan__dim">
-              would have ranked {refusal.standing} · {refusal.detail}
-            </div>
+            {/* The rank is what the limit cost; the raw scores behind it are
+                one click away rather than read as if they meant something on
+                their own ("fit 0.5155, total 0.2092"). */}
+            <details className="plan__dim">
+              <summary>would have ranked {refusal.standing}</summary>
+              {refusal.detail}
+            </details>
           </div>
         ))}
       </Section>
@@ -371,7 +389,7 @@ function Horizon({ horizon }: { horizon: PlanHorizon }) {
       )}
 
       {plan.not_armed.length > 0 && (
-        <Card title={`Not armed · ${plan.not_armed.length}`}>
+        <Card title={`Safety rules not active · ${plan.not_armed.length}`}>
           <p className="plan__dim plan__lede">
             Controls that exist in this system and <strong>cannot fire</strong>{" "}
             as currently wired. Listed because a screen showing only what fired
@@ -380,8 +398,14 @@ function Horizon({ horizon }: { horizon: PlanHorizon }) {
           <ul className="plan__absent">
             {plan.not_armed.map((control) => (
               <li key={control.name}>
-                <code>{control.name}</code>
+                <strong>{CONTROLS[control.name] ?? control.name}</strong>
                 <span className="plan__dim"> — {control.reason}</span>
+                {CONTROLS[control.name] && (
+                  <>
+                    {" "}
+                    <code className="plan__code">{control.name}</code>
+                  </>
+                )}
               </li>
             ))}
           </ul>

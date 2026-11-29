@@ -36,34 +36,36 @@ export interface NavGroup {
 
 export const NAV: NavGroup[] = [
   {
-    label: "Portfolio",
-    items: [{ label: "Today", to: "/today" }],
+    // **The five things you do**, from docs/PRODUCT_GAP_2026-11-28.md, in
+    // that order, unlabelled: they are the product. Until 2026-11-28 the rail
+    // was grouped by what each screen reads -- Portfolio, Research, Evidence,
+    // Audit, System -- which is how the database is organised, not how a
+    // day with the app goes. Three of the five are not built yet, and each
+    // says so on its own page rather than being left out: a rail with only
+    // the built screens would hide how far the product is from its purpose.
+    label: "",
+    items: [
+      { label: "Today", to: "/today" },
+      { label: "Opportunities", to: "/opportunities" },
+      { label: "Stocks", to: "/securities", source: "corpus" },
+      { label: "Strategies", to: "/strategies" },
+      { label: "Ask", to: "/ask" },
+    ],
   },
   {
-    label: "Research",
+    // For checking, out of the way. Rejected: deleting these. Every one
+    // answers a question somebody checking the system asks, and several are
+    // where a defect was first seen.
+    label: "Under the hood",
     items: [
-      { label: "Securities", to: "/securities", source: "corpus" },
       // Not "Today's plan": it plans a portfolio typed into a file, as of the
       // session that file names, and on 2026-11-28 that was 14 August.
       { label: "What-if plan", to: "/plan", source: "corpus" },
-    ],
-  },
-  {
-    label: "Evidence",
-    items: [
       { label: "Strategy runs", to: "/evidence/runs", source: "record" },
       { label: "Walk-forward", to: "/evidence/walkforward", source: "record" },
       { label: "Horizons", to: "/evidence/horizons", source: "record" },
-    ],
-  },
-  {
-    label: "Audit",
-    items: [{ label: "Decisions", to: "/decisions", source: "record" }],
-  },
-  {
-    label: "System",
-    items: [
-      { label: "Capture health", to: "/system/capture", source: "forward" },
+      { label: "Decisions", to: "/decisions", source: "record" },
+      { label: "Data and capture", to: "/system/capture", source: "forward" },
       { label: "Not yet produced", to: "/not-yet" },
     ],
   },

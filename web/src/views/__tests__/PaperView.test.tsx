@@ -127,7 +127,10 @@ describe("PaperView", () => {
     expect(screen.queryByText(/Nothing refused/)).toBeNull();
   });
 
-  it("lists each refusal with the stage that refused it and every reason", async () => {
+  it("groups refusals by reason in words, keeping every reason and the stage", async () => {
+    // The invariant the old per-row layout held: no reason a refusal hit is
+    // dropped, and the stage that refused it is still on the page. Grouped
+    // now, so two names refused for the same reason share one line.
     show([
       book({
         refusals_recorded: true,
@@ -143,15 +146,90 @@ describe("PaperView", () => {
             reasons: ["portfolio_heat", "max_positions"],
             detail: "portfolio_heat: over 6%",
           },
+          {
+            session: "2026-12-01",
+            instrument_id: 10,
+            reference: "DDD",
+            stage: "risk",
+            reasons: ["portfolio_heat", "max_positions"],
+            detail: "max_positions: 12 open",
+          },
+          {
+            session: "2026-12-01",
+            instrument_id: 11,
+            reference: "EEE",
+            stage: "sizing",
+            reasons: ["portfolio_heat_budget"],
+            detail: "sizer: portfolio_heat_budget allows 0.0000 shares",
+          },
         ],
       }),
     ]);
-    await waitFor(() => expect(screen.getByText("CCC")).toBeTruthy());
-    expect(screen.getByText(/Refused at the last close · 1/)).toBeTruthy();
-    expect(screen.getByText("risk")).toBeTruthy();
-    expect(screen.getByText("portfolio heat")).toBeTruthy();
-    expect(screen.getByText("max positions")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/Refused at the last close · 3/)).toBeTruthy());
+    const both = screen.getByText(
+      "Total risk across holdings is at its limit; Already holding the most positions allowed",
+    );
+    expect(both).toBeTruthy();
+    expect(screen.getByText("CCC, DDD")).toBeTruthy();
+    expect(screen.getByText(/Risk budget used up/)).toBeTruthy();
+    expect(screen.getByText(/CCC · 2026-12-01 · risk · portfolio_heat: over 6%/)).toBeTruthy();
+    expect(screen.getByText(/EEE · 2026-12-01 · sizing/)).toBeTruthy();
     expect(screen.queryByText(/Not recorded: what the book refused/)).toBeNull();
+  });
+
+  it("shows a closed trade's result only from recorded fills", async () => {
+    const trade = {
+      instrument_id: 7,
+      reference: "AAA",
+      opened_on: "2026-11-27",
+      closed_on: "2026-12-01",
+      quantity: 10,
+      average_entry_price: 100,
+      sessions_held: 2,
+      exit_price: 110,
+      gross_pnl: 100,
+      costs: 2,
+      net_pnl: 98,
+      return_pct: 0.1,
+    };
+    show([
+      book({
+        results_recorded: true,
+        closed: [trade],
+        closed_count: 1,
+        closed_summary: { closed: 1, with_result: 1, won: 1, gross_pnl: 100, net_pnl: 98 },
+      }),
+    ]);
+    await waitFor(() => expect(screen.getByText(/Closed · 1/)).toBeTruthy());
+    expect(screen.getByText("$110.00")).toBeTruthy();
+    expect(screen.getByText("+10.0%")).toBeTruthy();
+    expect(screen.getByText(/1 made money/)).toBeTruthy();
+  });
+
+  it("says results were not recorded rather than showing zeros", async () => {
+    show([
+      book({
+        results_recorded: false,
+        closed: [
+          {
+            instrument_id: 7,
+            reference: "AAA",
+            opened_on: "2026-11-27",
+            closed_on: "2026-12-01",
+            quantity: 10,
+            average_entry_price: 100,
+            sessions_held: 2,
+            exit_price: null,
+            gross_pnl: null,
+            costs: null,
+            net_pnl: null,
+            return_pct: null,
+          },
+        ],
+      }),
+    ]);
+    await waitFor(() => expect(screen.getByText(/Results not recorded/)).toBeTruthy());
+    expect(screen.queryByText("$0.00")).toBeNull();
   });
 
   it("says nothing was refused only when the sessions were recorded", async () => {

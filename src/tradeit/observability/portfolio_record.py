@@ -62,7 +62,7 @@ from tradeit.core.enums import (
     TimeInForce,
     TradingMode,
 )
-from tradeit.execution.base import OrderRequest
+from tradeit.execution.base import Fill, OrderRequest
 
 # **Downhill, and deliberately this way round.** `observability` already
 # imports `execution` (`base.py` takes `Fill`, `record.py` takes the journal)
@@ -73,10 +73,17 @@ from tradeit.execution.base import OrderRequest
 from tradeit.execution.journal import JournalEntryKind, record_entry
 from tradeit.execution.live_shape import LadderState, SessionDecision
 from tradeit.execution.paper import PaperOrderStatus
-from tradeit.observability.record import record_order
+from tradeit.observability.record import record_execution, record_order
 from tradeit.portfolio.base import PortfolioState, PositionState
 from tradeit.risk.base import RiskSnapshot as RiskSnapshotValue
-from tradeit.storage.tables import Order, Portfolio, PortfolioSnapshot, Position, RiskSnapshot
+from tradeit.storage.tables import (
+    Execution,
+    Order,
+    Portfolio,
+    PortfolioSnapshot,
+    Position,
+    RiskSnapshot,
+)
 
 __all__ = [
     "DecisionRecord",
@@ -95,6 +102,7 @@ __all__ = [
     "record_position",
     "record_risk_snapshot",
     "recorded_peak_equity",
+    "sync_executions",
     "sync_orders",
     "sync_positions",
 ]
@@ -650,6 +658,78 @@ def sync_orders(
             updated += 1
     session.flush()
     return OrderSync(inserted=inserted, updated=updated)
+
+
+def sync_executions(
+    session: Session,
+    portfolio_id: int,
+    fills: Sequence[Fill],
+    *,
+    account_id: str,
+    session_date: dt.date,
+) -> int:
+    """Write each fill down against the order it filled. Returns how many were new.
+
+    **Found 2026-11-28.** The book recorded orders, positions and equity, and
+    no fill: every closed position carried ``realised_pnl`` 0 and no exit
+    price, so nothing on disk could say what a trade made. The venue had the
+    price all along; it was dropped at the end of each session.
+
+    A paper fill names its order by the venue's sequence number, and the venue
+    issues broker ids as ``<account>-<sequence:06d>`` (`PaperBroker`), which is
+    the key `orders.broker_order_id` is written with -- so the fill finds its
+    row without guessing.
+
+    **Idempotent.** A session re-run after a restart replays its fills; each is
+    keyed ``<broker id>@<session>``, and the venue fills an order at most once
+    per session, so a replayed fill is recognised and skipped rather than
+    counted twice.
+
+    A fill whose order is not recorded raises: it would be money moved with no
+    decision behind it, which is the one thing this record exists to rule out.
+    """
+    if not fills:
+        return 0
+    orders = {
+        row.broker_order_id: row
+        for row in session.execute(select(Order).where(Order.portfolio_id == portfolio_id))
+        .scalars()
+        .all()
+    }
+    seen = set(
+        session.execute(
+            select(Execution.broker_execution_id).where(
+                Execution.portfolio_id == portfolio_id,
+                Execution.session_date == session_date,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    written = 0
+    for fill in fills:
+        broker_order_id = f"{account_id}-{fill.order_id:06d}"
+        order = orders.get(broker_order_id)
+        if order is None:
+            raise ValueError(
+                f"fill for {broker_order_id} on {session_date} has no recorded order; "
+                "writing it would record a trade nothing decided"
+            )
+        key = f"{broker_order_id}@{session_date.isoformat()}"
+        if key in seen:
+            continue
+        record_execution(
+            session,
+            fill,
+            order_id=int(order.id),
+            portfolio_id=portfolio_id,
+            session_date=session_date,
+            broker_execution_id=key,
+        )
+        seen.add(key)
+        written += 1
+    session.flush()
+    return written
 
 
 def load_open_orders(session: Session, portfolio_id: int) -> tuple[RecordedOrder, ...]:

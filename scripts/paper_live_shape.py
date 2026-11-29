@@ -90,6 +90,7 @@ from tradeit.observability.portfolio_record import (
     record_portfolio_snapshot,
     record_risk_snapshot,
     recorded_peak_equity,
+    sync_executions,
     sync_orders,
     sync_positions,
 )
@@ -131,6 +132,10 @@ def _latest_session(record: Session) -> dt.date:
         raise SystemExit("the forward record holds no bars, so there is no latest session")
     return dt.date.fromisoformat(str(latest)[:10])
 
+
+#: The paper venue's account. Its broker ids are ``<account>-<sequence>``, and
+#: `sync_executions` rebuilds them from a fill's sequence to find the order.
+ACCOUNT_ID = "live-shape"
 
 SECTORS_AS_OF = text("""
     SELECT instrument_id, sector FROM sectors
@@ -376,7 +381,7 @@ def main() -> int:
     costs = ParticipationCostModel(config=config.costs)
     fills = BarFillModel(max_participation=Decimal("0.02"))
     broker = PaperBroker(
-        account_id="live-shape",
+        account_id=ACCOUNT_ID,
         costs=costs,
         fills=fills,
         starting_cash=args.capital,
@@ -469,6 +474,7 @@ def main() -> int:
     quiet = 0
     opened = updated = closed = 0
     refused = 0
+    executions = 0
     written = 0
     for session_date in sessions:
         bars = data.bars(session_date)
@@ -507,6 +513,15 @@ def main() -> int:
                 broker.order_history(),
                 driver.intended_stops(),
                 decided_at=dt.datetime.combine(session_date, dt.time(20), tzinfo=dt.UTC),
+            )
+            # After the orders, which the fills are written against. Without
+            # these the book could not say what any closed trade made.
+            executions += sync_executions(
+                record,
+                portfolio_id,
+                outcome.fills,
+                account_id=ACCOUNT_ID,
+                session_date=session_date,
             )
             decision = driver.last_decision()
             if decision is not None:
@@ -556,6 +571,7 @@ def main() -> int:
             f"\n  {written:,} sessions written to {args.record} as portfolio {portfolio_id}\n"
             f"    positions: {opened:,} opened, {updated:,} updated, {closed:,} closed\n"
             f"    declined : {refused:,} candidate(s), each journalled with its reason\n"
+            f"    fills    : {executions:,} written against their orders\n"
             f"    peak equity {peak_text}"
         )
         print(

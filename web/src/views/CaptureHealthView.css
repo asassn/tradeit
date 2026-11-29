@@ -1,0 +1,30 @@
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+}
+
+.sources__row {
+  display: grid;
+  gap: var(--s-3);
+  grid-template-columns: 180px 1fr;
+}
+
+.sources dt {
+  color: var(--ink-2);
+  font: var(--t-body);
+}
+
+.sources dd {
+  font: var(--t-caption);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .sources__row {
+    gap: 0;
+    grid-template-columns: 1fr;
+  }
+}

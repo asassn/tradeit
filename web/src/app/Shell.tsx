@@ -3,18 +3,20 @@
  *
  * Three things live here and nowhere else, so every view inherits them and no
  * view has to remember them: the navigation, the theme and density
- * preferences, and the statement of **which databases are attached**.
+ * preferences, and **how current the prices are**.
  *
- * That last one matters more than it looks. The commonest confusion in this
- * project is reading one database while meaning another — `tradeit status`
- * had to be fixed for it, and `create_app` refuses a default DSN because of
- * it. A screen that does not say what it is reading invites the same mistake,
- * so the header says it at all times.
+ * Until 2026-11-28 the header named the databases attached ("record
+ * decision_record.sqlite · corpus attached · capture attached"), because
+ * reading one database while meaning another is this project's commonest
+ * confusion. That statement now lives on Data and capture, under the hood,
+ * where somebody checking looks for it: on every screen it was plumbing, and
+ * the question every screen does raise is "how old is this?". An unreachable
+ * record still shows here, because that is a failure, not a detail.
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
-import { getHealth, type Health } from "@/lib/api";
+import { Link, NavLink, Outlet } from "react-router-dom";
+import { getForwardHealth, getHealth, type ForwardHealth, type Health } from "@/lib/api";
 import { CommandPalette } from "./CommandPalette";
 import { NAV } from "./nav";
 import "./Shell.css";
@@ -50,6 +52,7 @@ function usePreference<T extends string>(
 export function Shell() {
   const [health, setHealth] = useState<Health | null>(null);
   const [healthError, setHealthError] = useState(false);
+  const [capture, setCapture] = useState<ForwardHealth | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(true);
 
@@ -84,6 +87,11 @@ export function Shell() {
           if (!live) return;
           setHealth(next);
           setHealthError(false);
+          if (next.forward_attached) {
+            getForwardHealth()
+              .then((c) => live && setCapture(c))
+              .catch(() => live && setCapture(null));
+          }
         })
         .catch(() => live && setHealthError(true));
     };
@@ -106,8 +114,6 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const recordName = health?.record?.replace(/^sqlite:\/+/, "") ?? "";
-
   return (
     <div className={`shell${railOpen ? "" : " shell--narrow"}`}>
       <aside className="rail">
@@ -128,7 +134,7 @@ export function Shell() {
         <nav className="rail__nav">
           {NAV.map((group) => (
             <div className="rail__group" key={group.label}>
-              <div className="rail__grouplabel">{group.label}</div>
+              {group.label && <div className="rail__grouplabel">{group.label}</div>}
               {group.items.map((item) => (
                 <NavLink
                   key={item.to}
@@ -179,35 +185,11 @@ export function Shell() {
             <kbd>⌘K</kbd>
           </button>
 
-          {/* Which databases are attached, always visible. The commonest
-              confusion in this project is reading one while meaning another. */}
           <div className="topbar__sources">
             {healthError ? (
               <span className="topbar__source is-bad">record unreachable</span>
             ) : (
-              <>
-                <span className="topbar__source" title={recordName}>
-                  record <b>{recordName.split("/").pop() ?? "—"}</b>
-                </span>
-                <span
-                  className={
-                    health?.corpus_attached
-                      ? "topbar__source"
-                      : "topbar__source is-off"
-                  }
-                >
-                  corpus <b>{health?.corpus_attached ? "attached" : "none"}</b>
-                </span>
-                <span
-                  className={
-                    health?.forward_attached
-                      ? "topbar__source"
-                      : "topbar__source is-off"
-                  }
-                >
-                  capture <b>{health?.forward_attached ? "attached" : "none"}</b>
-                </span>
-              </>
+              <Freshness health={health} capture={capture} />
             )}
           </div>
         </header>
@@ -219,5 +201,33 @@ export function Shell() {
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
+  );
+}
+
+/**
+ * How current the prices are, in one chip. Amber, and saying so in words,
+ * when a trading session has closed and was not captured.
+ */
+function Freshness({
+  health,
+  capture,
+}: {
+  health: Health | null;
+  capture: ForwardHealth | null;
+}) {
+  if (!health) return null;
+  if (!health.forward_attached) {
+    return <span className="topbar__source is-off">no price capture attached</span>;
+  }
+  if (!capture?.last_session) return null;
+  const missed = capture.missed_count ?? 0;
+  return (
+    <Link
+      to="/system/capture"
+      className={`topbar__source topbar__fresh${missed > 0 ? " is-warn" : ""}`}
+    >
+      prices to <b>{capture.last_session}</b>
+      {missed > 0 && ` · ${missed} session${missed === 1 ? "" : "s"} missed`}
+    </Link>
   );
 }

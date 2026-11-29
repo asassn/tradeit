@@ -234,11 +234,32 @@ above is left as it was written.
 7. Text contrast passes 4.5:1 in both themes. Status colours used as words
    now have their own darker "-ink" tokens.
 
-**Still open, in rank order (should fix, then nice to have):** menu
-organised by database rather than the five things you do; database plumbing in
-the top bar; closed trades without exit or result; refusals repeated as raw
-engine text; a stock page that says nothing about the portfolio or horizons;
-missing valuations named by XBRL tag; engineer numbers and IDs (raw scores,
-"Instrument 969", "39.00" shares, rule class names); five full-width cards
-before the chart on a phone; then clock-time stamps, chart axes and the theme
-controls' placement. (The plan's full file path went with item 2.)
+**Then the eight "should fix", the same day:**
+
+8. The menu is the five things you do — Today, Opportunities, Stocks,
+   Strategies, Ask — with everything else under "Under the hood". The three
+   not built yet each have a page saying what exists toward them and what they
+   still need, rather than being left out.
+9. The top bar says how current the prices are ("prices to 2026-11-25 · 1
+   session missed"); which databases are attached moved to Data and capture.
+10. Closed trades show exit, result and return, with a total. **This needed
+    the paper run to record its fills**, which it had never done: every closed
+    position carried `realised_pnl` 0 and no exit price. The run now writes
+    each fill against its order, idempotently. A book written before this —
+    including the old test book — says its results were not recorded.
+11. Refusals are grouped by reason, in words ("Risk budget used up: no room
+    for another position's stop-loss — 11: IEX, ACH, …"), with the engine's
+    text one click away.
+12. The stock page says what the paper book did with the stock and what each
+    horizon can conclude, and its chart opens on adjusted prices over the
+    series' last year.
+13. Valuation gaps are one list in words; the filings' field names are one
+    click away.
+14. Engineer numbers: whole share counts, plural labels, plan refusals by rank
+    with the raw scores behind a click, "Safety rules not active" named by
+    what they do, and Horizons names its securities from the research corpus
+    when the record's runs say they read it — never otherwise.
+15. On a phone the summary cards sit two to a row.
+
+**Still open (nice to have):** clock-time stamps on the plan, chart axes, the
+theme controls' placement.

@@ -325,3 +325,132 @@ def test_an_unrecorded_split_is_left_out_not_booked_as_a_loss(tmp_path: Path) ->
     assert bench["left_out"] == 1
     assert bench["return"] == pytest.approx(0.10)
     assert "price jump" in bench["note"]
+
+
+def _closed_book(tmp_path: Path, *, with_fills: bool) -> str:
+    """One trade, bought at 100 and sold at 110, held two sessions."""
+    from tradeit.storage.tables import Execution, PortfolioSnapshot, Position
+
+    dsn, book = _db(tmp_path / "closed.sqlite")
+    row = record_portfolio(
+        book,
+        name="swing-paper",
+        mode=TradingMode.PAPER,
+        initial_capital=Decimal(100_000),
+        inception_date=DAY,
+    )
+    pid = int(row.id)
+    opened, closed = DAY, DAY + dt.timedelta(days=4)
+    book.add(
+        Position(
+            portfolio_id=pid,
+            instrument_id=7,
+            side="long",
+            status="closed",
+            quantity=Decimal(10),
+            average_entry_price=Decimal(100),
+            opened_on=opened,
+            closed_on=closed,
+            realised_pnl=Decimal(0),  # what the run writes on every close
+            sessions_held=2,
+        )
+    )
+    book.add(
+        PortfolioSnapshot(
+            portfolio_id=pid,
+            session_date=closed,
+            as_of=dt.datetime.combine(closed, dt.time(20), tzinfo=dt.UTC),
+            cash=Decimal(100_098),
+            equity=Decimal(100_098),
+            peak_equity=Decimal(100_098),
+            position_count=0,
+        )
+    )
+    if with_fills:
+        for n, (side, day, price, commission) in enumerate(
+            (("buy", opened, "100", "1"), ("sell", closed, "110", "1"))
+        ):
+            order = Order(
+                portfolio_id=pid,
+                instrument_id=7,
+                client_order_id=f"o-{n}",
+                broker_order_id=f"live-shape-{n:06d}",
+                side=side,
+                order_type="market",
+                time_in_force="day",
+                status="filled",
+                quantity=Decimal(10),
+                filled_quantity=Decimal(10),
+                submitted_at=dt.datetime.combine(day, dt.time(20), tzinfo=dt.UTC),
+            )
+            book.add(order)
+            book.flush()
+            book.add(
+                Execution(
+                    order_id=order.id,
+                    portfolio_id=pid,
+                    instrument_id=7,
+                    side=side,
+                    quantity=Decimal(10),
+                    price=Decimal(price),
+                    commission=Decimal(commission),
+                    slippage=Decimal(0),
+                    filled_at=dt.datetime.combine(day, dt.time(14), tzinfo=dt.UTC),
+                    session_date=day,
+                )
+            )
+    book.commit()
+    return dsn
+
+
+def test_a_closed_trade_reports_what_it_made_from_its_fills(record: str, tmp_path: Path) -> None:
+    (book,) = _get(record, paper=_closed_book(tmp_path, with_fills=True))["portfolios"]
+
+    assert book["results_recorded"] is True
+    (trade,) = book["closed"]
+    assert trade["exit_price"] == 110
+    assert trade["gross_pnl"] == 100  # (110 - 100) x 10
+    assert trade["costs"] == 2  # a commission each way
+    assert trade["net_pnl"] == 98
+    assert trade["return_pct"] == pytest.approx(0.10)
+    assert trade["sessions_held"] == 2
+    assert book["closed_summary"] == {
+        "closed": 1,
+        "with_result": 1,
+        "won": 1,
+        "gross_pnl": 100,
+        "net_pnl": 98,
+    }
+
+
+def test_a_trade_with_no_fills_has_no_result_not_a_zero(record: str, tmp_path: Path) -> None:
+    """`positions.realised_pnl` is 0 on every close; shown, every trade would
+    read as breaking even."""
+    (book,) = _get(record, paper=_closed_book(tmp_path, with_fills=False))["portfolios"]
+
+    assert book["results_recorded"] is False
+    (trade,) = book["closed"]
+    assert trade["exit_price"] is None
+    assert trade["net_pnl"] is None
+    assert book["closed_summary"]["with_result"] == 0
+    assert book["closed_summary"]["gross_pnl"] is None
+
+
+def test_the_stock_page_hears_what_the_book_did_with_the_stock(record: str, tmp_path: Path) -> None:
+    app = create_app(record, None, None, None, _book(tmp_path))
+    client = TestClient(app)
+
+    held = client.get("/paper/securities/7").json()
+    (book,) = held["portfolios"]
+    assert book["held"]["quantity"] == 100
+    assert book["held"]["opened_on"] == str(DAY)
+    assert book["times_closed"] == 0
+
+    untouched = client.get("/paper/securities/12345").json()
+    assert untouched["portfolios"][0]["held"] is None
+    assert untouched["portfolios"][0]["last_refused"] is None
+
+
+def test_without_a_book_the_stock_page_is_told_why(record: str) -> None:
+    response = TestClient(create_app(record)).get("/paper/securities/7")
+    assert response.status_code == 501

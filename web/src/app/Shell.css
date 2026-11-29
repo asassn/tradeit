@@ -226,6 +226,20 @@
   color: var(--critical-ink);
 }
 
+.topbar__fresh {
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+.topbar__fresh:hover b {
+  text-decoration: underline;
+}
+
+.topbar__fresh.is-warn,
+.topbar__fresh.is-warn b {
+  color: var(--serious-ink);
+}
+
 .content {
   padding: var(--s-6) var(--s-5) var(--s-8);
   max-width: var(--max-width);
@@ -285,7 +299,7 @@
     visibility: visible;
   }
   .topbar__sources {
-    display: none;
+    gap: var(--s-2);
   }
   .content {
     padding: var(--s-5) var(--s-4) var(--s-7);

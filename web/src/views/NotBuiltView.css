@@ -1,0 +1,32 @@
+.notbuilt {
+  display: grid;
+  gap: var(--s-1) var(--s-4);
+  grid-template-columns: max-content 1fr;
+  margin: 0;
+}
+
+.notbuilt dt {
+  color: var(--ink-2);
+  font: var(--t-body-strong);
+}
+
+.notbuilt dd {
+  font: var(--t-body);
+  margin: 0;
+}
+
+.notbuilt__see {
+  color: var(--ink-2);
+  font: var(--t-caption);
+  margin: var(--s-3) 0 0;
+}
+
+@media (max-width: 640px) {
+  .notbuilt {
+    grid-template-columns: 1fr;
+  }
+
+  .notbuilt dd {
+    margin-bottom: var(--s-2);
+  }
+}

@@ -255,3 +255,22 @@ select {
     text-align: left;
   }
 }
+
+/* On a phone, two figures per row instead of one. Five full-width cards put
+   a screen and a half of numbers before the first chart (measured
+   2026-11-28 at 375px). Tighter padding and a smaller figure keep a money
+   value on one line at half width. */
+@media (max-width: 640px) {
+  .stat-row {
+    gap: var(--s-2);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat {
+    padding: var(--s-3);
+  }
+
+  .stat__value {
+    font-size: 20px;
+  }
+}

@@ -28,6 +28,7 @@ none.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any, NamedTuple
 
@@ -39,6 +40,7 @@ from tradeit.core.enums import PositionStatus
 from tradeit.execution.journal import JournalEntryKind
 from tradeit.forward.discontinuity import find_discontinuities
 from tradeit.storage.tables import (
+    Execution,
     JournalEntry,
     Order,
     Portfolio,
@@ -47,7 +49,7 @@ from tradeit.storage.tables import (
     RiskSnapshot,
 )
 
-__all__ = ["HEADLINE_CAVEAT", "NOT_RECORDED", "paper_payload"]
+__all__ = ["HEADLINE_CAVEAT", "NOT_RECORDED", "holding_payload", "paper_payload", "tickers_on"]
 
 #: Carried on every response. See the module docstring.
 NOT_RECORDED = (
@@ -93,7 +95,7 @@ def _f(value: Decimal | float | None) -> float | None:
     return None if value is None else float(value)
 
 
-def _tickers(corpus: Session | None, ids: list[int], day: dt.date) -> dict[int, str]:
+def tickers_on(corpus: Session | None, ids: list[int], day: dt.date) -> dict[int, str]:
     """Each instrument's ticker on ``day``; an ambiguous one is left out."""
     if corpus is None or not ids:
         return {}
@@ -230,6 +232,84 @@ def _benchmark(forward: Session | None, first: dt.date, sessions: list[dt.date])
     }
 
 
+#: What a closed trade carries when its fills were never written.
+_NO_RESULT: dict[str, Any] = {
+    "exit_price": None,
+    "gross_pnl": None,
+    "costs": None,
+    "net_pnl": None,
+    "return_pct": None,
+}
+
+
+def _results(closed: list[Position], fills: Sequence[Execution]) -> dict[int, dict[str, Any]]:
+    """What each closed trade made, from the fills the run wrote.
+
+    **Never from ``positions.realised_pnl``**, which the run writes as 0 on
+    every close: shown, it would report every trade as breaking even.
+
+    A sell belongs to the position of that instrument it falls inside, and a
+    sell on a day one position closed and the next one opened belongs to the
+    one that closed. Buys inside the holding are its entries. Without its
+    entry fills a trade still has a gross result -- the entry price is on the
+    position -- but its costs are unknown and reported as such.
+    """
+    by_instrument: dict[int, list[Execution]] = {}
+    for fill in fills:
+        by_instrument.setdefault(int(fill.instrument_id), []).append(fill)
+    out: dict[int, dict[str, Any]] = {}
+    for position in closed:
+        if position.closed_on is None:
+            continue
+        instrument = by_instrument.get(int(position.instrument_id), [])
+        opened, closed_on = position.opened_on, position.closed_on
+        sells = [
+            f
+            for f in instrument
+            if f.side == "sell"
+            and opened <= f.session_date <= closed_on
+            and not (f.session_date == opened and _closes_on(closed, position, opened))
+        ]
+        if not sells:
+            continue
+        buys = [f for f in instrument if f.side == "buy" and opened <= f.session_date < closed_on]
+        sold = sum((f.quantity for f in sells), Decimal(0))
+        exit_price = sum((f.price * f.quantity for f in sells), Decimal(0)) / sold
+        gross = (exit_price - position.average_entry_price) * sold
+        costs = sum((f.commission for f in sells + buys), Decimal(0)) if buys else None
+        out[int(position.id)] = {
+            "exit_price": _f(exit_price),
+            "gross_pnl": _f(gross),
+            "costs": _f(costs),
+            "net_pnl": _f(gross - costs) if costs is not None else None,
+            "return_pct": float(exit_price / position.average_entry_price - 1),
+        }
+    return out
+
+
+def _closes_on(closed: list[Position], current: Position, day: dt.date) -> bool:
+    """Whether another position of the same instrument closed on ``day``."""
+    return any(
+        p is not current and p.instrument_id == current.instrument_id and p.closed_on == day
+        for p in closed
+    )
+
+
+def _closed_summary(closed: list[Position], results: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    """Counted over every closed trade with a recorded result, not the 20 shown."""
+    known = [results[int(p.id)] for p in closed if int(p.id) in results]
+    nets = [r["net_pnl"] for r in known if r["net_pnl"] is not None]
+    return {
+        "closed": len(closed),
+        "with_result": len(known),
+        "won": sum(1 for r in known if (r["gross_pnl"] or 0) > 0),
+        "gross_pnl": sum(r["gross_pnl"] for r in known) if known else None,
+        # Only when every known trade's costs are known: a net total over some
+        # trades and a gross one over others is neither.
+        "net_pnl": sum(nets) if known and len(nets) == len(known) else None,
+    }
+
+
 def _portfolio(
     book: Session, row: Portfolio, corpus: Session | None, forward: Session | None
 ) -> dict[str, Any]:
@@ -308,7 +388,7 @@ def _portfolio(
         | {int(o.instrument_id) for o in orders}
         | {int(j.instrument_id) for j in declined_rows if j.instrument_id is not None}
     )
-    names = _tickers(corpus, ids, day)
+    names = tickers_on(corpus, ids, day)
     open_rows = [p for p in positions if p.status == str(PositionStatus.OPEN)]
     marks = _marks(forward, [int(p.instrument_id) for p in open_rows], day)
 
@@ -358,6 +438,18 @@ def _portfolio(
             "decided_on": str(o.submitted_at.date()) if o.submitted_at else None,
             "intended_stop_price": _f(o.intended_stop_price),
         }
+
+    fills = (
+        book.execute(
+            select(Execution)
+            .where(Execution.portfolio_id == pid)
+            .order_by(Execution.session_date, Execution.id)
+        )
+        .scalars()
+        .all()
+    )
+    closed_rows = [p for p in reversed(positions) if p.status == str(PositionStatus.CLOSED)]
+    results = _results(closed_rows, fills)
 
     initial = row.initial_capital
     behind, missed = due_sessions_after(day)
@@ -414,10 +506,17 @@ def _portfolio(
                 "closed_on": str(p.closed_on) if p.closed_on else None,
                 "quantity": _f(p.quantity),
                 "average_entry_price": _f(p.average_entry_price),
+                "sessions_held": p.sessions_held,
+                **results.get(int(p.id), _NO_RESULT),
             }
-            for p in reversed(positions)
-            if p.status == str(PositionStatus.CLOSED)
-        ][:20],
+            for p in closed_rows[:20]
+        ],
+        "closed_count": len(closed_rows),
+        # Whether this book writes fills at all. False for a book written
+        # before 2026-11-28, whose trades have no recorded result: the screen
+        # then says "not recorded", never "broke even".
+        "results_recorded": bool(fills),
+        "closed_summary": _closed_summary(closed_rows, results),
         # False for a book written before refusals were journalled; the
         # screen then says "not recorded" rather than "none".
         "refusals_recorded": bool(decisions),
@@ -459,3 +558,75 @@ def paper_payload(
         "headline_caveat": HEADLINE_CAVEAT,
         "caveats": list(CAVEATS),
     }
+
+
+def holding_payload(book: Session, security_id: int) -> dict[str, Any]:
+    """What each paper portfolio has done with one stock: held, sold, refused.
+
+    For the stock page. A page per stock that said nothing about the portfolio
+    answered "is this a great stock", which is the question this system is
+    built not to act on; this is the part of the page that answers "what is it
+    to this portfolio".
+
+    The book's instrument ids are the corpus's security ids -- the paper run
+    reads the capture and the corpus, both keyed that way -- so the stock page's
+    id is used as it is.
+    """
+    out: list[dict[str, Any]] = []
+    for row in book.execute(select(Portfolio).order_by(Portfolio.id)).scalars().all():
+        pid = int(row.id)
+        last = book.execute(
+            select(PortfolioSnapshot.session_date)
+            .where(PortfolioSnapshot.portfolio_id == pid)
+            .order_by(PortfolioSnapshot.session_date.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        positions = (
+            book.execute(
+                select(Position)
+                .where(Position.portfolio_id == pid, Position.instrument_id == security_id)
+                .order_by(Position.opened_on)
+            )
+            .scalars()
+            .all()
+        )
+        open_ = next((p for p in positions if p.status == str(PositionStatus.OPEN)), None)
+        closed = [p for p in positions if p.status == str(PositionStatus.CLOSED)]
+        refusal = book.execute(
+            select(JournalEntry)
+            .where(
+                JournalEntry.portfolio_id == pid,
+                JournalEntry.instrument_id == security_id,
+                JournalEntry.entry_type == str(JournalEntryKind.DECLINED),
+            )
+            .order_by(JournalEntry.session_date.desc(), JournalEntry.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        out.append(
+            {
+                "name": row.name,
+                "mode": row.mode,
+                "last_session": str(last) if last else None,
+                "held": (
+                    None
+                    if open_ is None
+                    else {
+                        "quantity": _f(open_.quantity),
+                        "average_entry_price": _f(open_.average_entry_price),
+                        "stop_price": _f(open_.stop_price),
+                        "opened_on": str(open_.opened_on),
+                    }
+                ),
+                "times_closed": len(closed),
+                "last_closed_on": str(closed[-1].closed_on) if closed else None,
+                "last_refused": (
+                    None
+                    if refusal is None
+                    else {
+                        "session": str(refusal.session_date),
+                        "reasons": [str(r) for r in _list((refusal.context or {}).get("reasons"))],
+                    }
+                ),
+            }
+        )
+    return {"available": True, "security_id": security_id, "portfolios": out}

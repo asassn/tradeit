@@ -50,6 +50,7 @@ export interface Health {
   record: string;
   corpus_attached: boolean;
   forward_attached: boolean;
+  paper_attached?: boolean;
   has_scores: boolean;
   has_runs: boolean;
   note: string | null;
@@ -359,6 +360,8 @@ export interface InstrumentRow {
   instrument_id: number;
   ticker: string | null;
   ticker_note: string | null;
+  /** Where the ticker came from: the record, or the corpus as of a date. */
+  ticker_source?: string | null;
   scores: number;
   first_session: string;
   last_session: string;
@@ -516,6 +519,8 @@ export interface PriceHistory {
   basis_note?: string;
   available: boolean;
   note?: string;
+  /** First session in the window; null for the whole history. */
+  since?: string | null;
   sessions?: number;
   first_session?: string;
   last_session?: string;
@@ -529,8 +534,36 @@ export interface PriceHistory {
   splits?: { ex_date: string; ratio: number | null }[];
 }
 
-export const getPrices = (id: number | string, basis: "raw" | "total") =>
-  get<PriceHistory>(`/securities/${id}/prices?basis=${basis}`);
+export const getPrices = (
+  id: number | string,
+  basis: "raw" | "total",
+  years: number | null = null,
+) =>
+  get<PriceHistory>(
+    `/securities/${id}/prices?basis=${basis}${years === null ? "" : `&years=${years}`}`,
+  );
+
+/* ---- what the paper book did with one stock ---------------------------- */
+
+export interface PaperHoldingOf {
+  name: string;
+  mode: string;
+  last_session: string | null;
+  held: {
+    quantity: number;
+    average_entry_price: number;
+    stop_price: number | null;
+    opened_on: string;
+  } | null;
+  times_closed: number;
+  last_closed_on: string | null;
+  last_refused: { session: string; reasons: string[] } | null;
+}
+
+export const getPaperHolding = (id: number | string) =>
+  get<{ available: boolean; security_id: number; portfolios: PaperHoldingOf[] }>(
+    `/paper/securities/${id}`,
+  );
 
 /* ---- fundamentals ------------------------------------------------------ */
 
@@ -629,6 +662,22 @@ export interface PaperClosed {
   closed_on: string | null;
   quantity: number;
   average_entry_price: number;
+  sessions_held: number | null;
+  /** Null when the book never wrote this trade's fills — never 0. */
+  exit_price: number | null;
+  gross_pnl: number | null;
+  /** Commissions both ways; null when the entry fills were not recorded. */
+  costs: number | null;
+  net_pnl: number | null;
+  return_pct: number | null;
+}
+
+export interface PaperClosedSummary {
+  closed: number;
+  with_result: number;
+  won: number;
+  gross_pnl: number | null;
+  net_pnl: number | null;
 }
 
 export interface PaperBook {
@@ -666,6 +715,10 @@ export interface PaperBook {
   in_flight?: PaperOrder[];
   recent_orders?: PaperOrder[];
   closed?: PaperClosed[];
+  closed_count?: number;
+  /** False for a book written before fills were recorded (2026-11-28). */
+  results_recorded?: boolean;
+  closed_summary?: PaperClosedSummary;
   /** False for a book written before refusals were journalled. */
   refusals_recorded?: boolean;
   decisions?: PaperDecision[];

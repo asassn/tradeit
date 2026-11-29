@@ -48,7 +48,7 @@ export function DecisionsView() {
           >
             {list.data.sessions.map((s) => (
               <option key={s.session_date} value={s.session_date}>
-                {s.session_date} — {s.scores} scores
+                {s.session_date} — {s.scores} score{s.scores === 1 ? "" : "s"}
               </option>
             ))}
           </select>

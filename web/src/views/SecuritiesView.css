@@ -28,3 +28,22 @@
   font: var(--t-body-strong);
   border-bottom-color: var(--accent);
 }
+
+.val__gaps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  padding-left: var(--s-4);
+}
+
+.val__gaps-raw {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin-top: var(--s-2);
+}
+
+.val__gaps-raw ul {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-4);
+}
