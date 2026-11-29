@@ -86,3 +86,25 @@ def test_every_horizon_is_served_or_says_why_not_and_never_both() -> None:
     unserved = set(UNSERVED_HORIZONS)
     assert not served & unserved
     assert served | unserved == set(Mandate)
+
+
+def test_version_2_differs_from_version_1_only_in_the_4h_timeframe() -> None:
+    """Approved 2026-11-29: the 4-hour timeframe the swing mandate does not
+    admit was removed. Pinned so nothing else rides along under the same
+    approval: the engine settings equal the defaults but for that one field,
+    and the new version names the one it replaced."""
+    from tradeit.strategy.config import StrategyConfig
+    from tradeit.strategy.validate import validate
+
+    ours = SWING_BASELINE.engine_config().model_dump()
+    default = StrategyConfig(name=SWING_BASELINE.engine_config_name).model_dump()
+    assert ours["timeframes"].pop("intraday_enabled") == ("15m", "1h")
+    assert default["timeframes"].pop("intraday_enabled") == ("15m", "1h", "4h")
+    assert ours == default
+
+    version = SWING_BASELINE.version()
+    assert version.version == 2
+    assert (
+        version.parent_digest == dataclasses.replace(SWING_BASELINE, intraday_enabled=None).digest
+    )
+    assert validate(SWING_BASELINE.engine_config(), SWING_BASELINE.mandate).valid

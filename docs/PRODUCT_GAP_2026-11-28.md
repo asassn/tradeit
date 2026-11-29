@@ -333,7 +333,9 @@ promotion and is not shown as one. And it **fails the first gate as written**:
 its engine settings enable a 4-hour timeframe the swing horizon does not admit.
 That is shown, not fixed: the rule only reads daily bars, but changing the
 engine settings changes the definition, and that is a change to make on
-purpose, not in passing.
+purpose, not in passing. **Made on purpose, 2026-11-29**: the owner
+approved removing `4h`; version 2 passes the gate, and a rebuilt paper book
+placed identical orders under both versions (`STRATEGY_BUILDER.md` §8).
 
 **A correction to the split-fix addendum above.** The unfixed copy of the rule
 reached **thirteen** scripts, not nine: beside the paper book they include

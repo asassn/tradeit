@@ -239,6 +239,10 @@ config while §7 says a version belongs to exactly one mandate. The defaults are
 left alone deliberately — changing them is a strategy-parameter change and
 needs a scoped proposition, not a commit.
 
+**The swing baseline now sets its own** (version 2, 2026-11-29, approved by
+the owner): it enables `15m` and `1h` intraday and not `4h`, and passes. The
+defaults are still left alone, for the reason above -- see §8.
+
 ---
 
 ### 2.1 What the registries can and cannot refuse today
@@ -374,6 +378,21 @@ no threshold in them is a recommendation.**
 ## 8. Future dashboard modules
 
 Documented so the data model is designed for them. **Two are now built, in part** (2026-11-28): the Strategies screen is a first **Strategy Library** and **Strategy Detail** -- each definition, its fingerprint, its stage replayed from recorded promotions, the `DRAFT → VALIDATED` check run live, its evidence with caveats, and the paper books running it. The rest are not built, and the screen says so.
+
+**Version 2 of the swing baseline (2026-11-29).** Version 1 failed its own
+first gate: it took the engine defaults, which enable `4h`, and the swing
+mandate does not admit it. The owner approved removing it. Version 2 sets
+`intraday_enabled` to `15m`, `1h`, names version 1's digest as its parent, and
+passes. **Nothing it trades changed, measured rather than argued**: nothing on
+the strategy's path reads `intraday_enabled` (the rule reads daily bars), and a
+paper book rebuilt from 2026-10-01 to 2026-11-27 on 195 names under each
+version recorded identical orders, fills, journal, positions, snapshots and
+risk snapshots -- 15 orders, 14 fills, 56 journal rows, 41 sessions -- with
+only `risk_snapshots.strategy_config_digest` differing. The nightly book
+records the new digest from its next session, so its history shows where the
+definition changed. Rejected: changing `TimeframeConfig`'s default, which
+would move the digest of every strategy and of every archived run that cites
+one. Recording a promotion to `VALIDATED` is a separate claim and was not made.
 
 | module | shows |
 |---|---|

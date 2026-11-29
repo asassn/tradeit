@@ -113,6 +113,18 @@ describe("StrategiesView", () => {
     expect(screen.getByText("timeframes.intraday_enabled/4h")).toBeTruthy();
   });
 
+  it("says what a new version changed and which version it replaced", async () => {
+    show([
+      strategy({
+        version: 2,
+        revision: "Version 2: the 4-hour timeframe was removed.",
+        parent_digest: "784817cd0b17eb7e",
+      }),
+    ]);
+    await waitFor(() => expect(screen.getByText(/the 4-hour timeframe was removed/)).toBeTruthy());
+    expect(screen.getByText(/Replaced version 1 \(784817cd\)/)).toBeTruthy();
+  });
+
   it("carries a finding's caveat beside it, and where it is written down", async () => {
     show([strategy()]);
     await waitFor(() => expect(screen.getByText(/less than cash/)).toBeTruthy());

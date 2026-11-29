@@ -127,6 +127,10 @@ def _strategy(defn: StrategyDefinition, paper: Session | None) -> dict[str, Any]
         "purpose": defn.purpose,
         "version": version.version,
         "digest": defn.digest,
+        # What changed from the version before, and that version's digest, so
+        # a changed definition is never presented as the same one.
+        "revision": defn.revision or None,
+        "parent_digest": defn.parent_digest,
         "parameters": [
             {"label": "Short average", "value": f"{defn.entry.fast} days"},
             {"label": "Long average", "value": f"{defn.entry.slow} days"},

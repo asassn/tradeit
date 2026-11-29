@@ -3,10 +3,12 @@ where it runs, and what the builder cannot do yet."""
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -69,14 +71,28 @@ def test_needs_nothing_attached_and_says_where_it_stands(tmp_path: Path) -> None
     assert s["runs_in"] == [{"name": "swing-paper", "attached": False}]
 
 
-def test_the_first_gate_is_shown_failing_with_its_findings(tmp_path: Path) -> None:
-    """Measured, not declared: the engine settings enable a 4-hour timeframe
-    the swing horizon does not admit. If that is fixed this test should be
-    updated to the new finding set, not deleted -- what it protects is that
-    findings are shown, and shown as the gate's own answer."""
+def test_the_first_gate_is_the_validator_s_own_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Measured, not declared, in both directions.
+
+    Version 1 failed: its engine settings enabled a 4-hour timeframe the swing
+    horizon does not admit. Version 2 (2026-11-29) removed it and passes. What
+    this protects is that the screen shows the validator's answer -- passing
+    with no findings, or failing with each one -- so a definition that fails is
+    still built here and must still be shown failing.
+    """
+    gate = _get(tmp_path)["strategies"][0]["first_gate"]
+    assert gate == {"passes": True, "findings": []}
+
+    from tradeit.api import strategies_route
+    from tradeit.strategy.library import SWING_BASELINE
+
+    failing = dataclasses.replace(SWING_BASELINE, intraday_enabled=("15m", "1h", "4h"))
+    monkeypatch.setattr(strategies_route, "LIBRARY", (failing,))
     gate = _get(tmp_path)["strategies"][0]["first_gate"]
     assert gate["passes"] is False
-    assert any("4h" in f["subject"] for f in gate["findings"])
+    assert [f["subject"] for f in gate["findings"]] == ["timeframes.intraday_enabled/4h"]
 
 
 def test_a_running_book_reports_how_far_it_has_got(tmp_path: Path) -> None:

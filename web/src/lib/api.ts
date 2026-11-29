@@ -645,6 +645,9 @@ export interface Strategy {
   purpose: string;
   version: number;
   digest: string;
+  /** What changed from the previous version, and who approved it. */
+  revision?: string | null;
+  parent_digest?: string | null;
   parameters: { label: string; value: string }[];
   state: string;
   state_label: string;

@@ -79,6 +79,12 @@ function StrategyCard({ strategy: s }: { strategy: Strategy }) {
       </header>
       <p className="strat__summary">{s.summary}</p>
       <p className="strat__dim">{s.purpose}</p>
+      {s.revision && (
+        <p className="strat__dim" title={s.parent_digest ?? undefined}>
+          {s.revision}
+          {s.parent_digest && <> Replaced version {s.version - 1} ({s.parent_digest.slice(0, 8)}).</>}
+        </p>
+      )}
 
       <h3 className="strat__sub">Where it stands</h3>
       <ol className="strat__ladder" aria-label="Stages on the way to real money">

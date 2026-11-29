@@ -100,10 +100,29 @@ class StrategyDefinition:
     promotions: tuple[tuple[StrategyState, str, dt.datetime], ...] = field(default=())
     #: One sentence on why it stands where it stands.
     standing: str = ""
+    #: The intraday timeframes the engine settings enable, when the strategy
+    #: sets its own rather than taking ``TimeframeConfig``'s default. None
+    #: takes the default.
+    intraday_enabled: tuple[str, ...] | None = None
+    #: This definition's version, and the digest of the one it replaced. A
+    #: changed definition is a new version, never an edit of the old one.
+    version_number: int = 1
+    parent_digest: str | None = None
+    #: What changed from the parent, in one sentence, with who approved it.
+    revision: str = ""
 
     def engine_config(self) -> StrategyConfig:
         """The engine settings: risk, sizing, stop ladder, timeframes."""
-        return StrategyConfig(name=self.engine_config_name)
+        config = StrategyConfig(name=self.engine_config_name)
+        if self.intraday_enabled is None:
+            return config
+        return config.model_copy(
+            update={
+                "timeframes": config.timeframes.model_copy(
+                    update={"intraday_enabled": self.intraday_enabled}
+                )
+            }
+        )
 
     def rule(self) -> MovingAverageCross:
         """The entry rule, built from this definition. ``splits_on`` is the
@@ -134,14 +153,18 @@ class StrategyDefinition:
         return content_hash(self.parameters())
 
     def version(self) -> StrategyVersion:
-        """Version 1 at ``DRAFT``, walked through every recorded promotion.
+        """This version at ``DRAFT``, walked through every recorded promotion.
 
         Raises if a recorded promotion is illegal or uncited, which is the
         point: the history in this file is checked by the same rules a
         promotion made anywhere else would be.
         """
         version = StrategyVersion(
-            strategy_name=self.name, version=1, digest=self.digest, mandate=self.mandate
+            strategy_name=self.name,
+            version=self.version_number,
+            digest=self.digest,
+            mandate=self.mandate,
+            parent_digest=self.parent_digest,
         )
         for to, citation, when in self.promotions:
             version = version.transition(to, citation=citation, now=when)
@@ -195,6 +218,22 @@ SWING_BASELINE = StrategyDefinition(
     entry=CrossoverEntry(fast=50, slow=200),
     stop_pct=Decimal("0.08"),
     engine_config_name="ma_cross_baseline",
+    # Version 2, approved by the owner on 2026-11-29 ("Yes, remove it"). The
+    # engine default enables 4h, which the swing mandate does not admit, so
+    # version 1 failed its own first gate. Nothing reads the setting on this
+    # strategy's path -- the rule reads daily bars -- and a paper book rebuilt
+    # from 2026-10-01 with and without it placed identical orders
+    # (docs/STRATEGY_BUILDER.md §8). Rejected: changing TimeframeConfig's
+    # default, which would move the digest of every strategy and every
+    # archived run that names one.
+    intraday_enabled=("15m", "1h"),
+    version_number=2,
+    parent_digest="784817cd0b17eb7e208006a746a7f94c2e8b42a61cd43400e7823dbb4038f6d2",
+    revision=(
+        "Version 2 (29 Nov 2026, approved by the owner): the 4-hour timeframe was "
+        "removed from its engine settings, because the swing horizon does not allow "
+        "it. The rule reads daily prices only, so nothing it trades changed."
+    ),
     runs_in=("swing-paper",),
     findings=(
         Finding(
