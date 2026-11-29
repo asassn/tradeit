@@ -39,9 +39,7 @@ import argparse
 import datetime as dt
 import sys
 import time
-from collections import deque
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Sequence
 from decimal import Decimal
 
 sys.path.insert(0, "src")
@@ -50,15 +48,15 @@ from sqlalchemy import bindparam, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from tradeit.backtesting.base import BacktestSpec
+from tradeit.backtesting.baselines import MovingAverageCross
 from tradeit.backtesting.corpus import CorpusSessionData
 from tradeit.backtesting.engine import EventDrivenEngine
 from tradeit.backtesting.performance import StandardPerformanceAnalyzer
 from tradeit.backtesting.walkforward import ANCHORED, ROLLING, WalkForward
-from tradeit.core.enums import ArtifactKind, SignalDirection
-from tradeit.core.models import OhlcvBar
+from tradeit.core.enums import ArtifactKind
 from tradeit.execution.simulation import BarFillModel, ParticipationCostModel
 from tradeit.portfolio.allocation import DiversityAwareRanker
-from tradeit.portfolio.cycle import EntryCandidate, PortfolioCycle
+from tradeit.portfolio.cycle import PortfolioCycle
 from tradeit.portfolio.sizing import RiskBasedSizer
 from tradeit.portfolio.stops import StopLadder
 from tradeit.reproducibility.versioning import ArtifactVersion, RunManifest
@@ -70,71 +68,21 @@ from tradeit.risk.rules import (
     PositionSizeRule,
 )
 from tradeit.storage.session import install_sqlite_busy_timeout
-from tradeit.strategy.base import OpportunityScore, ScoreComponent
 from tradeit.strategy.config import StrategyConfig
 
 DEFAULT_TICKERS = "AAPL,MSFT,IBM,KO,JNJ,XOM,GE,WMT,PG,INTC,CSCO,PFE,MRK,DIS,T"
 
 
-@dataclass
-class MovingAverageCross:
-    """A baseline, not a proposal.
-
-    Long when the fast mean crosses above the slow one, with a stop a declared
-    percentage below the close. It carries its own history because the engine
-    hands it one session at a time -- and it only ever sees sessions it has
-    already been given, in order, which is what keeps it honest.
-    """
-
-    fast: int
-    slow: int
-    stop_pct: Decimal
-    closes: dict[int, deque[Decimal]] = field(default_factory=dict)
-    _was_above: dict[int, bool] = field(default_factory=dict)
-
-    def __call__(
-        self, session_date: dt.date, bars: Mapping[int, OhlcvBar]
-    ) -> Sequence[EntryCandidate]:
-        out: list[EntryCandidate] = []
-        for instrument_id, bar in bars.items():
-            history = self.closes.setdefault(instrument_id, deque(maxlen=self.slow))
-            history.append(bar.close)
-            if len(history) < self.slow:
-                continue
-            values = list(history)
-            fast_mean = sum(values[-self.fast :]) / self.fast
-            slow_mean = sum(values) / self.slow
-            above = fast_mean > slow_mean
-            crossed_up = above and not self._was_above.get(instrument_id, above)
-            self._was_above[instrument_id] = above
-            if not crossed_up:
-                continue
-            strength = float((fast_mean - slow_mean) / slow_mean)
-            out.append(
-                EntryCandidate(
-                    score=OpportunityScore(
-                        instrument_id=instrument_id,
-                        session_date=session_date,
-                        direction=SignalDirection.LONG,
-                        total=strength,
-                        components=(
-                            ScoreComponent(
-                                name="ma_spread",
-                                raw_value=strength,
-                                normalised=strength,
-                                weight=1.0,
-                            ),
-                        ),
-                        feature_set_digest="ma_cross_baseline",
-                        strategy_config_digest="baseline",
-                    ),
-                    entry_price=bar.close,
-                    stop_price=bar.close * (1 - self.stop_pct),
-                    sector=None,
-                    average_dollar_volume=bar.close * bar.volume,
-                )
-            )
-        return out
+# **The rule is imported, not defined here.** Until 2026-11-28 this file kept
+# its own copy of the crossover. Commit 35b10f7 (2026-09-18) fixed the
+# canonical one in `tradeit.backtesting.baselines` -- restating stored history
+# at each split, and raising if `splits_on` is unset -- and added
+# `rule.splits_on = data.splits_on` to every caller. Callers of a copy set an
+# attribute nothing read, and went on reading every 2-for-1 inside the
+# 200-session window as a 50% fall: the nightly paper book among them. Found
+# while building the Opportunities screen; the owner approved the fix the same
+# day. A copy is how a fix reaches some callers and not others, so there is
+# one definition, and `tests/unit/test_one_crossover_rule.py` keeps it so.
 
 
 def _universe(session: Session, tickers: Sequence[str]) -> dict[str, int]:
