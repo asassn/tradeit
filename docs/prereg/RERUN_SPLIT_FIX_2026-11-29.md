@@ -78,3 +78,38 @@ The other nine scripts that used the copy are research trials or exercises
 `backtest_research01`). The research search is closed (ADR-0040); re-opening
 trials is a separate decision. Which of them the ledger cites is listed in the
 results document, so the exposure is known rather than assumed.
+
+---
+
+## Correction, 2026-11-29, pushed before the corrected re-runs started
+
+**The universe in the table above is wrong**, and the error is mine, not the
+records'. `backtest_runs.universe` is written as `spec.universe[:64]`
+(`observability/record.py`), and `A,AAL,AAON,AAPL,AB,ABAX,ABCB,ABM,ABT,ACCS,ACER,ACFN,ACH,ACHV,ACI`
+is exactly 64 characters: the first 15 of a longer list, cut off without a
+mark. The original runs used the **195-name SIC-coverage universe** (commit
+`a804bde`: "504 sessions of 195 SIC-classified names"), which existed only in a
+session scratch file since deleted.
+
+It is recovered verbatim from that session's transcript, where it was assigned
+as a literal before being written to the file the record commands read; it
+holds 195 distinct names, and sorted it begins with exactly the stored 64
+characters. It is now saved as `scripts/universes/sic_coverage_195.txt`.
+
+**What was read before this correction**, so nothing is hidden: the first
+re-runs used the 15-name prefix and were stopped. R1 on those 15 names gave
+18 trades under both rules (the original, on 195 names, recorded 106), and
+the October code on today's corpus also gave 18 -- which is how the
+truncation was found: the original record traded about 80 distinct
+instruments, which 15 tickers cannot produce. Those outputs are set aside
+and are not results.
+
+**A second correction to the reading of "(2) − (1)".** Between the original
+runs (2026-10-19/20) and `f67f10c~1` the code changed as well as the corpus,
+so that difference is "everything since October", not "the corpus". Where it
+matters, a run of the October code (`3cc69ee`) on today's corpus separates
+the two. Nothing else in the registration changes: the same four results,
+the same three-way comparison, the same reported figures.
+
+R4 is unaffected: `measure_unarmed_rules.py` does not use the stored universe;
+its 27 names are its own default.
