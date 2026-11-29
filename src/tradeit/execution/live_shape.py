@@ -57,6 +57,7 @@ from tradeit.portfolio.stops import StopContext
 from tradeit.risk.engine import SIZER_RULE_NAME
 
 __all__ = [
+    "Acted",
     "Declined",
     "LadderState",
     "LiveShapedSession",
@@ -123,6 +124,35 @@ class Declined:
 
 
 @dataclass(frozen=True, slots=True)
+class Acted:
+    """One order the session sent, and the reason the decision gave for it.
+
+    **Recorded because it was being thrown away.** Until 2026-11-29 every
+    order's ``intent`` read "x from live-shaped session" whatever closed the
+    position, so a book that sold could not say whether the stop was hit, the
+    trailing stop caught up or the time stop ran out -- although the ladder
+    had named the reason in its :class:`~tradeit.portfolio.stops.ExitSignal`
+    the moment before. The Ask screen answers "why did it sell?" from this,
+    and without it the only honest answer was "the record does not say".
+
+    Nothing decided changes: this is what was decided, written down.
+    """
+
+    instrument_id: int
+    side: str
+    quantity: Decimal
+    #: For a sell, the ladder's ``ExitReason``; for a buy, ``entry_signal``.
+    reason: str
+    #: The decision's own sentence: the ladder's detail for a sell, the
+    #: sizer's for a buy ("62 shares, bound by risk_per_trade").
+    detail: str
+    score: float | None = None
+    entry_price: Decimal | None = None
+    stop_price: Decimal | None = None
+    binding_constraint: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class SessionDecision:
     """What one session's decision pass did, including what it turned down.
 
@@ -138,6 +168,8 @@ class SessionDecision:
     declined: tuple[Declined, ...]
     #: Set when the session decided nothing at all, with the reason.
     undecided: str | None = None
+    #: Every order sent, with its reason. Empty on a session that sent none.
+    acted: tuple[Acted, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -514,6 +546,7 @@ class LiveShapedSession:
 
         placed = 0
         exits = 0
+        acted: list[Acted] = []
         for signal in plan.exits:
             holding = self._lots.get(signal.instrument_id)
             if holding is None or signal.instrument_id not in bars:
@@ -524,9 +557,25 @@ class LiveShapedSession:
             quantity = quantity.to_integral_value(rounding="ROUND_DOWN")
             if quantity <= 0:
                 continue
-            sent = self._submit(session_date, signal.instrument_id, OrderSide.SELL, quantity)
+            sent = self._submit(
+                session_date,
+                signal.instrument_id,
+                OrderSide.SELL,
+                quantity,
+                intent=f"exit: {signal.reason}",
+            )
             placed += sent
             exits += sent
+            if sent:
+                acted.append(
+                    Acted(
+                        instrument_id=signal.instrument_id,
+                        side=str(OrderSide.SELL),
+                        quantity=quantity,
+                        reason=str(signal.reason),
+                        detail=signal.detail,
+                    )
+                )
         entered = 0
         for entry in plan.entries:
             if entry.quantity <= 0:
@@ -554,15 +603,31 @@ class LiveShapedSession:
                 OrderSide.BUY,
                 whole,
                 candidate=entry.candidate,
+                intent="entry: the rule signalled and risk and sizing accepted it",
             )
             placed += sent
             entered += sent
+            if sent:
+                acted.append(
+                    Acted(
+                        instrument_id=entry.candidate.instrument_id,
+                        side=str(OrderSide.BUY),
+                        quantity=whole,
+                        reason="entry_signal",
+                        detail=entry.explain(),
+                        score=entry.candidate.score.total,
+                        entry_price=entry.candidate.entry_price,
+                        stop_price=entry.candidate.stop_price,
+                        binding_constraint=entry.sizing.binding_constraint,
+                    )
+                )
         self._decision = SessionDecision(
             session_date=session_date,
             considered=len(eligible),
             entered=entered,
             exits=exits,
             declined=tuple(declined),
+            acted=tuple(acted),
         )
         return placed
 
@@ -577,6 +642,7 @@ class LiveShapedSession:
         side: OrderSide,
         quantity: Decimal,
         candidate: EntryCandidate | None = None,
+        intent: str | None = None,
     ) -> int:
         if quantity <= 0:
             return 0
@@ -588,7 +654,9 @@ class LiveShapedSession:
             side=side,
             order_type=OrderType.MARKET,
             quantity=quantity,
-            intent=f"{prefix} from live-shaped session",
+            # The reason, on the order itself, so the order row answers "why"
+            # without the journal. Before 2026-11-29 this was the prefix alone.
+            intent=(intent or f"{prefix} from live-shaped session")[:128],
         )
         self.service.place(order)
         self._orders += 1

@@ -669,6 +669,55 @@ export interface StrategiesPayload {
 
 export const getStrategies = () => get<StrategiesPayload>("/strategies");
 
+/* ---- ask ---------------------------------------------------------------- */
+
+/** One thing the book did, as a question the record can answer. */
+export interface AskQuestion {
+  kind: "bought" | "sold" | "refused";
+  session: string;
+  instrument_id: number;
+  ticker: string | null;
+  text: string;
+}
+
+export interface AskIndex {
+  available: boolean;
+  caveat: string;
+  portfolio: string | null;
+  note?: string;
+  sessions?: string[];
+  latest?: string | null;
+  questions?: AskQuestion[];
+  stocks?: { instrument_id: number; ticker: string | null }[];
+}
+
+/** One sentence of an answer, and the row it was read from. */
+export interface AskSentence {
+  text: string;
+  source: string;
+}
+
+export interface AskAnswer {
+  available: boolean;
+  caveat: string;
+  portfolio?: string;
+  session?: string;
+  instrument_id?: number | null;
+  ticker?: string | null;
+  question: string | null;
+  answer: AskSentence[];
+  /** What the record cannot say. Never filled in with a likely story. */
+  unknown: string[];
+}
+
+export const getAskIndex = () => get<AskIndex>("/paper/ask");
+
+export const getAskAnswer = (session: string, instrument?: number | null) =>
+  get<AskAnswer>(
+    `/paper/ask/answer?session=${encodeURIComponent(session)}` +
+      (instrument !== undefined && instrument !== null ? `&instrument=${instrument}` : ""),
+  );
+
 /* ---- fundamentals ------------------------------------------------------ */
 
 export interface FundamentalCell {

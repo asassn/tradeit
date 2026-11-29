@@ -343,3 +343,38 @@ robustness records the Decisions and Walk-forward screens read, and
 results were computed on the unfixed rule and should be re-run before they are
 relied on; the Strategies screen carries that caveat beside the 1.70%.
 
+
+---
+
+## Addendum, 2026-11-29 — Ask, first slice (Phase B, item 3)
+
+**What it is.** Ask answers "why" about the paper book from its own record,
+and every sentence names the row it was read from: the rule's reading at that
+close, the session's decision row, a refusal with its stage and reasons, the
+order and its fill, the position. What the record cannot say is listed under
+**"What the record does not say"** and never filled in. The questions are the
+things the book did (each buy, sale and refusal, newest first), plus any stock
+it watches on any recorded close -- "why didn't it buy AAPL?" is answered from
+the rule's reading and the absence of an order, and an absence counts as
+"did nothing" only on a session whose decision row exists.
+
+**What it found.** The book could not say why it sold anything. Every order's
+intent read "x from live-shaped session", though the stop ladder names its
+reason (stop loss, trailing stop, time stop, partial profit) the moment before
+the order is sent. That reason, and for a buy the limit that bound its size,
+is now written with the order and as an `entry`/`exit` journal row
+(`record_decision`). Nothing decided changes. Sales before 2026-11-29 have no
+reason, and Ask says so: it shows the stop the position carried and the close
+that session, both recorded, and does not say the one caused the other.
+
+**Rejected: a language model writing the answers.** It would cost money per
+question and send the book off this machine, both of which need the owner's
+approval, and generated prose is exactly where an invented rationale would
+enter. A model could later *word* these cited answers; it should not be the
+source of one. Recorded in `src/tradeit/api/ask_route.py`.
+
+**What it does not do yet.** It answers about the paper book only: not "why
+does this stock score as it does" on the stock page, not "what changed since
+yesterday", not which regime was active -- the rest of the Phase 10
+assistant. With Ask built, every screen in the menu exists, and the
+"not built" placeholder is gone.

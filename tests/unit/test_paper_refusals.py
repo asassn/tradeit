@@ -279,8 +279,12 @@ def test_a_session_that_refused_nothing_still_writes_its_decision(db_session: Se
     record_decision(db_session, pid, driver.last_decision())  # type: ignore[arg-type]
     db_session.flush()
 
+    # The invariant is the decision row with no refusal beside it. Since
+    # 2026-11-29 the buy it placed is journalled too, so the session's rows
+    # are no longer the decision alone.
     kinds = [r.entry_type for r in db_session.execute(select(JournalEntry)).scalars()]
-    assert kinds == [str(JournalEntryKind.DECISION)]
+    assert kinds.count(str(JournalEntryKind.DECISION)) == 1
+    assert str(JournalEntryKind.DECLINED) not in kinds
 
 
 def test_the_sizer_is_not_reported_as_a_risk_rule(db_session: Session) -> None:

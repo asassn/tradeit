@@ -1,0 +1,195 @@
+/**
+ * Ask. The answer takes the wide column and the questions sit beside it; on
+ * a phone the answer comes first, so choosing a question shows its answer
+ * without scrolling past the list.
+ */
+
+.ask__caveat {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin: 0 0 var(--s-4);
+}
+
+.ask__layout {
+  align-items: start;
+  display: grid;
+  gap: var(--s-4);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+@media (max-width: 900px) {
+  .ask__layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ask__answer {
+  scroll-margin-top: calc(var(--header-height) + var(--s-4));
+}
+
+.ask__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.ask__card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: var(--s-5);
+}
+
+.ask__title {
+  font: var(--t-h2);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.ask__sentences {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding-left: var(--s-5);
+}
+
+.ask__sentences p {
+  font: var(--t-body);
+  margin: 0;
+}
+
+.ask__sentences .ask__source {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin-top: var(--s-1);
+}
+
+.ask__unknown ul {
+  font: var(--t-body);
+  margin: var(--s-2) 0 0;
+  padding-left: var(--s-5);
+}
+
+.ask__unknown li + li {
+  margin-top: var(--s-2);
+}
+
+.ask__dim {
+  color: var(--ink-3);
+  font: var(--t-body);
+  margin: 0;
+}
+
+.ask__questions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ask__question {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  text-align: left;
+  width: 100%;
+}
+
+.ask__question:hover {
+  background: var(--sunken);
+}
+
+.ask__question:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* Marked by border and weight as well as colour. */
+.ask__question.is-current {
+  border-color: var(--ink);
+}
+
+.ask__question.is-current .ask__question-text {
+  font: var(--t-body-strong);
+}
+
+.ask__question-text {
+  font: var(--t-body);
+}
+
+.ask__question-meta {
+  align-items: center;
+  color: var(--ink-3);
+  display: flex;
+  font: var(--t-caption);
+  gap: var(--s-2);
+}
+
+.ask__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.ask__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.ask__field span {
+  color: var(--ink-3);
+  font: var(--t-caption);
+}
+
+.ask__field input,
+.ask__field select {
+  background: var(--page);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font: var(--t-body);
+  min-height: 40px;
+  padding: var(--s-2) var(--s-3);
+}
+
+.ask__go {
+  align-self: flex-start;
+  /* Outlined, not filled: no fill token pairs with legible text in both
+     themes, and an outline reads the same in each. */
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  cursor: pointer;
+  font: var(--t-body-strong);
+  min-height: 40px;
+  padding: var(--s-2) var(--s-5);
+}
+
+.ask__go:hover {
+  background: var(--sunken);
+}
+
+.ask__go:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ask__problem {
+  color: var(--serious-ink);
+  font: var(--t-caption);
+  margin: 0;
+}

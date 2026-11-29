@@ -8,7 +8,7 @@ import { PlanView } from "@/views/PlanView";
 import { HorizonsView } from "@/views/HorizonsView";
 import { CaptureHealthView } from "@/views/CaptureHealthView";
 import { NotYetView } from "@/views/NotYetView";
-import { AskView } from "@/views/NotBuiltView";
+import { AskView } from "@/views/AskView";
 import { OpportunitiesView } from "@/views/OpportunitiesView";
 import { StrategiesView } from "@/views/StrategiesView";
 import { RunsView } from "@/views/RunsView";

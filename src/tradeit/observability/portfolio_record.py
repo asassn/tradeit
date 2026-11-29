@@ -801,6 +801,8 @@ class DecisionRecord:
     """What one session's write put in the journal."""
 
     declined: int
+    #: Orders sent, each written as an ``entry`` or ``exit`` row with its reason.
+    acted: int = 0
 
 
 def record_decision(
@@ -819,6 +821,12 @@ def record_decision(
     session that refused nothing and a session never recorded both leave no
     row, and the screen could not say which it was looking at. Then one
     ``declined`` row per candidate, naming the stage and every reason.
+
+    **And one ``entry`` or ``exit`` row per order sent, with its reason**
+    (since 2026-11-29). The order row says what was sent; this says why, in
+    the decision's own words -- which stop closed a position, which limit
+    bound a size. A book written before then has orders with no such row, and
+    the Ask screen says the reason was not recorded rather than inventing one.
     """
     if decision.undecided is not None:
         summary = f"decided nothing: {decision.undecided}"
@@ -860,7 +868,28 @@ def record_decision(
             },
             author=DECISION_AUTHOR,
         )
-    return DecisionRecord(declined=len(decision.declined))
+    for act in decision.acted:
+        buying = act.side == "buy"
+        record_entry(
+            session,
+            kind=JournalEntryKind.ENTRY if buying else JournalEntryKind.EXIT,
+            session_date=decision.session_date,
+            portfolio_id=portfolio_id,
+            instrument_id=act.instrument_id,
+            summary=(f"{'bought' if buying else 'sold'} {act.quantity} shares: {act.reason}")[:512],
+            rationale=act.detail,
+            context={
+                "side": act.side,
+                "quantity": act.quantity,
+                "reason": act.reason,
+                "score": act.score,
+                "entry_price": act.entry_price,
+                "stop_price": act.stop_price,
+                "binding_constraint": act.binding_constraint,
+            },
+            author=DECISION_AUTHOR,
+        )
+    return DecisionRecord(declined=len(decision.declined), acted=len(decision.acted))
 
 
 def record_rule_observations(

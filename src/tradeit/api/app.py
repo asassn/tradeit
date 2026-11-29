@@ -56,6 +56,7 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import InstrumentedAttribute, Session, load_only, sessionmaker
 
+from tradeit.api.ask_route import ask_answer, ask_index
 from tradeit.api.evidence_route import walkforward_payload
 from tradeit.api.filings_route import filings_payload
 from tradeit.api.forward_route import forward_payload
@@ -1287,6 +1288,58 @@ def create_app(
         corpus = corpus_factory() if corpus_factory is not None else None
         try:
             return opportunities_payload(book, corpus=corpus)
+        finally:
+            for open_session in (book, corpus):
+                if open_session is not None:
+                    open_session.rollback()
+                    open_session.close()
+
+    @app.get("/paper/ask")
+    def paper_ask(portfolio: str | None = None) -> dict[str, Any]:
+        """The questions the paper book's record can answer, newest first.
+
+        See ``tradeit.api.ask_route``: what happened, and every stock watched
+        at the last close. Without ``--paper`` it is 501 by name.
+        """
+        if paper_factory is None:
+            raise HTTPException(
+                status_code=501,
+                detail="no paper book is attached; start with --paper",
+            )
+        book = paper_factory()
+        corpus = corpus_factory() if corpus_factory is not None else None
+        try:
+            return ask_index(book, corpus=corpus, portfolio=portfolio)
+        finally:
+            for open_session in (book, corpus):
+                if open_session is not None:
+                    open_session.rollback()
+                    open_session.close()
+
+    @app.get("/paper/ask/answer")
+    def paper_ask_answer(
+        session: dt.date, instrument: int | None = None, portfolio: str | None = None
+    ) -> dict[str, Any]:
+        """The book's own account of one stock at one close, or of a session.
+
+        Every sentence names the row it was read from; what the record cannot
+        say is returned as ``unknown``, never filled in.
+        """
+        if paper_factory is None:
+            raise HTTPException(
+                status_code=501,
+                detail="no paper book is attached; start with --paper",
+            )
+        book = paper_factory()
+        corpus = corpus_factory() if corpus_factory is not None else None
+        try:
+            return ask_answer(
+                book,
+                session=session,
+                instrument_id=instrument,
+                corpus=corpus,
+                portfolio=portfolio,
+            )
         finally:
             for open_session in (book, corpus):
                 if open_session is not None:
