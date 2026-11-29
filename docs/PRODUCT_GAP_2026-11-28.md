@@ -261,5 +261,16 @@ above is left as it was written.
     when the record's runs say they read it — never otherwise.
 15. On a phone the summary cards sit two to a row.
 
-**Still open (nice to have):** clock-time stamps on the plan, chart axes, the
-theme controls' placement.
+**Then the three "nice to have", the same day** (the fourth, the plan's full
+file path, went with item 11):
+
+16. The plan says which close it was planned on, and when it was worked out
+    with the date — not a bare "5:38:27 PM".
+17. The equity chart has axes: change since the first close up the side, the
+    first, middle and last sessions along the bottom, and the book's worst
+    peak-to-trough fall shaded and named.
+18. Theme and density moved from the foot of the navigation into a Display
+    menu on the top bar, as radio choices. Below 900px the rail hid its foot,
+    so on a phone they could not be reached at all before.
+
+Nothing from the review is still open.

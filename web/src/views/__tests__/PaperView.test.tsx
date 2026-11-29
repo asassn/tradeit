@@ -266,9 +266,36 @@ describe("PaperView", () => {
       }),
     ]);
     await waitFor(() => expect(screen.getByText("Holding every stock instead")).toBeTruthy());
-    expect(screen.getByText("+5.0%")).toBeTruthy();
+    // Read from the stat itself: the chart's axis also names its top, +5.0%.
+    const stat = screen.getByText("Holding every stock instead").closest(".stat");
+    expect(stat?.textContent).toContain("+5.0%");
     expect(screen.getByText(/2 stocks, equal amounts, since 2026-11-27/)).toBeTruthy();
     expect(screen.getByText(/\+1\.0% since 2026-11-27/)).toBeTruthy();
+  });
+
+  it("gives the equity chart its dates and names the worst fall", async () => {
+    // 100,000 -> 101,500 -> 101,000: the fall is from the 30th's high.
+    show([book()]);
+    await waitFor(() =>
+      expect(screen.getByText(/Worst fall -0\.5%, 2026-11-30 to 2026-12-01/)).toBeTruthy(),
+    );
+    const chart = screen.getByRole("img");
+    expect(chart.getAttribute("aria-label")).toMatch(/worst fall -0\.5%/);
+    // The first and last sessions label the time axis.
+    expect(screen.getAllByText("2026-11-27").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("2026-12-01").length).toBeGreaterThan(0);
+  });
+
+  it("says when the book never fell below an earlier high", async () => {
+    show([
+      book({
+        equity_history: [
+          { session: "2026-11-27", equity: 100000 },
+          { session: "2026-11-30", equity: 101500 },
+        ],
+      }),
+    ]);
+    await waitFor(() => expect(screen.getByText("Never below a previous high")).toBeTruthy());
   });
 
   it("shows no comparison number when none could be computed", async () => {

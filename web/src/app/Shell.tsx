@@ -3,7 +3,8 @@
  *
  * Three things live here and nowhere else, so every view inherits them and no
  * view has to remember them: the navigation, the theme and density
- * preferences, and **how current the prices are**.
+ * preferences (in the top bar's Display menu, not the rail), and **how
+ * current the prices are**.
  *
  * Until 2026-11-28 the header named the databases attached ("record
  * decision_record.sqlite · corpus attached · capture attached"), because
@@ -18,6 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { getForwardHealth, getHealth, type ForwardHealth, type Health } from "@/lib/api";
 import { CommandPalette } from "./CommandPalette";
+import { DisplayMenu } from "./DisplayMenu";
 import { NAV } from "./nav";
 import "./Shell.css";
 
@@ -150,28 +152,6 @@ export function Shell() {
           ))}
         </nav>
 
-        <div className="rail__foot">
-          <button
-            type="button"
-            className="rail__pref"
-            onClick={() =>
-              setTheme(
-                theme === "system" ? "light" : theme === "light" ? "dark" : "system",
-              )
-            }
-          >
-            Theme<span>{theme}</span>
-          </button>
-          <button
-            type="button"
-            className="rail__pref"
-            onClick={() =>
-              setDensity(density === "comfortable" ? "compact" : "comfortable")
-            }
-          >
-            Density<span>{density}</span>
-          </button>
-        </div>
       </aside>
 
       <div className="main">
@@ -192,6 +172,26 @@ export function Shell() {
               <Freshness health={health} capture={capture} />
             )}
           </div>
+
+          <DisplayMenu
+            theme={{
+              value: theme,
+              set: setTheme,
+              options: [
+                ["system", "Match the device"],
+                ["light", "Light"],
+                ["dark", "Dark"],
+              ],
+            }}
+            density={{
+              value: density,
+              set: setDensity,
+              options: [
+                ["comfortable", "Comfortable"],
+                ["compact", "Compact"],
+              ],
+            }}
+          />
         </header>
 
         <main className="content">

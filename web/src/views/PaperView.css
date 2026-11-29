@@ -44,10 +44,68 @@
   padding: var(--s-1) 0;
 }
 
+/* The chart: a y-axis column of tick labels beside the drawing, dates under
+   it. Labels are HTML, positioned by the same percentage as the line they
+   name, because text inside a stretched SVG is stretched with it. */
+.paper__chart {
+  display: grid;
+  gap: var(--s-1) var(--s-2);
+  grid-template-columns: auto 1fr;
+}
+
+.paper__yaxis {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  font-variant-numeric: tabular-nums;
+  min-width: 6ch;
+  position: relative;
+  text-align: right;
+}
+
+.paper__yaxis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+
+.paper__xaxis {
+  color: var(--ink-3);
+  display: flex;
+  font: var(--t-caption);
+  font-variant-numeric: tabular-nums;
+  grid-column: 2;
+  justify-content: space-between;
+}
+
 .paper__spark {
   display: block;
-  height: 48px;
+  height: 160px;
   width: 100%;
+}
+
+@media (max-width: 640px) {
+  .paper__spark {
+    height: 120px;
+  }
+}
+
+.paper__spark line {
+  stroke-width: 1;
+}
+
+.paper__spark-grid {
+  stroke: var(--grid);
+}
+
+/* The starting value is the line a reader measures against, so it is a
+   stronger rule than the gridlines either side of it. */
+.paper__spark-start {
+  stroke: var(--line-strong);
+}
+
+.paper__spark-fall {
+  fill: var(--critical-wash);
 }
 
 .paper__spark path {
@@ -86,6 +144,12 @@
 
 .paper__key--held {
   border-top: 2px dashed var(--ink-3);
+}
+
+.paper__key--fall {
+  background: var(--critical-wash);
+  border: 1px solid var(--line-strong);
+  height: 10px;
 }
 
 .paper__head {

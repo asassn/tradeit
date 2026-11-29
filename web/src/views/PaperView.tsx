@@ -20,6 +20,7 @@ import {
   type PaperOrder,
   type PaperRefusal,
 } from "@/lib/api";
+import { worstFall } from "@/lib/drawdown";
 import { reasonsText } from "@/lib/reasons";
 import { useAsync } from "@/lib/useAsync";
 import "./PaperView.css";
@@ -492,7 +493,19 @@ function OrderRow({ order, upcoming }: { order: PaperOrder; upcoming?: boolean }
  * the first recorded close. Labelled at the line ends rather than by a legend,
  * and the benchmark is a dashed grey reference so it never reads as a second
  * portfolio.
+ *
+ * **Axes, because a line with none cannot be read for size.** The review
+ * found a 48px sparkline: it showed that the book moved, not by how much or
+ * over what dates. The y-axis is change since the first close, which is the
+ * question asked of it; the x-axis names the first, middle and last
+ * sessions. The worst peak-to-trough fall of the book is shaded and named,
+ * because the risk a reader has to sit through is the part a final return
+ * hides. Text sits outside the SVG: the drawing stretches to its box and
+ * would distort any letters inside it.
  */
+const TOP = 2;
+const PLOT = 44;
+
 function EquityChart({
   points,
   benchmark,
@@ -506,41 +519,89 @@ function EquityChart({
     (benchmark?.available ? (benchmark.history ?? []) : []).map((h) => [h.session, h.level]),
   );
   const held = points.map((p) => bySession.get(p.session) ?? null);
-  const shown = [...book, ...held.filter((v): v is number => v !== null)];
+  const shown = [1, ...book, ...held.filter((v): v is number => v !== null)];
   const lo = Math.min(...shown);
   const hi = Math.max(...shown);
   const span = hi - lo || 1;
+  const n = points.length - 1;
+  const xAt = (i: number) => (i / n) * 100;
+  const yAt = (v: number) => TOP + PLOT - ((v - lo) / span) * PLOT;
   const path = (values: (number | null)[]) =>
     values
       .map((v, i) => {
         if (v === null) return "";
-        const x = (i / (values.length - 1)) * 100;
-        const y = 46 - ((v - lo) / span) * 44;
-        return `${i === 0 || values[i - 1] === null ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`;
+        return `${i === 0 || values[i - 1] === null ? "M" : "L"}${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`;
       })
       .join(" ");
   const first = points[0]!.session;
   const last = points.at(-1)!.session;
+  const middle = points[Math.floor(n / 2)]!.session;
   const bookReturn = book.at(-1)! - 1;
   const heldReturn = held.at(-1);
+  const fall = worstFall(book);
+  // Ticks at the top, the start and the bottom; the start line is drawn only
+  // when it is not already an edge, and a tick too close to it is dropped.
+  const ticks = [...new Set([hi, lo])].filter(
+    (v) => v === 1 || Math.abs(yAt(v) - yAt(1)) > 6,
+  );
+  if (lo < 1 && hi > 1) ticks.push(1);
+  const pct = (y: number) => `${(y / (TOP * 2 + PLOT)) * 100}%`;
   return (
     <Card title={`Since ${first}`}>
-      <svg
-        className="paper__spark"
-        viewBox="0 0 100 48"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={`From ${first} to ${last}: the book ${signed(bookReturn)}${
-          heldReturn !== null && heldReturn !== undefined
-            ? `, holding every stock ${signed(heldReturn - 1)}`
-            : ""
-        }`}
-      >
-        {heldReturn !== null && heldReturn !== undefined && (
-          <path className="paper__spark-held" d={path(held)} vectorEffect="non-scaling-stroke" />
-        )}
-        <path className="paper__spark-book" d={path(book)} vectorEffect="non-scaling-stroke" />
-      </svg>
+      <div className="paper__chart">
+        <div className="paper__yaxis" aria-hidden="true">
+          {ticks.map((v) => (
+            <span key={v} style={{ top: pct(yAt(v)) }}>
+              {v === 1 ? "0%" : signed(v - 1)}
+            </span>
+          ))}
+        </div>
+        <svg
+          className="paper__spark"
+          viewBox={`0 0 100 ${TOP * 2 + PLOT}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`From ${first} to ${last}: the book ${signed(bookReturn)}${
+            heldReturn !== null && heldReturn !== undefined
+              ? `, holding every stock ${signed(heldReturn - 1)}`
+              : ""
+          }${
+            fall
+              ? `; its worst fall ${signed(fall.fall)}, ${points[fall.from]!.session} to ${points[fall.to]!.session}`
+              : ""
+          }`}
+        >
+          {fall && (
+            <rect
+              className="paper__spark-fall"
+              x={xAt(fall.from)}
+              width={Math.max(xAt(fall.to) - xAt(fall.from), 0.5)}
+              y={0}
+              height={TOP * 2 + PLOT}
+            />
+          )}
+          {ticks.map((v) => (
+            <line
+              key={v}
+              className={v === 1 ? "paper__spark-start" : "paper__spark-grid"}
+              x1={0}
+              x2={100}
+              y1={yAt(v)}
+              y2={yAt(v)}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          {heldReturn !== null && heldReturn !== undefined && (
+            <path className="paper__spark-held" d={path(held)} vectorEffect="non-scaling-stroke" />
+          )}
+          <path className="paper__spark-book" d={path(book)} vectorEffect="non-scaling-stroke" />
+        </svg>
+        <div className="paper__xaxis" aria-hidden="true">
+          <span>{first}</span>
+          {n >= 4 && <span>{middle}</span>}
+          <span>{last}</span>
+        </div>
+      </div>
       <div className="paper__legend">
         <span>
           <span className="paper__key paper__key--book" /> The book {signed(bookReturn)}
@@ -553,9 +614,14 @@ function EquityChart({
         ) : (
           <span className="paper__dim">No comparison: {benchmark?.note ?? "not computed"}</span>
         )}
-        <span className="paper__dim">
-          {first} → {last}
-        </span>
+        {fall ? (
+          <span>
+            <span className="paper__key paper__key--fall" /> Worst fall {signed(fall.fall)},{" "}
+            {points[fall.from]!.session} to {points[fall.to]!.session}
+          </span>
+        ) : (
+          <span className="paper__dim">Never below a previous high</span>
+        )}
       </div>
     </Card>
   );

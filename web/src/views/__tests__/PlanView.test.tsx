@@ -482,3 +482,13 @@ describe("a holding that did not print is carried, not refused", () => {
     expect(screen.queryByText(/Marked at an older close/)).toBeNull();
   });
 });
+
+describe("the plan says when it is from", () => {
+  it("names the close it was planned on, and a computation time with its date", async () => {
+    serve({});
+    await waitFor(() => expect(screen.getByText(/planned on the 2015-11-27 close/)).toBeTruthy());
+    // Never a bare clock time: the year is in the stamp.
+    expect(screen.getByText(/worked out .*2026/)).toBeTruthy();
+  });
+});
+

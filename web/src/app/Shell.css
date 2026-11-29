@@ -105,42 +105,10 @@
   background: var(--surface);
 }
 
-.rail__foot {
-  border-top: 1px solid var(--line);
-  padding: var(--s-2);
-  display: grid;
-  gap: var(--s-1);
-}
-
-.rail__pref {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--s-2);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--radius-sm);
-  font: var(--t-caption);
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-
-.rail__pref:hover {
-  background: var(--line);
-  color: var(--ink);
-}
-
-.rail__pref span {
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Collapsed: the rail keeps only its mark. Labels are hidden rather than
    removed, so the tab order and the screen-reader tree are unchanged. */
 .shell--narrow .rail__name,
 .shell--narrow .rail__grouplabel,
-.shell--narrow .rail__pref span,
 .shell--narrow .rail__link {
   opacity: 0;
   pointer-events: none;
@@ -148,6 +116,68 @@
 
 .shell--narrow .rail__nav {
   visibility: hidden;
+}
+
+/* ---- display menu ---- */
+
+.display {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.display__button {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  cursor: pointer;
+  font: var(--t-caption);
+  padding: var(--s-1) var(--s-3);
+}
+
+.display__button:hover,
+.display__button[aria-expanded="true"] {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.display__menu {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-2);
+  display: grid;
+  gap: var(--s-3);
+  min-width: 200px;
+  padding: var(--s-3);
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--s-1));
+  z-index: 40;
+}
+
+.display__set {
+  border: none;
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+}
+
+.display__set legend {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin-bottom: var(--s-1);
+  padding: 0;
+}
+
+.display__option {
+  align-items: center;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  font: var(--t-body);
+  gap: var(--s-2);
 }
 
 /* ---- top bar ---- */
@@ -275,9 +305,6 @@
     margin-top: 0;
   }
   .rail__grouplabel,
-  .rail__foot {
-    display: none;
-  }
   .rail__group {
     display: flex;
   }

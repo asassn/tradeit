@@ -55,6 +55,10 @@ const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const fileName = (path: string) => path.split("/").pop() ?? path;
 
+/** A computation time with its date: "28 Nov 2026, 17:38", never a bare clock. */
+const stamp = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 /** `sector_limit_reached` reads as a sentence; the raw token does not. */
 const humanise = (s: string) => s.replace(/_/g, " ");
 
@@ -103,6 +107,11 @@ export function PlanView() {
   const horizons = [...data.portfolios].sort(
     (a, b) => ORDER.indexOf(a.mandate) - ORDER.indexOf(b.mandate),
   );
+  const sessions = [
+    ...new Set(
+      horizons.flatMap((h) => (h.available && h.plan ? [h.plan.session_date] : [])),
+    ),
+  ].sort();
 
   return (
     <>
@@ -119,11 +128,23 @@ export function PlanView() {
           </>
         }
         aside={
-          data.generated_at ? (
+          sessions.length > 0 || data.generated_at ? (
             <div className="plan__stamp">
               {/* A plan with no time on it is a decision of unknown vintage
-                  being read as current. */}
-              computed {new Date(data.generated_at).toLocaleTimeString()}
+                  being read as current -- and a bare clock time ("5:38:27
+                  PM") is not a vintage either: the plan is as old as the
+                  close it was planned on, not as old as the request. So the
+                  session leads, and the computation time follows with its
+                  date. */}
+              {sessions.length > 0 && (
+                <div>
+                  planned on the{" "}
+                  {sessions.length === 1
+                    ? `${sessions[0]} close`
+                    : `${sessions[0]} to ${sessions.at(-1)} closes`}
+                </div>
+              )}
+              {data.generated_at && <div>worked out {stamp(data.generated_at)}</div>}
             </div>
           ) : undefined
         }
