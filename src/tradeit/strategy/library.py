@@ -179,8 +179,6 @@ UNSERVED_HORIZONS: dict[Mandate, str] = {
     Mandate.RETIREMENT: "Not running: no strategy has been defined for it.",
 }
 
-_SPLIT_FIX = dt.date(2026, 11, 28)
-
 SWING_BASELINE = StrategyDefinition(
     name="ma_cross_baseline",
     title="Moving-average baseline",
@@ -207,17 +205,31 @@ SWING_BASELINE = StrategyDefinition(
                 "to exercise the machinery and to serve as a hurdle."
             ),
         ),
+        # Re-measured with the split fix. The first figures (1.70% a year;
+        # 2.05% over 2003-2019) came from a copy of the rule that read stock
+        # splits as price falls, fixed 2026-11-28; they are kept in their
+        # documents and replaced here, where the screen speaks in the present.
         Finding(
-            source="docs/RESEARCH_FRONTIER_2026-11-21.md",
-            recorded=dt.date(2026, 11, 21),
+            source="docs/SPLIT_FIX_RERUN_2026-11-29.md",
+            recorded=dt.date(2026, 11, 29),
             text=(
-                "On 27 stocks over 2010-2019 it earned 1.70% a year at a Sharpe ratio "
-                "of -0.087: less than cash. A random selection through the same stops "
-                "earned about four times as much."
+                "On 27 stocks over 2010-2019 it earned 1.91% a year at a Sharpe ratio "
+                "of -0.02: less than cash. Over 2003-2019 on 195 stocks, 3.82% a year "
+                "with a worst fall of 26%. A random selection through the same stops "
+                "earned 7.77% a year over 2020-2025."
             ),
             caveat=(
-                "Measured on the copy of the rule that read stock splits as price "
-                f"falls, fixed {_SPLIT_FIX}; re-run before relying on it."
+                "In sample, unregistered. Earlier figures (1.70%, 2.05%) used a copy "
+                "of the rule that read stock splits as price falls."
+            ),
+        ),
+        Finding(
+            source="docs/SPLIT_FIX_RERUN_2026-11-29.md",
+            recorded=dt.date(2026, 11, 29),
+            text=(
+                "Walk-forward over 2003-2019: in 13 of 22 one-year out-of-sample tests "
+                "it kept at least half the edge it showed in the years before; in 8 "
+                "it made money in sample and lost it out of sample."
             ),
         ),
         Finding(

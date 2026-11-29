@@ -185,3 +185,5 @@ The owner accepted option A as standing policy:
 [ADR-0040](adr/0040-the-signal-search-is-answered.md). No further trial inside
 this frame without new information; effort moves to the platform. Options B
 and C stay as written, and B's purchase remains declined.
+
+> **Re-run 2026-11-29 with the split fix** ([`SPLIT_FIX_RERUN_2026-11-29.md`](SPLIT_FIX_RERUN_2026-11-29.md)). The 1.70% below was measured with a copy of the crossover rule that read stock splits as falls. Re-run with the fix it is **1.91% a year at a Sharpe of −0.020** -- still below cash, and still about a quarter of the random arm. This document is left as written: it records what was true on its own record.

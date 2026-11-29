@@ -262,3 +262,5 @@ rather than a quiet session.
 This is the "never answer by accident" failure in the direction that matters
 least and embarrasses most: a symptom was observed in a measuring instrument
 and attributed to the thing being measured.
+
+> **Re-run 2026-11-29 with the split fix** ([`SPLIT_FIX_RERUN_2026-11-29.md`](../SPLIT_FIX_RERUN_2026-11-29.md)). The 1.70% cited here was measured with a crossover copy that read stock splits as falls; with the fix it is **1.91% a year at a Sharpe of −0.020**, which changes nothing this decision rests on. This document is left as written: it records what was true on its own record.

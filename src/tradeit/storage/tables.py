@@ -1932,7 +1932,10 @@ class BacktestRun(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     start_date: Mapped[dt.date] = mapped_column(Date, nullable=False)
     end_date: Mapped[dt.date] = mapped_column(Date, nullable=False)
-    universe: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: The whole universe, as run. Until migration 0025 the recorder kept the
+    #: first 64 characters, and a 195-name universe became 15 names nobody
+    #: could tell were a prefix.
+    universe: Mapped[str] = mapped_column(Text, nullable=False)
     initial_capital: Mapped[Decimal] = mapped_column(VALUE, nullable=False)
     cost_model: Mapped[str] = mapped_column(String(48), nullable=False)
     fill_model: Mapped[str] = mapped_column(String(48), nullable=False)

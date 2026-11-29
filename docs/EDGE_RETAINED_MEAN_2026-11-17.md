@@ -121,3 +121,5 @@ simply no longer what the criterion is assessed on.
 
 On this record the honest reading is **13 of 21 resolved windows (62%) kept
 half their edge**, and 8 lost money out of sample.
+
+> **Re-run 2026-11-29 with the split fix** ([`SPLIT_FIX_RERUN_2026-11-29.md`](SPLIT_FIX_RERUN_2026-11-29.md)). The robustness record this measures was computed with a copy of the crossover rule that read stock splits as falls. Re-run with the fix: **13 of 22 resolved windows clear 0.5 (59%)**, 8 still lose money out of sample, and the mean reads 2.96 rather than 4.21 -- still the artefact described here. This document is left as written: it records what was true on its own record.

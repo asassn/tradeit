@@ -659,6 +659,31 @@ def test_a_backtest_result_writes_its_run_and_every_trade(db_session: Session) -
     assert {row.instrument_id for row in rows} == {7, 9}
 
 
+def test_a_run_keeps_its_whole_universe(db_session: Session) -> None:
+    """The recorder kept the first 64 characters, and a 195-name universe
+    became 15 names nobody could tell were a prefix (migration 0025).
+
+    The invariant is that the stored universe can be re-run: it equals what was
+    run, whatever its length.
+    """
+    import dataclasses
+
+    from tradeit.observability.record import record_backtest_result
+    from tradeit.storage.tables import BacktestRun
+
+    names = ",".join(f"T{i:03d}" for i in range(195))
+    spec = dataclasses.replace(_backtest_spec(), universe=names)  # type: ignore[type-var]
+    record_backtest_result(
+        db_session,
+        spec,  # type: ignore[arg-type]
+        _backtest_result((_backtest_trade(),)),  # type: ignore[arg-type]
+        run_manifest_id=_persist_manifest_row(db_session),
+    )
+    db_session.flush()
+
+    assert db_session.query(BacktestRun).one().universe == names
+
+
 def _metrics_with(**overrides: object) -> object:
     from tradeit.backtesting.base import PerformanceMetrics
 

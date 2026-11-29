@@ -128,7 +128,7 @@ function StrategyCard({ strategy: s }: { strategy: Strategy }) {
       <h3 className="strat__sub">Evidence</h3>
       <ul className="strat__evidence">
         {s.findings.map((f) => (
-          <li key={f.source}>
+          <li key={`${f.source}:${f.text}`}>
             <p>{f.text}</p>
             {f.caveat && <p className="strat__caveat">{f.caveat}</p>}
             <p className="strat__dim">

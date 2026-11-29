@@ -692,7 +692,8 @@ def record_backtest_result(
         status=str(result.status),
         start_date=spec.start,
         end_date=spec.end,
-        universe=spec.universe[:64],
+        # Whole: a prefix cannot be re-run (migration 0025).
+        universe=spec.universe,
         initial_capital=spec.initial_capital,
         cost_model=spec.cost_model,
         fill_model=spec.fill_model,

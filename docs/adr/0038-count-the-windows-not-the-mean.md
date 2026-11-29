@@ -105,3 +105,5 @@ and the criterion reading `edge_retained` again.
 the summary match the windows.** On the current record the honest reading is
 that 62% of resolved windows kept half their edge and 38% lost money out of
 sample — which is a far more useful input to a promotion decision than 4.21.
+
+> **Re-run 2026-11-29 with the split fix** ([`SPLIT_FIX_RERUN_2026-11-29.md`](../SPLIT_FIX_RERUN_2026-11-29.md)). The robustness record was computed with a crossover copy that read stock splits as falls. Re-run with the fix the reading is **13 of 22 resolved windows (59%)**, 8 losing out of sample; the decision here, to count windows, is unaffected and is what makes the corrected figure readable. This document is left as written: it records what was true on its own record.
