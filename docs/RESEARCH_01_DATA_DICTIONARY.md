@@ -819,6 +819,20 @@ is not the double-counted split of §0.1a, because these prints round-trip rathe
 than step. Establishing whether it is a vendor unit error, a splice, or an
 unrecorded action is separate work.
 
+> **Note, 2026-12-03 — the ATR guard is a signal-day guard, and a short finds
+> its gap.** Trial 146 (`SIGNAL_SCOREBOARD.md` §61) shorted the most volatile
+> fifth of its universe and selected **security 8365**, whose 2010–2011 series
+> interleaves two levels exactly 100× apart (about $1,500 on heavy volume, $15–50
+> on a few hundred shares) — the scale of the 1-for-100 reverse split recorded on
+> 2014-12-31. On the signal day, 2010-10-04, it printed the high level and
+> `atr_percent_14` read **0.455**, inside the 1.0 limit; the fill at the next open
+> landed on the $15 print, and the trade lost 13,385%. **The rule refuses a
+> round-tripping series only on the sessions it is low**, so anything that ranks
+> on volatility — and a short side especially, which is paid when a price falls
+> and ruined when it returns — will pick these series out. A study that sorts on
+> volatility should also apply §0.10's outcome-level refusal (no leg beyond
+> 400%) to every trade, not only to forward returns.
+
 ### 0.9 Stored `raw` **volume** is usually already split-adjusted — and to *today's* share count
 
 §0.1a found `raw` closes that were not raw. This is the same failure in the other

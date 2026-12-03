@@ -299,3 +299,21 @@ net result, costs, return, R, both excursions and exit reason. Neither record
 holds a delisted exit, so the long delisting path's sameness rests on the
 engine's unit tests (`tests/unit/test_backtesting_engine.py`), which are
 unchanged and pass.
+
+---
+
+## 7. The first short trial (2026-12-03)
+
+Trial 146 (`SIGNAL_SCOREBOARD.md` §61) ran on this machinery: a short book of
+the most volatile stocks against a random short book, 2010–2019. **It failed:
+the selection worked and the book lost money**, 2–6% a year. Two things it
+taught about shorting on this corpus, beyond the verdict:
+
+* **A rising decade is expensive to be short in**, whatever is chosen: the
+  random short book lost 6–10% a year. A short strategy on this corpus has to
+  earn that back before it earns anything.
+* **Volatility ranking finds broken series.** The worst trades were a series
+  interleaving two price levels 100× apart, which the signal-day ATR guard
+  passed (`RESEARCH_01_DATA_DICTIONARY.md` §0.8, note of 2026-12-03). Any later
+  short study that ranks on volatility applies the outcome-level refusal to
+  every trade.

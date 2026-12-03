@@ -63,6 +63,11 @@ mechanism ran the other way from the one proposed (§59).
   > (`SHORT_SIDE_DESIGN.md` §5), and the backtester tests one (§6). No
   > strategy proposes a short yet. No trial was spent and the ledger is
   > unchanged.
+  >
+  > **Note, 2026-12-03.** The short side's strongest candidate was then spent:
+  > trial 146, a short book of the most volatile stocks (`SIGNAL_SCOREBOARD.md`
+  > §61), with §37's stop rule reversed once by the owner. It selected (t 3.74)
+  > and lost money in every sample, so it failed. Ledger 146.
 
 ## Alternatives rejected
 

@@ -4718,3 +4718,84 @@ from 2.05% to 3.82% a year; 2010-2019 on 27 names from 1.70% to 1.91%, below
 the 2% cash rate; the cost stress test's baseline from 0.61% to 0.75%, still
 `below_hurdle`. §37's random arm, 7.77% a year, selects at random rather than by the crossover, so the defect never reached it; it stands, and nothing here beats it.
 
+
+---
+
+## §61 — a short book of the most volatile stocks: it selects, and it does not pay — 2026-12-03
+
+**Trial 146.** Registered at `d5913e8` and the code pushed at `10ea068`, both
+before any registered run.
+[`docs/prereg/SHORT_VOLATILE_2026-12-03.md`](prereg/SHORT_VOLATILE_2026-12-03.md).
+**It reverses §37's stop rule once, by the owner's decision of 2026-12-03**: §37
+forbade "another quintile" of the volatility signal, and this is one, on the
+side ADR-0040 names as new information.
+
+The question: does a book that sells short the most volatile fifth of its
+tradeable universe, through the platform's own sizer, mirrored stop ladder,
+costs, 3% borrow and fills, **make money** — and more than a book that sells
+short at random? §37's design mirrored: equal dollar through a fixed 8% stop
+above entry, a 63-session hold, twelve positions, about 75% of equity short.
+Held-out decade 2010–2019, trial 145's universe with **no survival condition**
+(2,393 names liquid in 2009), four disjoint samples of 500, twenty six-month
+blocks.
+
+### Verdict: FAILED on criterion 3 and criterion 5 — it loses money
+
+| criterion | result | |
+|---|---|---|
+| 1 — block difference (HOT − RANDOM) positive past `small_sample_hurdle(146, 20)` | **+2.21% a half-year, t +3.736** against 2.9744 | pass |
+| 2 — HOT beats RANDOM in every sample | 4 of 4 | pass |
+| 3 — HOT beats 3% cash in ≥ 3 of 4, net of everything | **0 of 4** | **FAIL** |
+| 4 — both halves positive and agreeing | 2010–14 +1.64%, 2015–19 +2.79% | pass |
+| 5 — 2 and 3 hold at 5× spread and slippage and 10% borrow | beats RANDOM 4 of 4, beats cash **0 of 4** | **FAIL** |
+
+| sample | HOT CAGR | RANDOM CAGR | HOT max drawdown | stressed HOT | stressed RANDOM |
+|---|---|---|---|---|---|
+| 0 | −2.91% | −9.96% | 40.50% | −6.43% | −13.71% |
+| 1 | −5.62% | −6.26% | 53.19% | −8.90% | −9.95% |
+| 2 | −2.14% | −10.15% | 35.76% | −4.85% | −13.84% |
+| 3 | −4.99% | −6.18% | 46.84% | −7.62% | −10.51% |
+
+### The selection is real. The trade is not.
+
+**The most volatile stocks did fall behind the rest, on a window and a side
+no portfolio had tested** — HOT lost less than RANDOM in every sample, in 16 of
+20 half-years, at a t that clears this project's hurdle, with both halves
+agreeing. That is §26 and §35 confirmed at the portfolio level, through the
+platform's own execution, net of costs and borrow.
+
+**And a short book still lost 2–6% a year**, because 2010–2019 rose and a book
+75% short of anything pays for that. The registration named this outcome before
+it existed: *"a pass of criterion 1 with a fail of criterion 3 — 'it loses less
+than random' — closes the line as stated."* Profitability is the first
+consideration, and nothing here was profitable.
+
+### One sample carries a data defect, and it does not decide anything
+
+Sample 1's three worst trades are all **security 8365**, losing 5,873%, 10,786%
+and 13,385% (net −$18,003). Its series interleaves two price levels exactly 100×
+apart — about $1,500 on heavy volume, $15–50 on a few hundred shares, day to
+day — matching the 1-for-100 reverse split the corpus records on 2014-12-31.
+It is §0.8's round trip, and §0.8's guard passed it: on the signal day,
+2010-10-04, the series printed its high level and the 14-day ATR read 0.455 of
+price, inside the 1.0 limit; the short then filled at the next open on the $15
+print. **A volatility-ranked short selects exactly these series**, because a
+100× round trip is the most volatile thing in any universe
+(`RESEARCH_01_DATA_DICTIONARY.md` §0.8, note of this date).
+
+It does not move the verdict: samples 0, 2 and 3 hold no trade beyond −76% and
+lost 2.1–5.0% a year on their own, so criterion 3 fails without sample 1. The
+RANDOM arm was not searched for the same defect. **No sample is re-run without
+it** — that would be the rescue the stop rule forbids.
+
+### Stop rule, applied
+
+**The volatility line is closed on both sides on this corpus.** No other
+quintile, lookback, holding period, position count, borrow assumption, window,
+price floor or hedge is tried, and the result is not re-read on 2020–2025. A
+long/short book — long the market, short HOT — is exactly the "hedge" the
+registration excluded, and it is not run.
+
+**Ledger: 145 → 146 trials.** Hurdle now |t| > 2.6610 on the normal scale.
+Sixty-three measurements. The short side remains open in ADR-0040's sense —
+the platform can carry a short — but its strongest candidate is spent.

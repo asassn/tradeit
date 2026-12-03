@@ -187,3 +187,19 @@ this frame without new information; effort moves to the platform. Options B
 and C stay as written, and B's purchase remains declined.
 
 > **Re-run 2026-11-29 with the split fix** ([`SPLIT_FIX_RERUN_2026-11-29.md`](SPLIT_FIX_RERUN_2026-11-29.md)). The 1.70% below was measured with a copy of the crossover rule that read stock splits as falls. Re-run with the fix it is **1.91% a year at a Sharpe of −0.020** -- still below cash, and still about a quarter of the random arm. This document is left as written: it records what was true on its own record.
+
+---
+
+## Addendum, 2026-12-03 — trial 146, the short side's first
+
+**Ledger 145 → 146.** [`§61`](SIGNAL_SCOREBOARD.md): a short book of the most
+volatile fifth, held-out 2010–2019, registered at `d5913e8` after the platform
+learned to short (`SHORT_SIDE_DESIGN.md` §5–§6). **Failed**: the selection was
+real — it lost less than a random short book in every sample, t +3.74 against
+2.9744 — and it **lost money** in every sample, 2–6% a year, in a rising
+decade. The volatility line is closed on both sides. The hurdle is now
+**|t| > 2.6610**.
+
+Of the three open routes this document listed, the short side is the one that
+cost nothing, and its best-evidenced candidate is now spent. Intraday bars and
+a different market remain, and both cost money.
