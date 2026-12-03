@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from tradeit.backtesting.factor import FactorTilt, Selection
-from tradeit.core.enums import Bartimeframe, KnowledgeTimeSource
+from tradeit.core.enums import Bartimeframe, KnowledgeTimeSource, SignalDirection
 from tradeit.core.models import OhlcvBar
 
 START = dt.date(2020, 1, 2)
@@ -414,3 +414,52 @@ class TestRegimeGate:
         assert all(abs(m - 1.005) < 1e-6 for m in moves)
         # A price-level index would move by less than a tenth of that.
         assert tilt._index[-1] / tilt._index[0] > 1.5
+
+
+class TestHotShort:
+    """Trial 146 (``prereg/SHORT_VOLATILE_2026-12-03.md``): the most volatile
+    fifth, sold short. Pinned as CALM's mirror so the trial tests the other end
+    of the same signal, not a different one."""
+
+    def test_the_most_volatile_fifth_best_first(self) -> None:
+        panel = _panel(20, 130)
+        results = _run(_tilt(Selection.HOT, {_day(120)}, short=True), panel, 130)
+        chosen = [c.instrument_id for c in results[_day(120)]]
+        # The most volatile of the ELIGIBLE: the wildest synthetic walks fall
+        # below the $5 floor, so the expected names come from CALM's own
+        # ordering of the eligible set rather than from the panel's design.
+        everyone = _run(_tilt(Selection.CALM, {_day(120)}, fraction=1.0), panel, 130)[_day(120)]
+        assert chosen == [c.instrument_id for c in reversed(everyone)][:4]
+        assert len(chosen) == len(everyone) // 5
+        scores = [c.score.total for c in results[_day(120)]]
+        assert scores == sorted(scores, reverse=True)
+
+    def test_hot_is_calm_reversed_over_the_same_eligible_set(self) -> None:
+        panel = _panel(20, 130)
+        calm = _tilt(Selection.CALM, {_day(120)}, fraction=1.0)
+        hot = _tilt(Selection.HOT, {_day(120)}, fraction=1.0, short=True)
+        calm_ids = [c.instrument_id for c in _run(calm, panel, 130)[_day(120)]]
+        hot_ids = [c.instrument_id for c in _run(hot, panel, 130)[_day(120)]]
+        assert hot_ids == list(reversed(calm_ids))
+
+    def test_a_short_candidate_says_short_and_its_stop_is_above(self) -> None:
+        panel = _panel(20, 130)
+        (first, *_) = _run(_tilt(Selection.HOT, {_day(120)}, short=True), panel, 130)[_day(120)]
+        assert first.score.direction is SignalDirection.SHORT
+        assert first.stop_price == first.entry_price * Decimal("1.08")
+
+    def test_the_random_control_shorts_the_same_names_it_would_buy(self) -> None:
+        panel = _panel(20, 130)
+        longs = _run(_tilt(Selection.RANDOM, {_day(120)}), panel, 130)[_day(120)]
+        shorts = _run(_tilt(Selection.RANDOM, {_day(120)}, short=True), panel, 130)[_day(120)]
+        assert [c.instrument_id for c in shorts] == [c.instrument_id for c in longs]
+        assert all(c.score.direction is SignalDirection.SHORT for c in shorts)
+
+    def test_long_candidates_are_unchanged_by_default(self) -> None:
+        panel = _panel(20, 130)
+        (first, *_) = _run(_tilt(Selection.CALM, {_day(120)}), panel, 130)[_day(120)]
+        assert first.score.direction is SignalDirection.LONG
+
+    def test_the_atr_stop_is_refused_for_a_short(self) -> None:
+        with pytest.raises(ValueError, match="no short mirror"):
+            _tilt(Selection.HOT, set(), short=True, atr_stop_multiple=2.0)

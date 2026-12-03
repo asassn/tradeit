@@ -56,6 +56,7 @@ from tradeit.backtesting.engine import EventDrivenEngine, SessionData
 from tradeit.backtesting.performance import StandardPerformanceAnalyzer
 from tradeit.core.enums import SignalDirection
 from tradeit.core.models import OhlcvBar
+from tradeit.execution.base import ASSUMED_BORROW_ANNUAL_RATE
 from tradeit.execution.simulation import BarFillModel, ParticipationCostModel
 from tradeit.portfolio.allocation import DiversityAwareRanker
 from tradeit.portfolio.base import AllocationRanker
@@ -495,6 +496,7 @@ def build_engine(
     delisting_recovery_by_instrument: Mapping[int, Decimal] | None = None,
     extra_rules: Sequence[RiskRule] = (),
     ranker: AllocationRanker | None = None,
+    borrow_annual_rate: Decimal | None = None,
 ) -> EventDrivenEngine:
     """Assemble the live components behind a simulated venue.
 
@@ -512,6 +514,10 @@ def build_engine(
 
     A caller that supplies either is asking a different question from the
     archive's, and it is the caller's job to say so in the result.
+
+    ``borrow_annual_rate`` (2026-12-03) is read only by a short, and None keeps
+    the engine's assumption (``execution.base.ASSUMED_BORROW_ANNUAL_RATE``).
+    Trial 146's cost stress is the one caller that sets it.
     """
     rules: tuple[RiskRule, ...] = (*base_rules(config), *extra_rules)
     return EventDrivenEngine(
@@ -560,4 +566,7 @@ def build_engine(
         delisting_after_sessions=delisting_after_sessions,
         delisting_recovery=delisting_recovery,
         delisting_recovery_by_instrument=dict(delisting_recovery_by_instrument or {}),
+        borrow_annual_rate=(
+            ASSUMED_BORROW_ANNUAL_RATE if borrow_annual_rate is None else borrow_annual_rate
+        ),
     )

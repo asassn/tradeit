@@ -60,6 +60,9 @@ class Selection(StrEnum):
     #: The mean of two within-date ranks: volatility ascending and the external
     #: score descending. A plain mean, because a weight would be a parameter.
     COMBINED = "combined"
+    #: Highest realized volatility first: CALM's exact mirror. Trial 146
+    #: (``prereg/SHORT_VOLATILE_2026-12-03.md``) sells these short.
+    HOT = "hot"
 
 
 @dataclass
@@ -110,6 +113,11 @@ class FactorTilt:
     #: nominable by those two arms and is untouched for the rest, which is what
     #: keeps the control a control.
     external: Mapping[tuple[int, dt.date], float] = field(default_factory=dict)
+    #: Nominate SHORT candidates, with the stop ``stop_pct`` ABOVE the close.
+    #: False keeps every earlier study's long candidates exactly as they were.
+    #: Only the fixed-percentage stop is mirrored: the ATR-scaled stop is
+    #: refused for a short rather than flipped untested.
+    short: bool = False
     #: What each rebalance nominated, kept so a run can be audited afterwards.
     nominated: dict[dt.date, tuple[int, ...]] = field(default_factory=dict)
 
@@ -122,6 +130,8 @@ class FactorTilt:
             raise ValueError("min_price must be positive")
         if self.min_history < max(self.volatility_lookback, self.dollar_volume_lookback) + 1:
             raise ValueError("min_history must cover the longest lookback")
+        if self.short and self.atr_stop_multiple is not None:
+            raise ValueError("the ATR-scaled stop has no short mirror; use the fixed stop")
 
     # -- history --------------------------------------------------------------
 
@@ -220,6 +230,8 @@ class FactorTilt:
         name cannot get an absurdly tight stop nor a wild one an absurdly loose.
         """
         if self.atr_stop_multiple is None:
+            if self.short:
+                return close * (Decimal(1) + self.stop_pct)
             return close * (Decimal(1) - self.stop_pct)
         highs = np.array(self._highs.get(instrument_id, ()), dtype=np.float64)
         lows = np.array(self._lows.get(instrument_id, ()), dtype=np.float64)
@@ -266,6 +278,11 @@ class FactorTilt:
             ranked = sorted(eligible, key=lambda i: (eligible[i], i))
             chosen = ranked[:count]
             score = {i: -eligible[i] for i in chosen}
+        elif self.selection is Selection.HOT:
+            # Most volatile first; ties broken by id, as CALM's are.
+            ranked = sorted(eligible, key=lambda i: (-eligible[i], i))
+            chosen = ranked[:count]
+            score = {i: eligible[i] for i in chosen}
         elif self.selection in (Selection.SURPRISE, Selection.COMBINED):
             scored = {
                 i: v for i in eligible if (v := self.external.get((i, session_date))) is not None
@@ -300,7 +317,7 @@ class FactorTilt:
             score=OpportunityScore(
                 instrument_id=instrument_id,
                 session_date=session_date,
-                direction=SignalDirection.LONG,
+                direction=SignalDirection.SHORT if self.short else SignalDirection.LONG,
                 total=score,
                 components=(
                     ScoreComponent(
