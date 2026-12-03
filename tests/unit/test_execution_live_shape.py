@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from tradeit.config import Settings, TradingMode
 from tradeit.core.enums import (
     Bartimeframe,
+    ExitReason,
     KnowledgeTimeSource,
     OrderSide,
     PositionStatus,
@@ -523,3 +524,28 @@ def test_a_stop_is_used_once_and_not_left_for_a_later_fill(db_session: Session) 
 
     assert driver._lots[1].initial_stop == Decimal(200) * Decimal("0.92")
     assert driver._lots[1].initial_stop != Decimal(93)
+
+
+def test_a_partial_profit_is_taken_once_not_every_session(db_session: Session) -> None:
+    """The ladder sells a third at 2R once; ``partial_profit_taken`` says it has.
+
+    Until 2026-12-02 the live loop read, persisted and resumed the flag but
+    never set it, so a position holding above 2R would have sold another third
+    every session. Shown failing against the unfixed loop: a second
+    partial-profit sale on the session after the first.
+    """
+    driver = _driver(db_session)
+    driver.run_session(DAY1, {1: _bar()}, [_candidate()])
+    driver.run_session(DAY2, {1: _bar(session_date=DAY2)}, [])
+    (lot,) = driver._lots.values()
+    two_r = lot.entry_price + 2 * (lot.entry_price - lot.initial_stop)
+    high = (two_r + 3).to_integral_value()
+
+    reasons: list[str] = []
+    for day in (DAY3, dt.date(2015, 6, 4), dt.date(2015, 6, 5)):
+        driver.run_session(day, {1: _bar(session_date=day, open_=high, close=high)}, [])
+        decision = driver.last_decision()
+        reasons += [a.reason for a in decision.acted] if decision else []
+
+    assert reasons.count(str(ExitReason.PARTIAL_PROFIT)) == 1
+    assert driver._lots[1].partial_profit_taken is True

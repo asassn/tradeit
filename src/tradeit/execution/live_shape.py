@@ -47,7 +47,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from tradeit.core.enums import OrderSide, OrderType, PositionStatus, RiskDecision, Side
+from tradeit.core.enums import (
+    ExitReason,
+    OrderSide,
+    OrderType,
+    PositionStatus,
+    RiskDecision,
+    Side,
+)
 from tradeit.core.models import OhlcvBar
 from tradeit.execution.base import Fill, OrderRequest
 from tradeit.execution.service import BrokerExecutionService
@@ -566,6 +573,16 @@ class LiveShapedSession:
             )
             placed += sent
             exits += sent
+            if sent and signal.reason is ExitReason.PARTIAL_PROFIT:
+                # **Taken once, as the ladder's rule says.** Until 2026-12-02
+                # nothing here set this flag -- the backtester did
+                # (`engine._exit_order`) and this loop read it, persisted it and
+                # resumed it, but never wrote it -- so a position holding at or
+                # above the trigger would have sold another third every session.
+                # It had not fired in any paper book when found. Set when the
+                # order is sent, as the backtester does, so both paths take the
+                # same decision.
+                holding.partial_profit_taken = True
             if sent:
                 acted.append(
                     Acted(
