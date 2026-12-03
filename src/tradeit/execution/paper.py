@@ -64,13 +64,14 @@ from decimal import Decimal
 from tradeit.config import Settings, get_settings
 from tradeit.core.enums import OrderSide, OrderStatus
 from tradeit.core.models import OhlcvBar
-from tradeit.execution.base import CostModel, Fill, FillModel, OrderRequest
-
-#: Borrow charged on a short, a year, as a fraction of its value -- the
-#: assumption ``docs/SHORT_SIDE_DESIGN.md`` §2 fixed before any short number
-#: existed. No vendor here carries a borrow rate. Accrued per session over 252.
-ASSUMED_BORROW_ANNUAL_RATE = Decimal("0.03")
-SESSIONS_PER_YEAR = 252
+from tradeit.execution.base import (
+    ASSUMED_BORROW_ANNUAL_RATE,
+    SESSIONS_PER_YEAR,
+    CostModel,
+    Fill,
+    FillModel,
+    OrderRequest,
+)
 
 __all__ = [
     "ASSUMED_BORROW_ANNUAL_RATE",

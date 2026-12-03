@@ -57,6 +57,13 @@ mechanism ran the other way from the one proposed (§59).
   before it is research: the sizer, `PositionState`, the stop ladder and the risk
   rules are long-only.
 
+  > **Note, 2026-12-02.** That platform work has started, on the owner's
+  > approval: the sizer, `PositionState`, the stop ladder, the risk rules, the
+  > paper venue, the live loop and the record now hold a short correctly
+  > (`SHORT_SIDE_DESIGN.md` §5), and the backtester tests one (§6). No
+  > strategy proposes a short yet. No trial was spent and the ledger is
+  > unchanged.
+
 ## Alternatives rejected
 
 * **Keep searching at a slower rate.** Rejected: the hurdle rises per trial, not

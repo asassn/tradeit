@@ -690,3 +690,79 @@ def test_client_order_ids_are_unique_across_sessions() -> None:
         f"two entries on different sessions produced ids for {len(entry_sessions)} "
         f"session(s): {entry_sessions}. They have collapsed to one id."
     )
+
+
+def _short(instrument_id: int, entry: str, stop: str) -> EntryCandidate:
+    long = _candidate(instrument_id, entry, stop)
+    return dataclasses.replace(
+        long, score=dataclasses.replace(long.score, direction=SignalDirection.SHORT)
+    )
+
+
+class TestShorts:
+    """Added 2026-12-02 (``docs/SHORT_SIDE_DESIGN.md`` §5-§6).
+
+    The accounting identity is asserted on every run: final equity is the
+    starting capital plus every trade's net result, so a cash entry the trade
+    record does not see -- borrow, a proceeds sign, a cover's cost -- fails it.
+    """
+
+    @staticmethod
+    def _identity(result) -> None:  # type: ignore[no-untyped-def]
+        final = result.equity_curve[-1][1]
+        # To a millionth of a cent: Decimal division leaves the 28th digit.
+        assert abs(final - Decimal(100000) - sum(t.net_pnl for t in result.trades)) < Decimal(
+            "1e-8"
+        )
+
+    def test_a_falling_short_profits_pays_borrow_and_balances(self) -> None:
+        days = _days(6)
+        closes = ["100", "100", "96", "92", "90", "90"]
+        bars = {
+            d: {7: _bar(7, d, open_=c, high=str(Decimal(c) + 1), low=str(Decimal(c) - 1), close=c)}
+            for d, c in zip(days, closes, strict=True)
+        }
+        result = _engine(_Script(bars, {days[0]: [_short(7, "100", "105")]})).run(_spec(6))
+        (trade,) = result.trades
+        assert trade.side == "short" and trade.exit_reason == str(ExitReason.BACKTEST_END)
+        assert trade.gross_pnl == (trade.entry_price - trade.exit_price) * trade.quantity > 0
+        assert trade.return_pct > 0 and (trade.r_multiple or 0) > 0
+        assert trade.mfe is not None and trade.mae is not None and trade.mfe < trade.mae
+        borrow = sum(trade.quantity * Decimal(c) * Decimal("0.03") / 252 for c in closes[1:])
+        assert trade.costs > borrow > 0, "borrow is in the trade's costs"
+        self._identity(result)
+
+    def test_a_rising_short_is_stopped_out_by_buying_to_cover(self) -> None:
+        days = _days(5)
+        closes = ["100", "100", "103", "108", "110"]
+        bars = {d: {7: _bar(7, d, open_=c, close=c)} for d, c in zip(days, closes, strict=True)}
+        result = _engine(_Script(bars, {days[0]: [_short(7, "100", "105")]})).run(_spec(5))
+        (trade,) = result.trades
+        assert trade.side == "short" and trade.exit_reason == str(ExitReason.STOP_LOSS)
+        assert trade.exit_price >= Decimal(108) and trade.net_pnl < 0
+        self._identity(result)
+
+    def test_a_short_that_gaps_up_through_its_stop_is_abandoned(self) -> None:
+        days = _days(3)
+        bars = {
+            days[0]: {7: _bar(7, days[0], open_="100")},
+            days[1]: {7: _bar(7, days[1], open_="107")},
+            days[2]: {7: _bar(7, days[2], open_="107")},
+        }
+        result = _engine(_Script(bars, {days[0]: [_short(7, "100", "105")]})).run(_spec(3))
+        assert result.trades == ()
+        assert any("abandoned" in w for w in result.warnings)
+
+    def test_a_delisted_short_covers_at_its_last_price_not_the_recovery(self) -> None:
+        """At a recovery of 0 a long in a failed company is worth nothing; the
+        same fraction would let a short cover for nothing. It covers at its
+        last print instead -- no gain the record cannot show."""
+        days = _days(8)
+        bars = {d: {7: _bar(7, d, open_="100")} for d in days[:3]}
+        bars.update({d: {8: _bar(8, d, open_="50")} for d in days[3:]})
+        data = _Script(bars, {days[0]: [_short(7, "100", "105")]})
+        result = _engine(data, delisting_after=2, recovery="0").run(_spec(8))
+        (trade,) = result.trades
+        assert trade.exit_reason == str(ExitReason.DELISTED_EXIT)
+        assert trade.exit_price == Decimal(100)
+        self._identity(result)

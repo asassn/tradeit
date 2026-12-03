@@ -25,6 +25,15 @@ from typing import Protocol, runtime_checkable
 from tradeit.core.enums import OrderSide, OrderType, TimeInForce
 from tradeit.core.models import OhlcvBar
 
+#: Borrow charged on a short, a year, as a fraction of its value -- the
+#: assumption ``docs/SHORT_SIDE_DESIGN.md`` §2 fixed before any short number
+#: existed. No vendor here carries a borrow rate. Accrued per session over
+#: :data:`SESSIONS_PER_YEAR` on the short's value at each close it prints, by
+#: the paper venue and the backtester alike, so the two cannot charge it
+#: differently.
+ASSUMED_BORROW_ANNUAL_RATE = Decimal("0.03")
+SESSIONS_PER_YEAR = 252
+
 
 @dataclass(frozen=True, slots=True)
 class OrderRequest:

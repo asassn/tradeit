@@ -380,3 +380,18 @@ does this stock score as it does" on the stock page, not "what changed since
 yesterday", not which regime was active -- the rest of the Phase 10
 assistant. With Ask built, every screen in the menu exists, and the
 "not built" placeholder is gone.
+
+## Addendum, 2026-12-02 — Phase C begun: the paper book can hold a short
+
+The owner chose the free route of the three in "The gap that a redesign cannot
+close": the short side. The first step is platform work, not a trial. The paper
+book can now sell short, stop, cover, charge borrow, record and explain a short
+position (`SHORT_SIDE_DESIGN.md` §5, with what it does not do yet), and the
+backtester can test a short (§6). No strategy proposes one, so the nightly book
+and every existing backtest run as before. A rebuild of the book from
+2026-10-01 before and after the change is compared row for row in that
+section. The swing baseline was also recorded as **Validated** the same day: its
+settings are ones its horizon allows, which says nothing about returns.
+
+Found on the way and fixed: the paper loop would have sold a third of a position
+every session it stayed above 2R, rather than once. It had never fired.

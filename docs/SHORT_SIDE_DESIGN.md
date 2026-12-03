@@ -211,6 +211,91 @@ Each rule below was decided here, with the alternative it rejected.
    exists to apply, and adding one would be a new risk threshold, which needs
    its own proposition.
 
-**How nothing long moves is shown, not argued**: the paper book rebuilt from
-2026-10-01 before and after, compared row for row, as was done for version 2 of
-the swing baseline (`STRATEGY_BUILDER.md` §8).
+**Nothing long moved, measured rather than argued** (2026-12-02):
+
+* **The paper book**, rebuilt from 2026-10-01 to 2026-11-27 on its 195 names
+  at `f24cffc` (before this work) and with it, recorded identical orders (15,
+  with their intents and ids), fills (14), journal rows (56, context included),
+  snapshots (41, cash, equity, long and short value, unrealised), positions
+  (11, ladder state included), risk snapshots (41) and rule readings (7,995).
+  No row anywhere holds a short's low.
+* **The backtester**, which shares the sizer, ladder, cycle and risk rules:
+  the 2015-2016 decision record on the 195-name universe, re-run, reproduces
+  the record re-run on 2026-11-29 exactly -- 190 orders, 108 trades, 204
+  scores, and the same return, CAGR, drawdown and Sharpe.
+
+### What this does not do yet
+
+Stated so the next step is chosen against what exists, not what is assumed:
+
+* **No strategy proposes a short.** Every candidate in the library is long, and
+  the Opportunities screen reads the long crossover only. A short reaches the
+  book only when a definition emits `SignalDirection.SHORT`.
+* ~~**The backtester does not short.**~~ It does since 2026-12-02 — §6.
+* **The trailing stop runs on neither side.** Both the live loop and the
+  backtester pass no ATR to the ladder, so the trail never activates. The
+  short's low is recorded so that, once ATR is supplied, a short trails as
+  correctly as a long. Separately, the live loop tracks its extremes from
+  closes where the backtester uses the bar's high; nothing decides on either
+  while the trail is off.
+* **Two long-only rules are not on the paper path and were not changed**:
+  `PyramidRule` (gain and a raised stop are measured upward) and
+  `CorrelationRule` (a positively correlated short is a hedge, not a cluster).
+  Each must be made side-aware before it is wired to a book that can short.
+* **Borrow is itemised, not netted into a trade's result.** A closed short's
+  figures on the paper screen leave borrow out and say so (`costs_exclude`);
+  the journal holds each charge.
+
+---
+
+## 6. Backtesting a short (2026-12-02)
+
+Approved by the owner on 2026-12-02 ("Yes, do that next"). `EventDrivenEngine`
+kept its own long-only copies of entry, exit, cash and trade arithmetic, so a
+short could run on paper but not be backtested. It now sells a `SHORT`
+candidate short at the next open and covers it on the mirrored ladder, through
+the same sizer and risk rules as the paper book. **Still not a trial**: no
+strategy proposes a short, so every existing backtest runs exactly as before.
+
+What is particular to a backtested short, each decided here:
+
+1. **Borrow is in the trade's costs.** Charged at each close the short prints,
+   at §2's 3% a year — the same constant the paper venue uses, now in
+   `execution.base` so the two cannot differ — and carried into `costs` and
+   `net_pnl` in proportion to the quantity leaving.
+2. **An entry is abandoned when the fill gaps *up* to or through the stop**,
+   the mirror of a long's gap down; counted in the same warning.
+3. **A short whose prices stop is covered at its last price**, not at the
+   delisting recovery fraction. That fraction is chosen to be pessimistic for
+   a holder — at 0.0 a failed company is worth nothing — so applied to a short
+   it is a windfall booked on exactly the names this corpus prices least well
+   (§3). Covering at the last print books no gain the record cannot show; the
+   bankruptcies a short would have profited from are left unbooked, which keeps
+   §3's "conservative on survivorship" true of the engine as well as the
+   corpus. *Rejected: one terminal price for both sides*, symmetric and
+   optimistic. Per-instrument recoveries (buyout or bankruptcy from EDGAR) are
+   likewise long-only.
+4. **The trade record says which side it was**: `side` is `short`, the return
+   and R are measured in the short's favour, and the adverse excursion is the
+   high since entry, the favourable one the low.
+
+**Tested by an accounting identity**, not only by expected numbers: after any
+run, final equity equals the starting capital plus every trade's net result, so
+a cash flow the trade record does not carry — borrow, the sign of a proceeds,
+the cost of a cover — fails it. A falling short, a stopped-out short, a gap
+through the stop and a delisted short are each run through it.
+
+**Long backtests did not move**, measured on 2026-12-02 against the records
+re-run on 2026-11-29 (`SPLIT_FIX_RERUN_2026-11-29.md`), on the 195-name
+universe, every field of every row compared:
+
+| record | orders | trades | scores | run metrics |
+|---|---|---|---|---|
+| 2015-2016 | 190 same | 108 same | 204 same | return, CAGR, drawdown, Sharpe same |
+| 2003-2019 | 2,515 same | 1,376 same | 1,923 same | return, CAGR, drawdown, Sharpe same |
+
+Trade fields compared: side, dates, quantity, entry and exit price, gross and
+net result, costs, return, R, both excursions and exit reason. Neither record
+holds a delisted exit, so the long delisting path's sameness rests on the
+engine's unit tests (`tests/unit/test_backtesting_engine.py`), which are
+unchanged and pass.

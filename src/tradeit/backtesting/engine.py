@@ -39,6 +39,18 @@ A position scaled out in two pieces produces two ``BacktestTrade`` rows, not
 one averaged one. ``ExitReason`` already states why: a scaled-out position can
 leave for several reasons, and averaging them away loses the lesson.
 
+Shorts, since 2026-12-02
+------------------------
+
+A candidate scored ``SignalDirection.SHORT`` is sold short and covered, through
+the same sizer, risk rules and mirrored stop ladder as a long
+(``docs/SHORT_SIDE_DESIGN.md`` §5-§6). Three things differ, each written down
+there: borrow is charged at each close the short prints and counted in its
+trade's costs; an entry is abandoned when the fill gaps *up* through the stop;
+and **a short whose prices stop is covered at its last price**, not at the
+delisting recovery, because that fraction was chosen to be pessimistic for a
+holder and would hand a short a windfall. A long's arithmetic is unchanged.
+
 What it does not do
 -------------------
 
@@ -73,9 +85,16 @@ from tradeit.core.enums import (
     Side,
 )
 from tradeit.core.models import OhlcvBar
-from tradeit.execution.base import CostModel, Fill, FillModel, OrderRequest
+from tradeit.execution.base import (
+    ASSUMED_BORROW_ANNUAL_RATE,
+    SESSIONS_PER_YEAR,
+    CostModel,
+    Fill,
+    FillModel,
+    OrderRequest,
+)
 from tradeit.observability.base import DecisionRecorder, NullRecorder, RecordedDecision
-from tradeit.portfolio.base import PortfolioState, PositionState
+from tradeit.portfolio.base import PortfolioState, PositionState, entry_side
 from tradeit.portfolio.cycle import CyclePlan, EntryCandidate, PortfolioCycle
 from tradeit.portfolio.stops import ExitSignal, StopContext
 from tradeit.reproducibility.versioning import RunManifest
@@ -130,6 +149,20 @@ class _OpenLot:
     partial_profit_taken: bool = False
     score_at_entry: float | None = None
     sector: str | None = None
+    side: Side = Side.LONG
+    #: Borrow charged so far on a short; zero for a long. Counted in the trade's
+    #: costs on exit, in proportion to the quantity leaving.
+    borrow_costs: Decimal = Decimal(0)
+
+    @property
+    def sign(self) -> int:
+        return 1 if self.side is Side.LONG else -1
+
+    def tighter(self, proposed: Decimal) -> bool:
+        """Whether ``proposed`` is closer to the price than the stop in force."""
+        if self.side is Side.LONG:
+            return proposed > self.current_stop
+        return proposed < self.current_stop
 
     def observe(self, bar: OhlcvBar) -> None:
         self.highest = max(self.highest, bar.high)
@@ -224,9 +257,30 @@ class EventDrivenEngine:
                     "a fraction of the last quoted price and must lie in [0, 1]"
                 )
 
+    #: Borrow a short pays a year, as a fraction of its value. The assumption
+    #: the paper venue charges too (``execution.base``).
+    borrow_annual_rate: Decimal = ASSUMED_BORROW_ANNUAL_RATE
+
     def recovery_for(self, instrument_id: int) -> Decimal:
         """The fraction of its last price a delisted holding recovers."""
         return self.delisting_recovery_by_instrument.get(instrument_id, self.delisting_recovery)
+
+    def terminal_price(self, lot: _OpenLot, last: Decimal) -> Decimal:
+        """Where a holding whose prices stopped is closed.
+
+        A long at its last price times the recovery fraction. **A short at its
+        last price**: the recovery fraction exists to be pessimistic for a
+        holder, so applied to a short it is a windfall -- at 0.0 every short in
+        a failed company would cover for nothing. Covering at the last print
+        books no gain the record cannot show, which is the conservative
+        direction for a short and leaves the bankruptcies it would have profited
+        from unbooked (``SHORT_SIDE_DESIGN.md`` §3 and §6). Rejected: the same
+        terminal price for both sides, which is symmetric and optimistic for
+        exactly the trades this corpus prices least well.
+        """
+        if lot.side is Side.SHORT:
+            return last
+        return last * self.recovery_for(lot.instrument_id)
 
     def run(self, spec: BacktestSpec) -> BacktestResult:
         state = _RunState(spec)
@@ -334,15 +388,18 @@ class EventDrivenEngine:
             if fill is None:
                 continue
             state.settled.append((item.order.client_order_id, fill))
-            if item.order.side is OrderSide.BUY:
-                if item.candidate is not None and fill.price <= item.candidate.stop_price:
+            if item.order.side in (OrderSide.BUY, OrderSide.SELL_SHORT):
+                long = item.order.side is OrderSide.BUY
+                stop = item.candidate.stop_price if item.candidate is not None else None
+                if stop is not None and (fill.price <= stop if long else fill.price >= stop):
                     # The market gapped through the intended stop overnight, so
                     # the fill is at or below it. The premise of the trade --
                     # enter here, risk down to there -- no longer holds, and a
                     # position whose stop sits above its entry has no defined
                     # risk and no meaningful R. Refused rather than opened and
                     # instantly stopped out, which would book a loss on a trade
-                    # nobody would have taken.
+                    # nobody would have taken. A short's mirror: the fill gapped
+                    # up to or through a stop above it.
                     state.abandoned_entries += 1
                     continue
                 state.open_lot(fill, item.candidate, session_date)
@@ -354,6 +411,12 @@ class EventDrivenEngine:
             bar = bars.get(lot.instrument_id)
             if bar is not None:
                 lot.observe(bar)
+                if lot.side is Side.SHORT:
+                    # Borrow at this close, as the paper venue charges it: on
+                    # the short's value, on a session it printed.
+                    fee = lot.quantity * bar.close * self.borrow_annual_rate / SESSIONS_PER_YEAR
+                    lot.borrow_costs += fee
+                    state.cash -= fee
             else:
                 lot.observe_silence()
         state.mark(bars, session_date)
@@ -371,7 +434,7 @@ class EventDrivenEngine:
             last = state.last_prices.get(instrument_id, lot.entry_price)
             state.close_at(
                 instrument_id=instrument_id,
-                price=last * self.recovery_for(instrument_id),
+                price=self.terminal_price(lot, last),
                 exit_date=session_date,
                 reason=ExitReason.DELISTED_EXIT,
             )
@@ -408,7 +471,7 @@ class EventDrivenEngine:
         # trailing exits; see SIGNAL_SCOREBOARD §38.
         for update in plan.stop_updates:
             lot = state.lots.get(update.instrument_id)
-            if lot is not None and update.stop_price > lot.current_stop:
+            if lot is not None and lot.tighter(update.stop_price):
                 lot.current_stop = update.stop_price
         for signal in plan.exits:
             if signal.instrument_id not in bars:
@@ -501,6 +564,7 @@ class EventDrivenEngine:
             sessions_held=lot.sessions_held,
             partial_profit_taken=lot.partial_profit_taken,
             atr=None,
+            low_since_entry=lot.lowest if lot.side is Side.SHORT else None,
         )
 
     def _entry_order(
@@ -527,7 +591,11 @@ class EventDrivenEngine:
                 client_order_id=f"e-{candidate.instrument_id}-{session_date.isoformat()}",
                 portfolio_id=1,
                 instrument_id=candidate.instrument_id,
-                side=OrderSide.BUY,
+                side=(
+                    OrderSide.SELL_SHORT
+                    if entry_side(candidate.score.direction) is Side.SHORT
+                    else OrderSide.BUY
+                ),
                 order_type=OrderType.MARKET,
                 quantity=quantity,
                 intent="entry",
@@ -557,7 +625,7 @@ class EventDrivenEngine:
                 client_order_id=f"x-{signal.instrument_id}-{session_date.isoformat()}",
                 portfolio_id=1,
                 instrument_id=signal.instrument_id,
-                side=OrderSide.SELL,
+                side=OrderSide.SELL if lot.side is Side.LONG else OrderSide.BUY_TO_COVER,
                 order_type=OrderType.MARKET,
                 quantity=quantity,
                 intent=str(signal.reason),
@@ -648,7 +716,7 @@ class _RunState:
                     position_id=instrument_id,
                     portfolio_id=1,
                     instrument_id=instrument_id,
-                    side=Side.LONG,
+                    side=lot.side,
                     status=PositionStatus.OPEN,
                     quantity=lot.quantity,
                     average_entry_price=lot.entry_price,
@@ -666,7 +734,7 @@ class _RunState:
             self.last_prices[instrument_id] = bar.close
         held = sum(
             (
-                lot.quantity * self.last_prices.get(instrument_id, lot.entry_price)
+                lot.sign * lot.quantity * self.last_prices.get(instrument_id, lot.entry_price)
                 for instrument_id, lot in self.lots.items()
             ),
             Decimal(0),
@@ -676,7 +744,13 @@ class _RunState:
         self.curve.append((session_date, self.equity))
 
     def open_lot(self, fill: Fill, candidate: EntryCandidate | None, session_date: dt.date) -> None:
-        self.cash -= fill.gross_value + fill.commission
+        short = fill.side is OrderSide.SELL_SHORT
+        if short:
+            # The sale's proceeds arrive; the sizer's buying power holds an
+            # equal amount against them (PortfolioState.buying_power).
+            self.cash += fill.gross_value - fill.commission
+        else:
+            self.cash -= fill.gross_value + fill.commission
         existing = self.lots.get(fill.instrument_id)
         if existing is None:
             assert candidate is not None
@@ -692,6 +766,7 @@ class _RunState:
                 lowest=fill.price,
                 score_at_entry=candidate.score.total,
                 sector=candidate.sector,
+                side=Side.SHORT if short else Side.LONG,
             )
             return
         total = existing.quantity + fill.quantity
@@ -717,7 +792,7 @@ class _RunState:
         lot = self.lots.get(instrument_id)
         if lot is None:
             return
-        self.cash += price * lot.quantity
+        self.cash += lot.sign * price * lot.quantity
         self.record_exit(
             instrument_id=instrument_id,
             quantity=lot.quantity,
@@ -728,7 +803,10 @@ class _RunState:
         )
 
     def close_lot(self, fill: Fill, reason: ExitReason) -> None:
-        self.cash += fill.gross_value - fill.commission
+        if fill.side is OrderSide.BUY_TO_COVER:
+            self.cash -= fill.gross_value + fill.commission
+        else:
+            self.cash += fill.gross_value - fill.commission
         self.record_exit(
             instrument_id=fill.instrument_id,
             quantity=fill.quantity,
@@ -755,9 +833,11 @@ class _RunState:
         quantity = min(quantity, lot.quantity)
         share = quantity / lot.quantity if lot.quantity else Decimal(0)
         entry_costs = lot.entry_costs * share
-        gross = (price - lot.entry_price) * quantity
-        total_costs = entry_costs + costs
-        risk_per_share = lot.entry_price - lot.initial_stop
+        borrow = lot.borrow_costs * share
+        sign = lot.sign
+        gross = sign * (price - lot.entry_price) * quantity
+        total_costs = entry_costs + costs + borrow
+        risk_per_share = sign * (lot.entry_price - lot.initial_stop)
         self.trades.append(
             BacktestTrade(
                 instrument_id=instrument_id,
@@ -766,20 +846,22 @@ class _RunState:
                 exit_date=exit_date,
                 exit_price=price,
                 quantity=quantity,
-                side="long",
+                side=str(lot.side),
                 exit_reason=str(reason),
                 gross_pnl=gross,
                 net_pnl=gross - total_costs,
                 costs=total_costs,
-                return_pct=float((price - lot.entry_price) / lot.entry_price),
+                return_pct=float(sign * (price - lot.entry_price) / lot.entry_price),
                 r_multiple=(
-                    float((price - lot.entry_price) / risk_per_share)
+                    float(sign * (price - lot.entry_price) / risk_per_share)
                     if risk_per_share > 0
                     else None
                 ),
                 holding_sessions=lot.sessions_held,
-                mae=lot.lowest,
-                mfe=lot.highest,
+                # Adverse and favourable for the side held: a short's worst
+                # excursion is the high, its best the low.
+                mae=lot.lowest if sign == 1 else lot.highest,
+                mfe=lot.highest if sign == 1 else lot.lowest,
                 score_at_entry=lot.score_at_entry,
                 sector=lot.sector,
             )
@@ -788,5 +870,8 @@ class _RunState:
             del self.lots[instrument_id]
         else:
             self.lots[instrument_id] = dataclasses.replace(
-                lot, quantity=lot.quantity - quantity, entry_costs=lot.entry_costs - entry_costs
+                lot,
+                quantity=lot.quantity - quantity,
+                entry_costs=lot.entry_costs - entry_costs,
+                borrow_costs=lot.borrow_costs - borrow,
             )
