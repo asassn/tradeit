@@ -151,3 +151,66 @@ is proposed for purchase**; it is what a purchase would have to buy.
 
 Until then the short side is measured with the limitations above attached, and
 a short result is not promoted past Stage A on this evidence alone.
+
+---
+
+## 5. Holding a short on paper (2026-12-02)
+
+Approved by the owner on 2026-12-02 ("Yes, go ahead"): make the paper book able
+to hold a short position correctly. **This is platform work, not a trial.** No
+hypothesis is registered, the trial ledger does not move, and no strategy in the
+library produces a short candidate, so the nightly book trades exactly as before.
+What changes is that a short, when one is proposed, is sized, stopped, filled,
+charged, recorded and explained with short arithmetic instead of being refused at
+three loud guards (the sizer, the stop ladder and the paper venue) behind which
+almost every computation was silently long-only.
+
+Each rule below was decided here, with the alternative it rejected.
+
+1. **Quantity stays positive; the side says short.** `positions.side` already
+   exists, three tables already constrain quantities to be non-negative, and
+   `PositionState.open_risk` was already written for it. `market_value` stays
+   the gross figure, so the position, sector and gross-exposure limits measure
+   gross exposure for both sides without change; `signed_value` and
+   `unrealised_pnl` carry the sign. *Rejected: a negative quantity*, which would
+   have silently netted every exposure limit — a short would have made room
+   under the gross cap rather than using it.
+2. **No leverage: a short is fully collateralised.** Its sale proceeds sit in
+   cash but are owed back, and an equal amount is held against them, so each
+   short removes twice its value from buying power. Buying power is therefore
+   equity less gross exposure, and **for a book with no short it is cash
+   exactly** — the figure longs were capped by before, so no long decision
+   moves. *Rejected: Reg T's 150% initial margin*, which would let gross
+   exposure reach twice equity. Leverage is a risk decision for the owner, not
+   a by-product of being able to short.
+3. **The stop ladder is mirrored, with the same settings.** The stop sits above
+   entry; R is `(entry − last) / (initial stop − entry)`; breakeven moves the
+   stop down to entry; the trail hangs `k` ATR above the *low* since entry; the
+   stop only moves down; the stop is hit when the price rises to it. A test
+   reflects generated price paths about the entry and requires the short to make
+   every decision the long makes. *Rejected: separate short settings*, which
+   would be strategy parameters nobody chose.
+4. **The side comes from the candidate's own direction.** `OpportunityScore`
+   has always carried `direction`, and nothing read it: every candidate was
+   sized as a long. `SHORT` now opens a short, `LONG` a long, and `NEUTRAL`
+   nothing — nothing has ever emitted `NEUTRAL`, so refusing it changes no
+   decision that was made.
+5. **One position per name.** A short is refused while the name is held long
+   and the other way round. A short against a held long nets the two rather
+   than hedging them, and the venue would report one holding the ladder
+   manages as two.
+6. **Borrow is charged at 3% a year, accrued each session on the short's value
+   at the close** — §2's assumption, unchanged, now charged as a cash debit by
+   the paper venue rather than deducted from a study's return.
+7. **What is still not modelled**, each as §2 recorded it: dividends owed to
+   the lender (an understatement of cost), locate and recall (every name is
+   assumed borrowable, so a paper short is an upper bound on what was
+   tradeable), and short-sale restrictions (need intraday data).
+8. **The same risk limits apply.** Heat already counted a short's risk up to
+   its stop. Net exposure is reported but not limited: no net-exposure limit
+   exists to apply, and adding one would be a new risk threshold, which needs
+   its own proposition.
+
+**How nothing long moves is shown, not argued**: the paper book rebuilt from
+2026-10-01 before and after, compared row for row, as was done for version 2 of
+the swing baseline (`STRATEGY_BUILDER.md` §8).

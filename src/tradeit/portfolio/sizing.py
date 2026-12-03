@@ -47,7 +47,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 
-from tradeit.portfolio.base import PortfolioState, SizingDecision
+from tradeit.core.enums import Side
+from tradeit.portfolio.base import PortfolioState, SizingDecision, entry_side
 from tradeit.strategy.base import OpportunityScore
 from tradeit.strategy.config import CostConfig, RiskConfig, SizingConfig
 
@@ -130,9 +131,17 @@ class RiskBasedSizer:
         portfolio: PortfolioState,
         average_dollar_volume: Decimal | None = None,
     ) -> SizingDecision:
-        """Shares to buy, the arithmetic that produced them, and what bound it."""
+        """Shares to buy or sell short, the arithmetic, and what bound it.
+
+        The side is the candidate's own direction (:func:`entry_side`). A
+        short is sized by the same caps as a long: risk is the distance up to
+        its stop, and the cash cap is :meth:`PortfolioState.buying_power`,
+        which for a book with no short is ``cash`` exactly.
+        """
         instrument_id = candidate.instrument_id
-        risk_per_share = entry_price - stop_price
+        side = entry_side(candidate.direction)
+        sign = 1 if side is not Side.SHORT else -1
+        risk_per_share = sign * (entry_price - stop_price)
 
         def refuse(reason: str, constraint: str) -> SizingDecision:
             return SizingDecision(
@@ -149,14 +158,28 @@ class RiskBasedSizer:
                 rejection_reason=reason,
             )
 
+        if side is None:
+            return refuse(
+                f"direction {candidate.direction} opens no position", BindingConstraint.RISK
+            )
         if entry_price <= 0:
             return refuse(f"entry price {entry_price} is not positive", BindingConstraint.RISK)
         if risk_per_share <= 0:
-            # A stop at or above entry is not a stop. Sizing it would divide by
-            # zero or produce a short position from a long candidate.
+            # A stop on the wrong side of entry is not a stop. Sizing it would
+            # divide by zero or open the opposite position from the candidate.
+            where = "below" if side is Side.LONG else "above"
             return refuse(
-                f"stop {stop_price} is not below entry {entry_price}; risk per share "
+                f"stop {stop_price} is not {where} entry {entry_price}; risk per share "
                 "would be zero or negative and the position would have undefined risk",
+                BindingConstraint.RISK,
+            )
+        held = next((p for p in portfolio.open_positions if p.instrument_id == instrument_id), None)
+        if held is not None and held.side is not side:
+            # One position per name. A short against a held long nets the two
+            # rather than hedging, and the ladder would manage two stops on one
+            # holding the venue reports as one.
+            return refuse(
+                f"already {held.side} this instrument; a {side} position would net against it",
                 BindingConstraint.RISK,
             )
         if portfolio.equity <= 0:
@@ -194,7 +217,7 @@ class RiskBasedSizer:
                 equity * Decimal(str(self.sizing.max_position_pct_of_equity)) / entry_price
             ),
             BindingConstraint.HEAT: max(remaining_heat, Decimal(0)) / risk_per_share,
-            BindingConstraint.CASH: max(portfolio.cash, Decimal(0)) / entry_price,
+            BindingConstraint.CASH: max(portfolio.buying_power(), Decimal(0)) / entry_price,
         }
 
         if average_dollar_volume is not None and average_dollar_volume > 0:

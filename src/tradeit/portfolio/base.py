@@ -22,8 +22,22 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Protocol, runtime_checkable
 
-from tradeit.core.enums import PositionStatus, Side
+from tradeit.core.enums import PositionStatus, Side, SignalDirection
 from tradeit.strategy.base import OpportunityScore
+
+
+def entry_side(direction: SignalDirection) -> Side | None:
+    """The side a candidate scored in ``direction`` would open, or None.
+
+    ``NEUTRAL`` opens nothing. Until 2026-12-02 every candidate was sized as a
+    long whatever its direction said; nothing emitted another direction, so
+    refusing ``NEUTRAL`` now changes no decision that was ever made.
+    """
+    if direction is SignalDirection.LONG:
+        return Side.LONG
+    if direction is SignalDirection.SHORT:
+        return Side.SHORT
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +92,26 @@ class PositionState:
         return max(per_share, Decimal(0)) * self.quantity
 
     def market_value(self, last_price: Decimal) -> Decimal:
+        """The position's size in currency, **always positive**, either side.
+
+        A short's quantity is positive and its side says it is short
+        (``docs/SHORT_SIDE_DESIGN.md`` §5), so this is the gross figure every
+        exposure limit is written against. :meth:`signed_value` is the net one.
+        """
         return last_price * self.quantity
+
+    @property
+    def sign(self) -> int:
+        """+1 for a long, -1 for a short: how a price rise moves this position."""
+        return 1 if self.side is Side.LONG else -1
+
+    def signed_value(self, last_price: Decimal) -> Decimal:
+        """What the position adds to equity: positive long, negative short."""
+        return self.sign * self.market_value(last_price)
+
+    def unrealised_pnl(self, last_price: Decimal) -> Decimal:
+        """Profit since entry at ``last_price``. A short gains as price falls."""
+        return self.sign * (last_price - self.average_entry_price) * self.quantity
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +161,34 @@ class PortfolioState:
 
     def holds(self, instrument_id: int) -> bool:
         return any(p.instrument_id == instrument_id for p in self.open_positions)
+
+    def short_value(self) -> Decimal:
+        """What it would cost to buy back every short at the last price."""
+        return sum(
+            (
+                p.market_value(self.last_prices.get(p.instrument_id, p.average_entry_price))
+                for p in self.open_positions
+                if p.side is Side.SHORT
+            ),
+            Decimal(0),
+        )
+
+    def buying_power(self) -> Decimal:
+        """Cash a new position of either side may use, with no leverage.
+
+        **A short is fully collateralised** (``docs/SHORT_SIDE_DESIGN.md`` §5):
+        its sale proceeds sit in ``cash`` but are owed back, and an equal amount
+        is held against it, so each short removes twice its value from what can
+        be spent. That makes buying power equity less gross exposure -- no
+        position, of either side, is funded beyond the book's own equity.
+
+        **For a book with no short it is ``cash`` exactly**, the figure the
+        sizer capped longs by before shorts existed, so no long-only decision
+        moves. Rejected: Reg T's 150% initial margin, which would let gross
+        exposure reach twice equity. Leverage is a risk decision for the owner,
+        not a by-product of being able to short.
+        """
+        return self.cash - 2 * self.short_value()
 
     def invested_fraction(self) -> Decimal:
         if self.equity <= 0:

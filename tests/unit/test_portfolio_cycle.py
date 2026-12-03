@@ -375,3 +375,33 @@ def test_the_refusals_do_not_double_count_when_the_ranker_also_sizes() -> None:
     assert len(plan.refusals) == 2
     assert sorted(r.instrument_id for r in plan.refusals) == [1, 2]
     assert sorted(r.standing for r in plan.refusals) == [1, 2], "distinct standings"
+
+
+class TestShorts:
+    """Added 2026-12-02 (``docs/SHORT_SIDE_DESIGN.md`` §5)."""
+
+    def test_a_short_candidate_is_admitted_as_a_short_and_adds_its_proceeds(self) -> None:
+        from dataclasses import replace
+
+        long = _candidate(1)
+        short = replace(
+            _candidate(2),
+            score=replace(long.score, instrument_id=2, direction=SignalDirection.SHORT),
+            stop_price=Decimal(105),
+        )
+        plan = _cycle().plan(_portfolio(), [short], {})
+        (entry,) = plan.entries
+        (opened,) = plan.projected.open_positions
+        assert opened.side is Side.SHORT and opened.stop_price == Decimal(105)
+        assert plan.projected.cash == Decimal(100_000) + entry.notional
+        assert plan.projected.buying_power() == Decimal(100_000) - entry.notional
+
+    def test_covering_a_short_spends_cash(self) -> None:
+        from dataclasses import replace
+
+        held = replace(_position(3, stop="105"), side=Side.SHORT, initial_stop_price=Decimal(105))
+        book = _portfolio(held, cash="110000")
+        plan = _cycle().plan(book, [], {3: _context("106")})
+        (signal,) = plan.exits
+        assert signal.reason is ExitReason.STOP_LOSS
+        assert plan.projected.cash == Decimal(110_000) - 100 * Decimal(106)

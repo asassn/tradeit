@@ -363,3 +363,93 @@ class TestRoundTripCostGuard:
             sizing=SizingConfig(), risk=RiskConfig(), max_participation=Decimal("0.05")
         )
         assert sizer.round_trip_cost_fraction(Decimal("0.0001")) is None
+
+
+def _short_candidate(instrument_id: int = 7) -> OpportunityScore:
+    from dataclasses import replace
+
+    return replace(_candidate(instrument_id), direction=SignalDirection.SHORT)
+
+
+class TestShorts:
+    """Added 2026-12-02 (``docs/SHORT_SIDE_DESIGN.md`` §5): a short is sized by
+    the same caps as a long, mirrored, and the cash cap is buying power."""
+
+    def test_a_short_is_sized_exactly_as_the_mirrored_long(self) -> None:
+        book = _portfolio(equity=Decimal("100000"))
+        long = _sizer().size(_candidate(), Decimal("100"), Decimal("95"), book)
+        short = _sizer().size(_short_candidate(), Decimal("100"), Decimal("105"), book)
+        assert not short.rejected
+        assert (short.quantity, short.risk_per_share, short.binding_constraint) == (
+            long.quantity,
+            long.risk_per_share,
+            long.binding_constraint,
+        )
+
+    @pytest.mark.parametrize("stop", ["100", "95"])
+    def test_a_short_stop_at_or_below_entry_is_refused(self, stop: str) -> None:
+        decision = _sizer().size(
+            _short_candidate(), Decimal("100"), Decimal(stop), _portfolio(equity=Decimal("100000"))
+        )
+        assert decision.rejected and "not above entry" in (decision.rejection_reason or "")
+
+    def test_a_neutral_candidate_opens_nothing(self) -> None:
+        from dataclasses import replace
+
+        neutral = replace(_candidate(), direction=SignalDirection.NEUTRAL)
+        decision = _sizer().size(
+            neutral, Decimal("100"), Decimal("95"), _portfolio(equity=Decimal("100000"))
+        )
+        assert decision.rejected and "opens no position" in (decision.rejection_reason or "")
+
+    def test_a_short_against_a_held_long_is_refused(self) -> None:
+        held = _open(7, quantity=Decimal(10), entry=Decimal(100), stop=Decimal(95))
+        decision = _sizer().size(
+            _short_candidate(7),
+            Decimal("100"),
+            Decimal("105"),
+            _portfolio(equity=Decimal("100000"), positions=(held,)),
+        )
+        assert decision.rejected and "net against it" in (decision.rejection_reason or "")
+
+    def test_buying_power_is_cash_with_no_short_and_falls_twice_per_short(self) -> None:
+        """No leverage: a $10,000 short adds $10,000 to cash and removes $20,000
+        from what can be spent, so buying power is equity less gross exposure."""
+        long_only = _portfolio(equity=Decimal("100000"), cash=Decimal("60000"))
+        assert long_only.buying_power() == Decimal("60000")
+
+        from dataclasses import replace
+
+        short = replace(
+            _open(9, quantity=Decimal(100), entry=Decimal(100), stop=Decimal(105)),
+            side=Side.SHORT,
+        )
+        book = _portfolio(
+            equity=Decimal("100000"),
+            cash=Decimal("110000"),
+            positions=(short,),
+            last_prices={9: Decimal(100)},
+        )
+        assert book.buying_power() == Decimal("90000")
+        assert short.signed_value(Decimal(100)) == Decimal(-10000)
+        assert short.unrealised_pnl(Decimal(90)) == Decimal(1000)
+
+    def test_cash_binds_a_short_through_buying_power(self) -> None:
+        """$93,000 of cash, $45,000 of it a short's proceeds: equity $48,000,
+        buying power $3,000 -- not the $93,000 a cash cap would have allowed."""
+        short = replace_side(_open(9, quantity=Decimal(450), entry=Decimal(100), stop=Decimal(105)))
+        book = _portfolio(
+            equity=Decimal("48000"),
+            cash=Decimal("93000"),
+            positions=(short,),
+            last_prices={9: Decimal(100)},
+        )
+        decision = _sizer().size(_short_candidate(7), Decimal("100"), Decimal("101"), book)
+        assert decision.binding_constraint == BindingConstraint.CASH
+        assert decision.quantity == Decimal(30)
+
+
+def replace_side(position: PositionState) -> PositionState:
+    from dataclasses import replace
+
+    return replace(position, side=Side.SHORT)

@@ -162,8 +162,12 @@ class TestTheRatchet:
 
 
 class TestRefusals:
-    def test_a_short_position_is_refused_not_silently_inverted(self) -> None:
-        with pytest.raises(ValueError, match="long-only"):
+    def test_a_short_with_its_stop_below_entry_is_refused_not_inverted(self) -> None:
+        """Reworked 2026-12-02, when the ladder learned shorts. It asserted that a
+        short was refused outright; the invariant it protected is that a short
+        is never managed with a long's inequalities. A short whose stop sits
+        where a long's would is exactly that, and is still refused."""
+        with pytest.raises(ValueError, match="short and opened with a stop at or below"):
             LADDER.advance(_position(side=Side.SHORT), _context("110"))
 
     def test_a_position_without_a_stop_is_refused(self) -> None:
@@ -284,3 +288,86 @@ class TestHoldingToTheClock:
         assert ExitConfig().price_exits is True
         signal = LADDER.evaluate_exit(_position(), _context("89"))
         assert signal is not None and signal.reason is ExitReason.STOP_LOSS
+
+
+def _mirror(price: Decimal) -> Decimal:
+    """Reflect a price about the entry. Every rung of the ladder is additive --
+    R, breakeven, an ATR distance -- so a short on the reflected path must
+    decide exactly what the long decides on the real one."""
+    return 2 * ENTRY - price
+
+
+class TestTheShortIsTheMirroredLong:
+    """Added 2026-12-02 (``docs/SHORT_SIDE_DESIGN.md`` §5). Not trusted from the
+    code's symmetry: run on generated paths through every stage and exit."""
+
+    def _short(self) -> PositionState:
+        return _position(
+            side=Side.SHORT, stop=_mirror(INITIAL_STOP), initial_stop=_mirror(INITIAL_STOP)
+        )
+
+    def test_r_is_measured_up_from_entry_to_the_stop(self) -> None:
+        assert LADDER.r_multiple(self._short(), Decimal(80)) == Decimal(2)
+        assert LADDER.r_multiple(self._short(), Decimal(105)) == Decimal("-0.5")
+
+    def test_a_short_stop_never_moves_up(self) -> None:
+        assert ratchet(Decimal(100), Decimal(95), Side.SHORT) == Decimal(95)
+        assert ratchet(Decimal(100), Decimal(105), Side.SHORT) == Decimal(100)
+
+    @pytest.mark.parametrize("seed", [1, 2, 3, 17, 99])
+    def test_every_decision_matches_the_long_on_the_mirrored_path(self, seed: int) -> None:
+        rng = random.Random(seed)
+        config = ExitConfig(take_partial_profit_at_r=2.0, time_stop_sessions=200)
+        ladder = StopLadder(config=config)
+        long, short = _position(), self._short()
+        price = ENTRY
+        high = ENTRY
+        decided = set()
+        for session in range(1, 250):
+            price = max(Decimal(1), price + Decimal(str(round(rng.uniform(-6, 6.5), 2))))
+            high = max(high, price)
+            atr = Decimal(str(round(rng.uniform(0.5, 9.0), 2)))
+            long_ctx = StopContext(
+                last_price=price,
+                high_since_entry=high,
+                sessions_held=session,
+                partial_profit_taken=False,
+                atr=atr,
+            )
+            short_ctx = StopContext(
+                last_price=_mirror(price),
+                high_since_entry=Decimal(0),  # not the short's extreme; must not be read
+                low_since_entry=_mirror(high),
+                sessions_held=session,
+                partial_profit_taken=False,
+                atr=atr,
+            )
+            assert ladder.r_multiple(short, _mirror(price)) == ladder.r_multiple(long, price)
+            lu, su = ladder.advance(long, long_ctx), ladder.advance(short, short_ctx)
+            assert (su.stage, su.stop_price) == (lu.stage, _mirror(lu.stop_price))
+            long = replace(long, stop_price=lu.stop_price)
+            short = replace(short, stop_price=su.stop_price)
+            le, se = ladder.evaluate_exit(long, long_ctx), ladder.evaluate_exit(short, short_ctx)
+            assert (se and (se.reason, se.fraction)) == (le and (le.reason, le.fraction))
+            if le is not None:
+                decided.add(le.reason)
+                if le.fraction == 1:
+                    break
+        assert decided, "the path never reached an exit, so the exits were not compared"
+
+    def test_a_short_trail_without_a_low_is_refused(self) -> None:
+        context = StopContext(
+            last_price=Decimal(70),
+            high_since_entry=Decimal(100),
+            sessions_held=3,
+            partial_profit_taken=False,
+            atr=Decimal(2),
+        )
+        with pytest.raises(ValueError, match="no low since entry"):
+            LADDER.advance(self._short(), context)
+
+    def test_a_target_below_entry_is_reached_by_falling_to_it(self) -> None:
+        short = replace(self._short(), target_price=Decimal(85))
+        assert LADDER.evaluate_exit(short, _context("86")) is None
+        hit = LADDER.evaluate_exit(short, _context("85"))
+        assert hit is not None and hit.reason is ExitReason.TARGET_REACHED

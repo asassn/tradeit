@@ -17,12 +17,12 @@ A stop occupies one of three stages, and it climbs them in order:
 * **trailing** — at ``activate_trailing_at_r``, the stop follows the highest
   price seen since entry, ``trailing_stop_atr_multiple`` ATRs below it
 
-**A stop never moves down.** Every proposal passes through :func:`ratchet`, so
-no policy can loosen one — not a shrinking ATR, not a lower high after a data
-correction, not a stage regression when an R multiple falls back below its
-trigger. This is the invariant the module exists to hold, and it is asserted as
-a property test over generated price paths rather than trusted to the three
-call sites that currently honour it.
+**A stop never moves away from the price.** Up for a long, down for a short.
+Every proposal passes through :func:`ratchet`, so no policy can loosen one --
+not a shrinking ATR, not a lower high after a data correction, not a stage
+regression when an R multiple falls back below its trigger. This is the
+invariant the module exists to hold, and it is asserted as a property test over
+generated price paths rather than trusted to the call sites that honour it.
 
 **R is measured against the initial stop, never the current one.** Measuring
 against a trailed stop shrinks the denominator as the trade works, so a
@@ -30,10 +30,16 @@ position would report a larger R the more its stop had already climbed — and
 ``take_partial_profit_at_r`` would fire on the trail rather than on the profit.
 This is why ``PositionState`` carries ``initial_stop_price`` separately.
 
-**Long-only, and it says so.** A short position is refused rather than sized
-with the inequalities flipped: nothing in this system opens one yet — the sizer
-refuses a stop above entry — and a stop ladder that silently accepted shorts
-would be untested machinery waiting to be trusted.
+**A short is the same ladder, mirrored, with the same settings**
+(``docs/SHORT_SIDE_DESIGN.md`` §5, 2026-12-02). Its stop sits above entry; R is
+``(entry - last) / (initial stop - entry)``; breakeven moves the stop *down* to
+entry; the trail hangs ``k`` ATR above the *low* since entry; the stop is hit
+when the price rises to it; a target is reached when the price falls to it.
+Until then a short was refused here, because nothing could open one and a
+ladder that silently accepted it would have been untested. It is now tested
+against the long ladder on mirrored paths (``tests/unit/test_portfolio_stops.py``),
+not trusted. Rejected: separate settings for shorts, which would be strategy
+parameters nobody chose.
 
 Exit precedence
 ---------------
@@ -72,9 +78,9 @@ class StopStage:
     TRAILING = "trailing"
 
 
-def ratchet(current: Decimal, proposed: Decimal) -> Decimal:
-    """The tighter of the two stops. A long stop never moves down."""
-    return max(current, proposed)
+def ratchet(current: Decimal, proposed: Decimal, side: Side = Side.LONG) -> Decimal:
+    """The tighter of the two stops: a long's never moves down, a short's never up."""
+    return max(current, proposed) if side is Side.LONG else min(current, proposed)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +94,10 @@ class StopContext:
     ``partial_profit_taken`` has no default: a caller that has not tracked it
     would otherwise scale out of the same position on every bar above the
     trigger.
+
+    ``low_since_entry`` is the short's mirror of ``high_since_entry``: the
+    extreme its trail follows. A short's trail without it is refused rather
+    than computed from the high.
     """
 
     last_price: Decimal
@@ -95,6 +105,7 @@ class StopContext:
     sessions_held: int
     partial_profit_taken: bool
     atr: Decimal | None = None
+    low_since_entry: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,12 +159,7 @@ class StopLadder:
         }
 
     @staticmethod
-    def _require_long_with_stops(position: PositionState) -> tuple[Decimal, Decimal]:
-        if position.side is not Side.LONG:
-            raise ValueError(
-                f"position {position.position_id} is {position.side}; the stop ladder is "
-                "long-only, and nothing in this system opens a short yet"
-            )
+    def _require_stops(position: PositionState) -> tuple[Decimal, Decimal]:
         if position.stop_price is None or position.initial_stop_price is None:
             raise ValueError(
                 f"position {position.position_id} has no stop; its risk is undefined and "
@@ -167,19 +173,21 @@ class StopLadder:
         Against ``initial_stop_price``, never the current stop. See the module
         docstring for what measuring against the trail would do.
         """
-        _, initial_stop = self._require_long_with_stops(position)
-        initial_risk = position.average_entry_price - initial_stop
+        _, initial_stop = self._require_stops(position)
+        initial_risk = position.sign * (position.average_entry_price - initial_stop)
         if initial_risk <= 0:
+            where = "at or above" if position.side is Side.LONG else "at or below"
             raise ValueError(
-                f"position {position.position_id} opened with a stop at or above entry; "
-                "R is undefined"
+                f"position {position.position_id} is {position.side} and opened with a "
+                f"stop {where} entry; R is undefined"
             )
-        return (last_price - position.average_entry_price) / initial_risk
+        return position.sign * (last_price - position.average_entry_price) / initial_risk
 
     def advance(self, position: PositionState, context: StopContext) -> StopUpdate:
         """Where the stop should sit now, given how far the trade has run."""
-        current_stop, _ = self._require_long_with_stops(position)
+        current_stop, _ = self._require_stops(position)
         r = self.r_multiple(position, context.last_price)
+        long = position.side is Side.LONG
 
         stage = StopStage.INITIAL
         proposed = current_stop
@@ -194,26 +202,30 @@ class StopLadder:
             )
 
         if r >= Decimal(str(self.config.activate_trailing_at_r)) and context.atr is not None:
-            trail = (
-                context.high_since_entry
-                - Decimal(str(self.config.trailing_stop_atr_multiple)) * context.atr
-            )
+            extreme = context.high_since_entry if long else context.low_since_entry
+            if extreme is None:
+                raise ValueError(
+                    f"position {position.position_id} is short and its context carries no "
+                    "low since entry; a trail from the high would follow the wrong extreme"
+                )
+            distance = Decimal(str(self.config.trailing_stop_atr_multiple)) * context.atr
+            trail = extreme - distance if long else extreme + distance
             # The trail is a *candidate*, not an instruction: early in the
-            # trailing stage it often sits below breakeven, and taking it
-            # would loosen a stop the ladder has already tightened.
-            if trail > proposed:
+            # trailing stage it often sits on the wrong side of breakeven, and
+            # taking it would loosen a stop the ladder has already tightened.
+            if (trail > proposed) if long else (trail < proposed):
                 stage = StopStage.TRAILING
                 proposed = trail
                 reason = (
                     f"{r:.2f}R; trailing "
-                    f"{self.config.trailing_stop_atr_multiple:.2f} ATR below "
-                    f"{context.high_since_entry}"
+                    f"{self.config.trailing_stop_atr_multiple:.2f} ATR "
+                    f"{'below' if long else 'above'} {extreme}"
                 )
 
         return StopUpdate(
             instrument_id=position.instrument_id,
             previous_stop=current_stop,
-            stop_price=ratchet(current_stop, proposed),
+            stop_price=ratchet(current_stop, proposed, position.side),
             stage=stage,
             reason=reason,
         )
@@ -225,7 +237,8 @@ class StopLadder:
             # to have no stop, and asking it for one would raise.
             return None
 
-        current_stop, initial_stop = self._require_long_with_stops(position)
+        current_stop, initial_stop = self._require_stops(position)
+        long = position.side is Side.LONG
 
         if not self.config.price_exits:
             # Only the clock may close the position. The stop was still used
@@ -233,18 +246,25 @@ class StopLadder:
             # ladder-versus-hold comparison own the same amounts.
             return self._time_stop(position, context)
 
-        if context.last_price <= current_stop:
-            trailed = current_stop > initial_stop
+        if (context.last_price <= current_stop) if long else (context.last_price >= current_stop):
+            trailed = (current_stop > initial_stop) if long else (current_stop < initial_stop)
             return ExitSignal(
                 instrument_id=position.instrument_id,
                 reason=ExitReason.TRAILING_STOP if trailed else ExitReason.STOP_LOSS,
                 fraction=Decimal(1),
-                detail=f"price {context.last_price} at or below stop {current_stop}",
+                detail=(
+                    f"price {context.last_price} at or {'below' if long else 'above'} "
+                    f"stop {current_stop}"
+                ),
             )
 
         r = self.r_multiple(position, context.last_price)
 
-        if position.target_price is not None and context.last_price >= position.target_price:
+        if position.target_price is not None and (
+            (context.last_price >= position.target_price)
+            if long
+            else (context.last_price <= position.target_price)
+        ):
             return ExitSignal(
                 instrument_id=position.instrument_id,
                 reason=ExitReason.TARGET_REACHED,

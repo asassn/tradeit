@@ -54,6 +54,7 @@ from tradeit.portfolio.base import (
     PositionState,
     RankerRefusal,
     SizingDecision,
+    entry_side,
 )
 from tradeit.portfolio.stops import ExitSignal, StopContext, StopLadder, StopUpdate
 from tradeit.risk.base import RiskEngine, RiskVerdict
@@ -241,7 +242,8 @@ class PortfolioCycle:
                 remaining.append(position)
                 continue
             sold = position.quantity * fraction
-            cash += sold * contexts[position.instrument_id].last_price
+            # Closing a long returns its value to cash; covering a short spends it.
+            cash += position.sign * sold * contexts[position.instrument_id].last_price
             if fraction >= 1 or sold >= position.quantity:
                 continue
             remaining.append(dataclasses.replace(position, quantity=position.quantity - sold))
@@ -313,6 +315,8 @@ class PortfolioCycle:
         the third add through by splitting the count.
         """
         notional = quantity * candidate.entry_price
+        # The sizer refused a NEUTRAL candidate, so a quantity here has a side.
+        side = entry_side(candidate.score.direction) or Side.LONG
         existing = next(
             (
                 position
@@ -329,7 +333,7 @@ class PortfolioCycle:
                 position_id=0,
                 portfolio_id=portfolio.portfolio_id,
                 instrument_id=candidate.instrument_id,
-                side=Side.LONG,
+                side=side,
                 status=PositionStatus.OPEN,
                 quantity=quantity,
                 average_entry_price=candidate.entry_price,
@@ -351,9 +355,11 @@ class PortfolioCycle:
                 merged if position is existing else position for position in portfolio.positions
             )
 
+        # A long spends its notional; a short's sale adds it (and is held
+        # against it, which ``buying_power`` accounts for).
         return dataclasses.replace(
             portfolio,
-            cash=portfolio.cash - notional,
+            cash=portfolio.cash - notional if side is Side.LONG else portfolio.cash + notional,
             positions=positions,
             last_prices=prices,
         )
