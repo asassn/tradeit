@@ -310,7 +310,10 @@ function Holdings({ holdings }: { holdings: PaperHolding[] }) {
             <tbody>
               {holdings.map((h) => (
                 <tr key={h.instrument_id}>
-                  <td className="paper__name">{h.reference}</td>
+                  <td className="paper__name">
+                    {h.reference}
+                    {h.side === "short" && <> <Pill tone="warning">short</Pill></>}
+                  </td>
                   <td className="r"><Figure value={h.quantity} kind="quantity" /></td>
                   <td className="r"><Figure value={h.average_entry_price} kind="money" /></td>
                   {/* An em dash when nothing was captured — never the entry
@@ -335,7 +338,9 @@ function Holdings({ holdings }: { holdings: PaperHolding[] }) {
               <div className="paper__holding-line">
                 <span className="paper__name">
                   {h.reference}{" "}
-                  <span className="paper__dim">{formatFigure(h.quantity, "quantity")} sh</span>
+                  <span className="paper__dim">
+                    {formatFigure(h.quantity, "quantity")} sh{h.side === "short" ? " short" : ""}
+                  </span>
                 </span>
                 <span className="num">
                   <Figure value={h.unrealised} kind="money" />
@@ -470,13 +475,25 @@ function ClosedTrades({ book }: { book: PaperBook }) {
   );
 }
 
+/** A short is opened by a sale and closed by a purchase, so the order's side is
+ * said in words rather than as "buy"/"sell", which would read a short sale as
+ * a sale of something held (docs/SHORT_SIDE_DESIGN.md §5). */
+const SIDE_WORDS: Record<string, string> = {
+  buy: "buy",
+  sell: "sell",
+  sell_short: "sell short",
+  buy_to_cover: "buy to cover",
+};
+
 function OrderRow({ order, upcoming }: { order: PaperOrder; upcoming?: boolean }) {
   const tone =
     order.status === "filled" ? "good" : order.status === "new" ? "accent" : "neutral";
-  const side = upcoming ? (order.side === "buy" ? "will buy" : "will sell") : order.side;
+  const words = SIDE_WORDS[order.side] ?? order.side.replace(/_/g, " ");
+  const side = upcoming ? `will ${words}` : words;
+  const opening = order.side === "buy" || order.side === "sell_short";
   return (
     <div className="paper__row">
-      <Pill tone={order.side === "buy" ? "accent" : "warning"}>{side}</Pill>
+      <Pill tone={opening ? "accent" : "warning"}>{side}</Pill>
       <span className="paper__name">{order.reference}</span>
       <span className="paper__dim">
         {formatFigure(order.quantity, "quantity")} · decided {order.decided_on ?? "—"}

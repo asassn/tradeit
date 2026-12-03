@@ -36,7 +36,7 @@ from sqlalchemy import bindparam, select, text
 from sqlalchemy.orm import Session
 
 from tradeit.api.freshness import due_sessions_after
-from tradeit.core.enums import PositionStatus
+from tradeit.core.enums import PositionStatus, Side
 from tradeit.execution.journal import JournalEntryKind
 from tradeit.forward.discontinuity import find_discontinuities
 from tradeit.storage.tables import (
@@ -253,6 +253,11 @@ def _results(closed: list[Position], fills: Sequence[Execution]) -> dict[int, di
     one that closed. Buys inside the holding are its entries. Without its
     entry fills a trade still has a gross result -- the entry price is on the
     position -- but its costs are unknown and reported as such.
+
+    **A short is the mirror** (``docs/SHORT_SIDE_DESIGN.md`` §5): covers close
+    it, short sales open it, and it gains as the price falls. Borrow is in the
+    journal (``borrow`` rows), not in these figures, so a short's net here
+    leaves it out and says so through ``costs_exclude``.
     """
     by_instrument: dict[int, list[Execution]] = {}
     for fill in fills:
@@ -263,27 +268,32 @@ def _results(closed: list[Position], fills: Sequence[Execution]) -> dict[int, di
             continue
         instrument = by_instrument.get(int(position.instrument_id), [])
         opened, closed_on = position.opened_on, position.closed_on
+        short = position.side == str(Side.SHORT)
+        closing, opening = ("buy_to_cover", "sell_short") if short else ("sell", "buy")
         sells = [
             f
             for f in instrument
-            if f.side == "sell"
+            if f.side == closing
             and opened <= f.session_date <= closed_on
             and not (f.session_date == opened and _closes_on(closed, position, opened))
         ]
         if not sells:
             continue
-        buys = [f for f in instrument if f.side == "buy" and opened <= f.session_date < closed_on]
+        buys = [f for f in instrument if f.side == opening and opened <= f.session_date < closed_on]
         sold = sum((f.quantity for f in sells), Decimal(0))
         exit_price = sum((f.price * f.quantity for f in sells), Decimal(0)) / sold
-        gross = (exit_price - position.average_entry_price) * sold
+        sign = -1 if short else 1
+        gross = sign * (exit_price - position.average_entry_price) * sold
         costs = sum((f.commission for f in sells + buys), Decimal(0)) if buys else None
         out[int(position.id)] = {
             "exit_price": _f(exit_price),
             "gross_pnl": _f(gross),
             "costs": _f(costs),
             "net_pnl": _f(gross - costs) if costs is not None else None,
-            "return_pct": float(exit_price / position.average_entry_price - 1),
+            "return_pct": float(sign * (exit_price / position.average_entry_price - 1)),
         }
+        if short:
+            out[int(position.id)]["costs_exclude"] = "borrow"
     return out
 
 
@@ -399,10 +409,14 @@ def _portfolio(
     for p in open_rows:
         mark = marks.get(int(p.instrument_id))
         price = mark[0] if mark else None
+        # A short gains as its price falls and is at risk as it rises toward a
+        # stop above it (`docs/SHORT_SIDE_DESIGN.md` §5).
+        sign = -1 if p.side == str(Side.SHORT) else 1
         holdings.append(
             {
                 "instrument_id": int(p.instrument_id),
                 "reference": label(int(p.instrument_id)),
+                "side": p.side,
                 "quantity": _f(p.quantity),
                 "average_entry_price": _f(p.average_entry_price),
                 "stop_price": _f(p.stop_price),
@@ -416,10 +430,12 @@ def _portfolio(
                 "marked_on": str(mark[1]) if mark else None,
                 "market_value": _f(price * p.quantity) if price is not None else None,
                 "unrealised": (
-                    _f((price - p.average_entry_price) * p.quantity) if price is not None else None
+                    _f(sign * (price - p.average_entry_price) * p.quantity)
+                    if price is not None
+                    else None
                 ),
                 "open_risk": (
-                    _f(max(price - p.stop_price, Decimal(0)) * p.quantity)
+                    _f(max(sign * (price - p.stop_price), Decimal(0)) * p.quantity)
                     if price is not None and p.stop_price is not None
                     else None
                 ),
@@ -611,6 +627,7 @@ def holding_payload(book: Session, security_id: int) -> dict[str, Any]:
                     None
                     if open_ is None
                     else {
+                        "side": open_.side,
                         "quantity": _f(open_.quantity),
                         "average_entry_price": _f(open_.average_entry_price),
                         "stop_price": _f(open_.stop_price),

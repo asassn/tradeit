@@ -224,6 +224,28 @@ class TestGrossExposureRule:
         )
         assert assessment.decision is RiskDecision.REJECT
 
+    def test_a_short_uses_gross_room_rather_than_freeing_it(self) -> None:
+        """Added 2026-12-02 (``docs/SHORT_SIDE_DESIGN.md`` §5): a short's value
+        counts toward gross exposure at full size. Had shorts been negative
+        quantities, this one would have *made* room, and the cap would have
+        measured net exposure while saying gross."""
+        from dataclasses import replace
+
+        short = replace(_held(9, quantity="950", entry="100", stop="105"), side=Side.SHORT)
+        portfolio = _portfolio(positions=(short,), last_prices={9: Decimal(100)})
+        assessment = GrossExposureRule(config=RiskConfig()).evaluate(
+            _proposal(quantity="100"), portfolio
+        )
+        assert assessment.decision is RiskDecision.ALLOW_REDUCED
+        assert assessment.max_allowed_quantity == Decimal(50)
+
+    def test_heat_counts_a_short_s_risk_up_to_its_stop(self) -> None:
+        from dataclasses import replace
+
+        short = replace(_held(9, quantity="100", entry="100", stop="110"), side=Side.SHORT)
+        portfolio = _portfolio(positions=(short,), last_prices={9: Decimal(104)})
+        assert portfolio.total_open_risk() == Decimal(600)
+
 
 class _AlwaysAllows:
     name = "always_allows"

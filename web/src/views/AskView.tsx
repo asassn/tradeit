@@ -51,6 +51,8 @@ export function AskView() {
 const KIND_LABEL: Record<AskQuestion["kind"], string> = {
   bought: "Bought",
   sold: "Sold",
+  shorted: "Sold short",
+  covered: "Covered",
   refused: "Refused",
 };
 

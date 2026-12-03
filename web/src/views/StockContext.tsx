@@ -48,7 +48,8 @@ function describe(book: PaperHoldingOf): string {
   if (book.held) {
     const stop =
       book.held.stop_price !== null ? `, stop ${formatFigure(book.held.stop_price, "money")}` : "";
-    return `Holds ${formatFigure(book.held.quantity, "quantity")} shares since ${book.held.opened_on}, bought at ${formatFigure(book.held.average_entry_price, "money")}${stop}.`;
+    const short = book.held.side === "short";
+    return `${short ? "Short" : "Holds"} ${formatFigure(book.held.quantity, "quantity")} shares since ${book.held.opened_on}, ${short ? "sold short" : "bought"} at ${formatFigure(book.held.average_entry_price, "money")}${stop}.`;
   }
   const parts: string[] = ["Not held."];
   if (book.times_closed > 0) {

@@ -277,3 +277,65 @@ def test_without_a_paper_book_it_is_501_by_name(tmp_path: Path) -> None:
 
     assert client.get("/paper/ask").status_code == 501
     assert client.get("/paper/ask/answer", params={"session": "2026-11-27"}).status_code == 501
+
+
+def test_a_short_is_asked_and_answered_in_a_short_s_words(tmp_path: Path) -> None:
+    """Added 2026-12-02 (``docs/SHORT_SIDE_DESIGN.md`` §5). A short is sold short
+    and covered, its stop sits over the price, and nothing calls it a buy."""
+    path = tmp_path / "book.sqlite"
+    engine = create_engine(f"sqlite:///{path}", future=True)
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine, future=True)() as book:
+        pid = int(
+            record_portfolio(
+                book,
+                name="swing-paper",
+                mode=TradingMode.PAPER,
+                initial_capital=Decimal(100_000),
+                inception_date=BUY_DAY,
+            ).id
+        )
+        _decision(book, pid, BUY_DAY, considered=1, entered=1)
+        _decision(book, pid, SELL_DAY, exits=1)
+        _order(book, pid, 5, "sell_short", BUY_DAY, 10)
+        _order(book, pid, 5, "buy_to_cover", SELL_DAY, 10)
+        for day, kind, side, extra in (
+            (
+                BUY_DAY,
+                JournalEntryKind.ENTRY,
+                "sell_short",
+                {"entry_price": "100", "stop_price": "108"},
+            ),
+            (SELL_DAY, JournalEntryKind.EXIT, "buy_to_cover", {"reason": "stop_loss"}),
+        ):
+            record_entry(
+                book,
+                kind=kind,
+                session_date=day,
+                portfolio_id=pid,
+                instrument_id=5,
+                summary=side,
+                context={"side": side, "quantity": "10", **extra},
+                author="test",
+            )
+        book.commit()
+    record = tmp_path / "record.sqlite"
+    Base.metadata.create_all(create_engine(f"sqlite:///{record}", future=True))
+    client = TestClient(create_app(f"sqlite:///{record}", None, None, None, f"sqlite:///{path}"))
+
+    index = client.get("/paper/ask").json()
+    asked = {(q["kind"], q["session"]): q["text"] for q in index["questions"]}
+    assert asked[("shorted", str(BUY_DAY))] == "Why did it short #5?"
+    assert asked[("covered", str(SELL_DAY))] == "Why did it cover #5?"
+
+    opened = _ask(client, BUY_DAY, 5)
+    text = _text(opened)
+    assert opened["question"].startswith("Why did it short #5")
+    assert "decided to sell short 10 shares" in text
+    assert "8.0% over the $100.00 close it priced the short at" in text
+    assert "an order to sell short 10 shares" in text
+    assert "buy" not in text.replace("buy back", "")
+
+    closed = _ask(client, SELL_DAY, 5)
+    assert "decided to buy back 10 shares to cover the short because" in _text(closed)
+    assert "buy back 10 shares to cover the short at market" in _text(closed)

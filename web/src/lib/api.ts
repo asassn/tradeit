@@ -550,6 +550,7 @@ export interface PaperHoldingOf {
   mode: string;
   last_session: string | null;
   held: {
+    side?: string;
     quantity: number;
     average_entry_price: number;
     stop_price: number | null;
@@ -676,7 +677,7 @@ export const getStrategies = () => get<StrategiesPayload>("/strategies");
 
 /** One thing the book did, as a question the record can answer. */
 export interface AskQuestion {
-  kind: "bought" | "sold" | "refused";
+  kind: "bought" | "sold" | "shorted" | "covered" | "refused";
   session: string;
   instrument_id: number;
   ticker: string | null;
@@ -784,6 +785,8 @@ export const getFilings = (id: number | string) =>
 export interface PaperHolding {
   instrument_id: number;
   reference: string;
+  /** "long" or "short". A short's quantity is positive too; this says which way. */
+  side?: string;
   quantity: number;
   average_entry_price: number;
   stop_price: number | null;

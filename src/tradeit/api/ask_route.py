@@ -91,6 +91,17 @@ STAGE_WORDS = {
     "rounding": "rounding: the size it could afford was under one share",
 }
 
+#: Order sides, in the words a question and an answer use. A long is bought
+#: and sold; a short is sold short and covered (SHORT_SIDE_DESIGN.md §5).
+_OPENING = ("buy", "sell_short")
+_KIND = {"buy": "bought", "sell": "sold", "sell_short": "shorted", "buy_to_cover": "covered"}
+_ORDER_VERB = {
+    "buy": "buy",
+    "sell": "sell",
+    "sell_short": "sell short",
+    "buy_to_cover": "buy back",
+}
+
 _ACTS = (
     str(JournalEntryKind.ENTRY),
     str(JournalEntryKind.EXIT),
@@ -210,13 +221,20 @@ def ask_index(
     for entry in journal:
         if entry.entry_type not in _ACTS or entry.instrument_id is None:
             continue
-        kind = {"entry": "bought", "exit": "sold", "declined": "refused"}[entry.entry_type]
+        side = (entry.context or {}).get("side")
+        if entry.entry_type == str(JournalEntryKind.DECLINED):
+            kind = "refused"
+        elif side in _KIND:
+            kind = _KIND[str(side)]
+        else:
+            kind = "bought" if entry.entry_type == str(JournalEntryKind.ENTRY) else "sold"
         seen.add((kind, entry.session_date, int(entry.instrument_id)))
     for order in orders:
         day = _decided_on(order)
         assert day is not None  # filtered on it above
-        seen.add(("bought" if order.side == "buy" else "sold", day, int(order.instrument_id)))
-    verbs = {"bought": "buy", "sold": "sell", "refused": "refuse"}
+        seen.add((_KIND.get(order.side, "sold"), day, int(order.instrument_id)))
+    verbs = {"bought": "buy", "sold": "sell", "shorted": "short", "covered": "cover"}
+    verbs["refused"] = "refuse"
     for kind, day, iid in sorted(seen, key=lambda k: (k[1], k[0], label(k[2])), reverse=True):
         questions.append(
             {
@@ -279,8 +297,11 @@ def _decision_sentence(entry: JournalEntry) -> dict[str, str]:
         return _say(f"That session the book decided nothing: {context['undecided']}.", source)
     return _say(
         f"That session the book considered "
-        f"{_count(context.get('considered', 0), 'candidate')}, bought "
-        f"{context.get('entered', 0)}, sold {context.get('exits', 0)} and refused "
+        # "Opened" and "closed", not "bought" and "sold": the decision row
+        # counts entries and exits of either side, and a short is opened by a
+        # sale (SHORT_SIDE_DESIGN.md §5).
+        f"{_count(context.get('considered', 0), 'candidate')}, opened "
+        f"{context.get('entered', 0)}, closed {context.get('exits', 0)} and refused "
         f"{context.get('declined', 0)}.",
         source,
     )
@@ -290,19 +311,24 @@ def _act_sentences(entry: JournalEntry) -> list[dict[str, str]]:
     context = entry.context or {}
     source = f"journal entry {entry.id}"
     words = f" In its own words: “{entry.rationale}”." if entry.rationale else ""
+    short = context.get("side") in ("sell_short", "buy_to_cover")
     if entry.entry_type == str(JournalEntryKind.ENTRY):
+        act = "sell short" if short else "buy"
         out = [
             _say(
-                f"The book decided to buy {_shares(context.get('quantity'))} shares.{words}", source
+                f"The book decided to {act} {_shares(context.get('quantity'))} shares.{words}",
+                source,
             )
         ]
         entry_price, stop = context.get("entry_price"), context.get("stop_price")
         if entry_price is not None and stop is not None:
-            below = 1 - Decimal(str(stop)) / Decimal(str(entry_price))
+            # A short's stop sits above the price it was sold at.
+            gap = abs(1 - Decimal(str(stop)) / Decimal(str(entry_price)))
             out.append(
                 _say(
-                    f"It set a stop at {_money(stop)}, {below:.1%} under the "
-                    f"{_money(entry_price)} close it priced the buy at.",
+                    f"It set a stop at {_money(stop)}, {gap:.1%} "
+                    f"{'over' if short else 'under'} the {_money(entry_price)} close it "
+                    f"priced the {'short' if short else 'buy'} at.",
                     source,
                 )
             )
@@ -310,10 +336,12 @@ def _act_sentences(entry: JournalEntry) -> list[dict[str, str]]:
     if entry.entry_type == str(JournalEntryKind.EXIT):
         reason = str(context.get("reason", ""))
         why = EXIT_WORDS.get(reason, reason.replace("_", " "))
+        act = "buy back" if short else "sell"
+        cover = " to cover the short" if short else ""
         return [
             _say(
-                f"The book decided to sell {_shares(context.get('quantity'))} shares because "
-                f"{why}.{words}",
+                f"The book decided to {act} {_shares(context.get('quantity'))} shares{cover} "
+                f"because {why}.{words}",
                 source,
             )
         ]
@@ -332,9 +360,10 @@ def _act_sentences(entry: JournalEntry) -> list[dict[str, str]]:
 
 def _order_sentence(order: Order, fills: list[Execution]) -> dict[str, str]:
     day = _decided_on(order)
-    verb = "buy" if order.side == "buy" else "sell"
+    verb = _ORDER_VERB.get(order.side, order.side.replace("_", " "))
     text = (
-        f"It sent an order to {verb} {_shares(order.quantity)} shares at market "
+        f"It sent an order to {verb} {_shares(order.quantity)} shares"
+        f"{' to cover the short' if order.side == 'buy_to_cover' else ''} at market "
         f"after the {_day(day)} close."
     )
     if fills:
@@ -351,7 +380,7 @@ def _order_sentence(order: Order, fills: list[Execution]) -> dict[str, str]:
     else:
         text += f" It has not filled (status: {order.status})."
         source = f"order {order.id}"
-    if order.side == "buy" and order.intended_stop_price is not None:
+    if order.side in _OPENING and order.intended_stop_price is not None:
         text += f" The stop decided with it: {_money(order.intended_stop_price)}."
     return _say(text, source)
 
@@ -477,7 +506,9 @@ def ask_answer(
     if holding is not None:
         answer.append(
             _say(
-                f"The book held it then: bought on {_day(holding.opened_on)} at "
+                f"The book held it then: "
+                f"{'sold short' if holding.side == 'short' else 'bought'} on "
+                f"{_day(holding.opened_on)} at "
                 f"{_money(holding.average_entry_price)} a share.",
                 f"position {holding.id}",
             )
@@ -487,14 +518,14 @@ def ask_answer(
         answer.extend(_act_sentences(entry))
     for order in orders:
         answer.append(_order_sentence(order, fills.get(int(order.id), [])))
+        opening = order.side in _OPENING
         reasoned = any(
-            j.entry_type
-            == (str(JournalEntryKind.ENTRY) if order.side == "buy" else str(JournalEntryKind.EXIT))
+            j.entry_type == (str(JournalEntryKind.ENTRY) if opening else str(JournalEntryKind.EXIT))
             for j in acts
         )
         if reasoned:
             continue
-        if order.side == "buy":
+        if opening:
             unknown.append(
                 "What bound the size of this buy is not recorded: it was decided before the "
                 f"book began writing each order's reason ({_day(REASONS_FROM)})."
@@ -529,8 +560,8 @@ def ask_answer(
     if holding is not None and not orders:
         answer.append(
             _say(
-                "It kept it: no sale was sent that session. The strategy holds a position "
-                "until its stop ladder sells it.",
+                "It kept it: no order to close it was sent that session. The strategy holds "
+                "a position until its stop ladder closes it.",
                 f"the orders for {_day(session)}, and the strategy's definition",
             )
         )
@@ -565,10 +596,12 @@ def ask_answer(
             "The record does not explain this."
         )
     verb = "do with"
-    if any(o.side == "buy" for o in orders):
-        verb = "buy"
-    elif any(o.side == "sell" for o in orders):
-        verb = "sell"
+    opened = [o for o in orders if o.side in _OPENING]
+    closing = [o for o in orders if o.side not in _OPENING]
+    if opened or closing:
+        verb = {"buy": "buy", "sell": "sell", "sell_short": "short", "buy_to_cover": "cover"}.get(
+            (opened or closing)[0].side, "trade"
+        )
     elif any(j.entry_type == str(JournalEntryKind.DECLINED) for j in acts):
         verb = "refuse"
     question = (
