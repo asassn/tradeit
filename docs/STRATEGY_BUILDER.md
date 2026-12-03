@@ -394,6 +394,13 @@ definition changed. Rejected: changing `TimeframeConfig`'s default, which
 would move the digest of every strategy and of every archived run that cites
 one. Recording a promotion to `VALIDATED` is a separate claim and was not made.
 
+**Recorded `VALIDATED`, 2026-12-02**, on the owner's approval. The citation
+names the validator's empty findings for version 2's digest, and
+`tests/unit/test_strategy_library.py` re-runs the gate for every recorded
+`VALIDATED` row, so the row cannot outlive a definition that stops passing.
+The rung claims what §5 says it claims and nothing more: the strategy still
+earns less than cash, and no rung above it has been claimed.
+
 | module | shows |
 |---|---|
 | **Strategy Library** | every strategy: status, version, mandate, timeframes, and eventually its performance evidence |

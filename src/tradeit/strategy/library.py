@@ -27,10 +27,10 @@ definitions, it writes them there; this module then becomes the seed.
 **The stage is what was recorded, never inferred.** ``promotions`` is the
 lifecycle history (``tradeit.strategy.lifecycle``), replayed through
 :meth:`StrategyVersion.transition` so an illegal or uncited promotion cannot
-even be written here. The swing baseline has none, so it stands at ``DRAFT``
--- although the paper book runs it, because the book runs it to exercise the
-machinery, not because it earned paper trading. Promoting it would be a
-claim; nobody has made one.
+even be written here. The swing baseline holds one, to ``VALIDATED``
+(2026-12-02), and stands there -- although the paper book runs it, because the
+book runs it to exercise the machinery, not because it earned paper trading.
+Every rung above is a further claim; nobody has made one.
 """
 
 from __future__ import annotations
@@ -235,6 +235,19 @@ SWING_BASELINE = StrategyDefinition(
         "it. The rule reads daily prices only, so nothing it trades changed."
     ),
     runs_in=("swing-paper",),
+    # Recorded 2026-12-02 on the owner's approval ("Yes, go ahead"). The gate
+    # is re-run by tests/unit/test_strategy_library.py, so this row cannot
+    # outlive a definition that stops passing it. VALIDATED claims only what
+    # its rung asks: everything it refers to exists and its timeframes are
+    # ones its horizon allows. It claims nothing about returns.
+    promotions=(
+        (
+            StrategyState.VALIDATED,
+            "tradeit.strategy.validate: no findings for version 2 (digest 739a8248); "
+            "docs/STRATEGY_BUILDER.md §8; approved by the owner 2026-12-02",
+            dt.datetime(2026, 12, 2, tzinfo=dt.UTC),
+        ),
+    ),
     findings=(
         Finding(
             source="docs/SIGNAL_SCOREBOARD.md",
@@ -281,9 +294,10 @@ SWING_BASELINE = StrategyDefinition(
         ),
     ),
     standing=(
-        "No promotion has been recorded, so it stands at the first rung. The paper "
-        "book runs it to prove the machinery works on real prices, not because it "
-        "earned paper trading."
+        "Validated: its settings are ones the swing horizon allows. That says nothing "
+        "about whether it makes money, and it does not: it earns less than cash. The "
+        "paper book runs it to prove the machinery works on real prices, not because "
+        "it earned paper trading."
     ),
 )
 

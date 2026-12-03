@@ -10,7 +10,8 @@ import "./StrategiesView.css";
  *
  * The stage on the ladder is the one the record holds -- promotions are
  * recorded with a citation and replayed through the lifecycle's rules -- so a
- * strategy the paper book runs can still stand at Draft, and here it does.
+ * strategy the paper book runs stands no higher than its record, here
+ * Validated, which says nothing about returns.
  * The first gate is checked each time the page opens and shown failing when
  * it fails. What the builder cannot do yet is listed, not hidden.
  */

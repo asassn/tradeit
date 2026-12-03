@@ -18,6 +18,7 @@ from tradeit.core.enums import TradingMode
 from tradeit.observability.portfolio_record import record_portfolio, record_portfolio_snapshot
 from tradeit.portfolio.base import PortfolioState
 from tradeit.storage.tables import Base
+from tradeit.strategy.library import SWING_BASELINE
 
 DAY = dt.date(2026, 11, 27)
 
@@ -64,10 +65,11 @@ def _book(tmp_path: Path) -> str:
 def test_needs_nothing_attached_and_says_where_it_stands(tmp_path: Path) -> None:
     (s,) = _get(tmp_path)["strategies"]
     assert s["name"] == "ma_cross_baseline" and s["mandate"] == "swing"
-    assert s["state"] == "draft"
+    assert s["state"] == "validated"
     assert [r["current"] for r in s["ladder"]].count(True) == 1
-    assert s["ladder"][0]["current"] and s["ladder"][-1]["label"] == "Live"
-    assert s["next"]["state"] == "validated"
+    assert s["ladder"][1]["current"] and s["ladder"][-1]["label"] == "Live"
+    assert s["next"]["state"] == "backtesting"
+    assert [h["citation"] for h in s["history"]] == [SWING_BASELINE.promotions[0][1]]
     assert s["runs_in"] == [{"name": "swing-paper", "attached": False}]
 
 
@@ -86,7 +88,6 @@ def test_the_first_gate_is_the_validator_s_own_answer(
     assert gate == {"passes": True, "findings": []}
 
     from tradeit.api import strategies_route
-    from tradeit.strategy.library import SWING_BASELINE
 
     failing = dataclasses.replace(SWING_BASELINE, intraday_enabled=("15m", "1h", "4h"))
     monkeypatch.setattr(strategies_route, "LIBRARY", (failing,))

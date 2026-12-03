@@ -49,10 +49,26 @@ def test_the_rule_is_built_from_the_definition() -> None:
 
 
 def test_the_baseline_stands_where_its_record_puts_it() -> None:
-    """No promotion is recorded, so the paper book running it does not lift it."""
+    """One promotion is recorded, to VALIDATED (2026-12-02), and the paper book
+    running it lifts it no further: the stage is the record replayed."""
     version = SWING_BASELINE.version()
-    assert version.state is StrategyState.DRAFT
-    assert version.history == ()
+    assert version.state is StrategyState.VALIDATED
+    assert [(e.frm, e.to) for e in version.history] == [
+        (StrategyState.DRAFT, StrategyState.VALIDATED)
+    ]
+
+
+def test_a_recorded_validation_still_holds_for_the_definition_it_names() -> None:
+    """A VALIDATED row is a claim about one definition: that it passes the first
+    gate. If the definition changes or stops passing, the row must not survive
+    it, so the gate is re-run here and the citation must name this digest."""
+    from tradeit.strategy.validate import validate
+
+    for defn in LIBRARY:
+        for to, citation, _ in defn.promotions:
+            if to is StrategyState.VALIDATED:
+                assert validate(defn.engine_config(), defn.mandate).valid, defn.name
+                assert defn.digest[:8] in citation, defn.name
 
 
 def test_a_recorded_promotion_obeys_the_lifecycle() -> None:
