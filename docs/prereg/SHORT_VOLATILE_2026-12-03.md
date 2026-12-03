@@ -1,10 +1,15 @@
-# DRAFT — not registered: does shorting the most volatile stocks pay?
+# Pre-registration — does shorting the most volatile stocks pay? Trial 146.
 
-**Status: a draft for the owner's approval, written 2026-12-02. No trial is
-spent, no code for it exists, and nothing below has been measured.** It becomes
-a registration only when the owner approves it, it is committed under its final
-name with any changes, and that commit is pushed **before** the strategy is
-coded or any backtest of it run. Until then the ledger stands at 145.
+**Registered 2026-12-03, on the owner's approval ("Yes, approve it"), including
+the reversal of §37's stop rule argued below.** Drafted 2026-12-02 as
+`DRAFT_SHORT_VOLATILE_2026-12-02.md` (`d6b44ca`). This commit is pushed
+**before the strategy is coded and before any backtest of it is run**; the code
+follows in a separate commit, also pushed before the first run.
+
+The only changes from the draft are this header and the section "Fixed before
+coding" at the end, which pins every implementation choice that could otherwise
+be made after seeing a result. No criterion, threshold, window, universe or arm
+changed.
 
 ## Why this one, out of everything the short side could test
 
@@ -29,7 +34,7 @@ so the question is which short to ask about first. The record answers it:
   pennant short is closed by §53's stop rule; and the mirrored crossover has no
   evidence behind it at all.
 
-### What the owner has to decide first — this reverses a written stop rule
+### The owner's decision: this reverses a written stop rule, once (2026-12-03)
 
 §37's stop rule says the low-volatility factor *"does NOT become a candidate
 strategy on this corpus. No other lookback, quintile, holding period, position
@@ -37,7 +42,7 @@ count, sizing rule or cost assumption is tried to rescue it."* **Shorting the
 most volatile fifth is another quintile of the same signal.** Read literally,
 §37 forbids this trial.
 
-The case for running it anyway, which the owner may reject:
+**Approved by the owner on 2026-12-03.** The case put to him:
 
 1. §37 was written in a system that could not short. Its "no other quintile"
    ruled out reshuffling a *long* book until something passed. A short book is a
@@ -53,12 +58,12 @@ must clear rises from |t| 2.6587 to 2.6610 — and a precedent that a stop rule 
 be reopened by changing direction. The cost of refusing it is that the
 strongest evidence this project has is never tested on the side it points to.
 
-## The draft registration
+## The registration
 
 ```
-PRE-REGISTRATION (DRAFT) -- a short book of the most volatile stocks,
+PRE-REGISTRATION -- trial 146 -- a short book of the most volatile stocks,
 held-out decade, against a short book chosen at random
-drafted 2026-12-02, BEFORE the strategy was coded or any backtest run
+registered 2026-12-03, BEFORE the strategy was coded or any backtest run
 
 THE QUESTION
   Does a book that sells short the most volatile fifth of its tradeable
@@ -198,7 +203,37 @@ TRIALS  1. Ledger 145 -> 146. Hurdle at 20 blocks: |t| > 2.9744.
    being tested, not a defect to tune afterwards.
 6. **Short-sale restrictions** need intraday data and are not modelled.
 
-## What would be built after approval, and committed before running
+## Fixed before coding
+
+So that nothing below is a choice made after a number exists:
+
+* **The selection.** `FactorTilt` with `volatility_lookback 60`, `fraction 0.2`,
+  `min_history 100`, `min_price $5.00` (the `LiquidityConfig` default),
+  `min_dollar_volume $1,000,000`, `dollar_volume_lookback 20`,
+  `max_atr_percent 1.0`, `stop_pct 0.08` — §37's values. HOT ranks the most
+  volatile first, ties broken by security id. RANDOM is §37's seeded hash with
+  §37's seed, **20260918**, so the control's rule is the one already used.
+* **The samples.** `breadth_dd_population_2010.json` (2,393 securities),
+  permuted by `numpy.random.default_rng(20261125)` over the sorted ids, four
+  disjoint samples of `min(500, 2393 // 4) = 500`, exactly as
+  `trial_breadth_drawdown.py` draws them.
+* **History.** Bars from 2009-01-02 are read as warm-up and never traded.
+* **Engine.** `build_engine` with participation 2%, risk-free 3.0%, delisting
+  after 10 silent sessions, `delisting_recovery 1.0` — which a short never reads
+  (it covers at its last price), passed only because the engine requires it.
+* **Block return.** For each arm and sample, equity at the last session of the
+  block divided by equity at the last session before it (the starting capital
+  for 2010-H1), less one. The block observation is the mean of HOT's four
+  sample returns less the mean of RANDOM's. t is the mean of the twenty
+  observations over their sample standard deviation (n − 1) divided by √20.
+  The halves are blocks 1–10 (2010–2014) and 11–20 (2015–2019).
+* **CAGR** is the engine's own (`StandardPerformanceAnalyzer`, risk-free 3%).
+* **The stress run** is one configuration: spread 15 bps, slippage 25 bps and
+  borrow 10% a year together. Criterion 5 reads it alone.
+* **Runs.** Sixteen: four samples × two arms × {base, stress}. Nothing else is
+  run for this question before the verdict is written.
+
+## What is built after this commit, and committed before running
 
 * `FactorTilt` gains a HOT selection (most volatile fifth) and short
   candidates — direction `SHORT`, stop 8% above entry — with tests that the
