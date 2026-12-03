@@ -684,6 +684,15 @@ export interface AskQuestion {
   text: string;
 }
 
+/** "What changed at this close?", for each recorded close with one before it. */
+export interface AskChangeQuestion {
+  kind: "changed";
+  session: string;
+  instrument_id: null;
+  ticker: null;
+  text: string;
+}
+
 export interface AskIndex {
   available: boolean;
   caveat: string;
@@ -692,6 +701,8 @@ export interface AskIndex {
   sessions?: string[];
   latest?: string | null;
   questions?: AskQuestion[];
+  /** Newest first. */
+  changes?: AskChangeQuestion[];
   stocks?: { instrument_id: number; ticker: string | null }[];
 }
 
@@ -715,6 +726,44 @@ export interface AskAnswer {
 }
 
 export const getAskIndex = () => get<AskIndex>("/paper/ask");
+
+/* ---- what changed at a close ------------------------------------------ */
+
+/** One difference from the close before, and the rows it was read from. */
+export interface ChangeItem {
+  group: ChangeGroup["key"];
+  text: string;
+  source: string;
+  instrument_id: number | null;
+}
+
+export interface ChangeGroup {
+  key: "value" | "filled" | "decided" | "refused" | "rule";
+  title: string;
+  items: ChangeItem[];
+}
+
+/** What differed at one close from the close before (src/tradeit/api/changes_route.py). */
+export interface SessionChanges {
+  available: boolean;
+  /** Why nothing can be compared, when `available` is false. */
+  note?: string;
+  session?: string;
+  previous_session?: string;
+  /** The earlier close the rule's readings are compared with. */
+  rule_since?: string | null;
+  decision_recorded?: boolean;
+  groups?: ChangeGroup[];
+  tickers?: Record<string, string>;
+  /** What the record cannot say. Never filled in. */
+  unknown?: string[];
+  sessions?: string[];
+}
+
+export const getChanges = (session?: string) =>
+  get<SessionChanges>(
+    `/paper/changes${session ? `?session=${encodeURIComponent(session)}` : ""}`,
+  );
 
 export const getAskAnswer = (session: string, instrument?: number | null) =>
   get<AskAnswer>(
@@ -862,6 +911,8 @@ export interface PaperBook {
   /** The overdue sessions by date, when there are few enough to name. */
   missed_sessions?: string[];
   benchmark?: PaperBenchmark;
+  /** What differed from the close before the last one. */
+  since_last_close?: SessionChanges;
   position_count?: number;
   risk?: {
     heat_pct: number;

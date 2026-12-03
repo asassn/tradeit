@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Unresolved } from "@/components/Absence";
+import { ChangeGroups } from "@/components/Changes";
 import { Card, PageHeader, Pill, Spinner } from "@/components/Primitives";
 import {
   ApiError,
   getAskAnswer,
   getAskIndex,
+  getChanges,
   type AskAnswer,
   type AskIndex,
   type AskQuestion,
 } from "@/lib/api";
+import { sessionDay } from "@/lib/dates";
 import { useAsync } from "@/lib/useAsync";
 import "./AskView.css";
 
@@ -56,16 +59,8 @@ const KIND_LABEL: Record<AskQuestion["kind"], string> = {
   refused: "Refused",
 };
 
-/** "Fri 27 Nov 2026", as the answers write it, read as a calendar day so no time zone moves it. */
-export function sessionDay(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
+// Moved to lib so Today writes dates the same way; re-exported for callers here.
+export { sessionDay };
 
 function Ask({ index }: { index: AskIndex }) {
   const [params, setParams] = useSearchParams();
@@ -105,17 +100,26 @@ function Ask({ index }: { index: AskIndex }) {
   }
 
   // The address decides; with none, the newest thing the book did.
+  // `?changes=<session>` asks what changed at that close instead.
+  const changesAt = params.get("changes");
+  const changeQuestions = index.changes ?? [];
   const chosenSession = params.get("session") ?? questions[0]?.session ?? sessions[0]!;
-  const chosenInstrument = params.has("session")
-    ? params.get("instrument")
-    : questions[0]
-      ? String(questions[0].instrument_id)
-      : null;
+  const chosenInstrument = changesAt
+    ? null
+    : params.has("session")
+      ? params.get("instrument")
+      : questions[0]
+        ? String(questions[0].instrument_id)
+        : null;
 
   const choose = (session: string, instrument: number | null) => {
     const next = new URLSearchParams({ session });
     if (instrument !== null) next.set("instrument", String(instrument));
     setParams(next);
+    setAsked((n) => n + 1);
+  };
+  const chooseChanges = (session: string) => {
+    setParams(new URLSearchParams({ changes: session }));
     setAsked((n) => n + 1);
   };
 
@@ -125,12 +129,37 @@ function Ask({ index }: { index: AskIndex }) {
       <p className="ask__caveat">{index.caveat}</p>
       <div className="ask__layout">
         <div className="ask__answer" ref={answerRef}>
-          <Answer
-            session={chosenSession}
-            instrument={chosenInstrument === null ? null : Number(chosenInstrument)}
-          />
+          {changesAt ? (
+            <ChangesAnswer session={changesAt} />
+          ) : (
+            <Answer
+              session={chosenSession}
+              instrument={chosenInstrument === null ? null : Number(chosenInstrument)}
+            />
+          )}
         </div>
         <div className="ask__side">
+          {changeQuestions.length > 0 && (
+            <Card title="What changed">
+              <ul className="ask__questions">
+                {changeQuestions.map((q) => {
+                  const current = q.session === changesAt;
+                  return (
+                    <li key={`changed:${q.session}`}>
+                      <button
+                        type="button"
+                        className={`ask__question${current ? " is-current" : ""}`}
+                        aria-pressed={current}
+                        onClick={() => chooseChanges(q.session)}
+                      >
+                        <span className="ask__question-text">{q.text}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
           <Card title="What the book did">
             {questions.length === 0 ? (
               <p className="ask__dim">
@@ -141,7 +170,9 @@ function Ask({ index }: { index: AskIndex }) {
               <ul className="ask__questions">
                 {questions.map((q) => {
                   const current =
-                    q.session === chosenSession && String(q.instrument_id) === chosenInstrument;
+                    !changesAt &&
+                    q.session === chosenSession &&
+                    String(q.instrument_id) === chosenInstrument;
                   return (
                     <li key={`${q.kind}:${q.session}:${q.instrument_id}`}>
                       <button
@@ -259,6 +290,30 @@ function Answer({ session, instrument }: { session: string; instrument: number |
   if (error) return <Unresolved what="This answer" reason={error.message} />;
   if (!data) return null;
   return <AnswerCard answer={data} />;
+}
+
+/** What changed at one close, with the rows behind every line. */
+function ChangesAnswer({ session }: { session: string }) {
+  const { data, error, loading } = useAsync(() => getChanges(session), [session]);
+  if (loading) return <Spinner label="Reading the record" />;
+  if (error) return <Unresolved what="This answer" reason={error.message} />;
+  if (!data) return null;
+  return (
+    <section className="ask__card" aria-live="polite" aria-label="Answer">
+      <h2 className="ask__title">
+        What changed at the {sessionDay(session)} close
+        {data.previous_session ? `, against ${sessionDay(data.previous_session)}` : ""}?
+      </h2>
+      {data.available ? (
+        <ChangeGroups changes={data} sources unknownTone="warning" />
+      ) : (
+        <Unresolved
+          what="A comparison"
+          reason={`${(data.note ?? "not recorded")[0]!.toUpperCase()}${(data.note ?? "not recorded").slice(1)}.`}
+        />
+      )}
+    </section>
+  );
 }
 
 function AnswerCard({ answer }: { answer: AskAnswer }) {

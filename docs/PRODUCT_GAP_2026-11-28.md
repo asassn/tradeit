@@ -395,3 +395,33 @@ settings are ones its horizon allows, which says nothing about returns.
 
 Found on the way and fixed: the paper loop would have sold a third of a position
 every session it stayed above 2R, rather than once. It had never fired.
+
+## Addendum, 2026-12-03 — "What changed since the last close" (Phase B, item 3 continued)
+
+**What it is.** Today opens, under the chart, on what differs from the close
+before: the value change beside the same change for holding every stock the
+book could pick; what traded, with the reason a sale was decided for; what was
+decided for the next open; what was refused; and the stocks the rule read
+differently -- a new signal, a fall back below that re-arms it, a stock newly
+left out or considered again, one that stopped or started being watched. A
+stock that read the same at both closes is not a change and is not listed. A
+quiet close says it was quiet only when its decision row exists. Ask asks the
+same question for each recorded close, with the row behind every line
+(`tradeit.api.changes_route`, `/paper/changes`).
+
+**What it does not say, and says so.** When each stop moved: the book keeps a
+position's current stop, not its history. Inferring the move from the
+trailing-stop formula was rejected as a second copy of the ladder -- the shape
+that went stale in thirteen scripts (the split-fix addendum above). Recording a
+stop's history is a book change, left for when it is needed.
+
+**Why this before the builder's editor.** Of the three next steps listed on
+2026-12-03 (the builder's create/edit/compare, more of Ask, Opportunities
+history), this is the one read every day. An editor whose drafts could be
+neither tested nor traded would be inert while ADR-0040 holds, and one that
+could test them is a trial machine that must count every run in the ledger --
+a design to make on purpose, not in passing.
+
+Measured on the real book, 2026-12-02 against 2026-12-01: equity +$57.76
+(+0.06%) against +0.45% for holding every stock; BCO and FLS bought; HTO and
+KEYS fell back below.

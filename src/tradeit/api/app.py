@@ -57,6 +57,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import InstrumentedAttribute, Session, load_only, sessionmaker
 
 from tradeit.api.ask_route import ask_answer, ask_index
+from tradeit.api.changes_route import session_changes
 from tradeit.api.evidence_route import walkforward_payload
 from tradeit.api.filings_route import filings_payload
 from tradeit.api.forward_route import forward_payload
@@ -82,6 +83,7 @@ from tradeit.storage.tables import (
     BacktestTrade,
     JournalEntry,
     OpportunityScore,
+    Portfolio,
     RunManifest,
     SymbolMapping,
 )
@@ -1312,6 +1314,37 @@ def create_app(
             return ask_index(book, corpus=corpus, portfolio=portfolio)
         finally:
             for open_session in (book, corpus):
+                if open_session is not None:
+                    open_session.rollback()
+                    open_session.close()
+
+    @app.get("/paper/changes")
+    def paper_changes(
+        session: dt.date | None = None, portfolio: str | None = None
+    ) -> dict[str, Any]:
+        """What differed at one close (default: the last) from the close before.
+
+        See ``tradeit.api.changes_route``. Every item names the rows it was
+        read from; what the record cannot say is returned as ``unknown``.
+        """
+        if paper_factory is None:
+            raise HTTPException(
+                status_code=501,
+                detail="no paper book is attached; start with --paper",
+            )
+        book = paper_factory()
+        corpus = corpus_factory() if corpus_factory is not None else None
+        forward = forward_factory() if forward_factory is not None else None
+        try:
+            query = select(Portfolio).order_by(Portfolio.id)
+            if portfolio is not None:
+                query = query.where(Portfolio.name == portfolio)
+            row = book.execute(query.limit(1)).scalar_one_or_none()
+            if row is None:
+                return {"available": False, "note": "the paper book holds no portfolio"}
+            return session_changes(book, row, session=session, corpus=corpus, forward=forward)
+        finally:
+            for open_session in (book, corpus, forward):
                 if open_session is not None:
                     open_session.rollback()
                     open_session.close()

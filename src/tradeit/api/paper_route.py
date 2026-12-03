@@ -470,6 +470,11 @@ def _portfolio(
     initial = row.initial_capital
     behind, missed = due_sessions_after(day)
     first_equity = snapshots[0].equity
+    benchmark = _benchmark(forward, snapshots[0].session_date, [s.session_date for s in snapshots])
+    # Imported here: changes_route reads this module's benchmark and tickers.
+    from tradeit.api.changes_route import session_changes
+
+    since_last = session_changes(book, row, corpus=corpus, benchmark=benchmark)
     return {
         **base,
         "recorded": True,
@@ -482,9 +487,10 @@ def _portfolio(
         "return_since_first_session": (
             float(last.equity / first_equity - 1) if first_equity and first_equity > 0 else None
         ),
-        "benchmark": _benchmark(
-            forward, snapshots[0].session_date, [s.session_date for s in snapshots]
-        ),
+        "benchmark": benchmark,
+        # What differed from the close before: the first thing read each
+        # morning (`tradeit.api.changes_route`).
+        "since_last_close": since_last,
         "first_session": str(snapshots[0].session_date),
         "last_session": str(day),
         "sessions_recorded": len(snapshots),

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Caution, Provenance, Unresolved } from "@/components/Absence";
 import { Figure, formatFigure } from "@/components/Figure";
+import { ChangeGroups } from "@/components/Changes";
 import { Age } from "@/components/Freshness";
 import {
   Card,
@@ -20,6 +22,7 @@ import {
   type PaperOrder,
   type PaperRefusal,
 } from "@/lib/api";
+import { sessionDay } from "@/lib/dates";
 import { worstFall } from "@/lib/drawdown";
 import { reasonsText } from "@/lib/reasons";
 import { useAsync } from "@/lib/useAsync";
@@ -137,6 +140,7 @@ function Book({
   const decisions = book.decisions ?? [];
   const drawdown = book.drawdown_pct ?? null;
   const bench = book.benchmark;
+  const changes = book.since_last_close;
   const lastClose = refused.filter((r) => r.session === book.last_session);
   const earlier = refused.filter((r) => r.session !== book.last_session);
 
@@ -195,6 +199,22 @@ function Book({
 
       {(book.equity_history?.length ?? 0) > 1 && (
         <EquityChart points={book.equity_history!} benchmark={bench} />
+      )}
+
+      {/* What differs from the close before: the first thing read each
+          morning, so above the holdings. The full account, with the row
+          behind every line, is one tap away in Ask. */}
+      {changes?.available && changes.previous_session && changes.session && (
+        <Card
+          title={`Since the ${sessionDay(changes.previous_session, false)} close`}
+          action={
+            <Link className="paper__link" to={`/ask?changes=${changes.session}`}>
+              With sources, in Ask
+            </Link>
+          }
+        >
+          <ChangeGroups changes={changes} limit={5} />
+        </Card>
       )}
 
       {(book.risk?.limit_breaches.length ?? 0) > 0 && (

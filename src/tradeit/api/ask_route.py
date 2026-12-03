@@ -50,12 +50,13 @@ from tradeit.storage.tables import (
     JournalEntry,
     Order,
     Portfolio,
+    PortfolioSnapshot,
     Position,
     RuleObservation,
 )
 from tradeit.strategy.library import SWING_BASELINE
 
-__all__ = ["CAVEAT", "REASONS_FROM", "ask_answer", "ask_index"]
+__all__ = ["CAVEAT", "EXIT_WORDS", "REASONS_FROM", "STAGE_WORDS", "ask_answer", "ask_index"]
 
 #: The first session whose orders carry their reason in the journal.
 REASONS_FROM = dt.date(2026, 11, 29)
@@ -245,10 +246,29 @@ def ask_index(
                 "text": f"Why did it {verbs[kind]} {label(iid)}?",
             }
         )
+    # "What changed?" for each recorded close that has one before it, newest
+    # first: answered by `tradeit.api.changes_route` from the two snapshots.
+    closes = sorted(
+        book.execute(
+            select(PortfolioSnapshot.session_date).where(PortfolioSnapshot.portfolio_id == pid)
+        ).scalars(),
+        reverse=True,
+    )[: RECENT_SESSIONS + 1]
+    changed = [
+        {
+            "kind": "changed",
+            "session": str(day),
+            "instrument_id": None,
+            "ticker": None,
+            "text": f"What changed at the {_day(day)} close?",
+        }
+        for day in closes[:-1]
+    ]
     return {
         **base,
         "portfolio": row.name,
         "sessions": [str(d) for d in sessions],
+        "changes": changed,
         "latest": str(latest) if latest is not None else None,
         "questions": questions,
         "stocks": [{"instrument_id": i, "ticker": names.get(i)} for i in watched],

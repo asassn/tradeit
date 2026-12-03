@@ -95,7 +95,59 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const CHANGES: NonNullable<PaperBook["since_last_close"]> = {
+  available: true,
+  session: "2026-12-01",
+  previous_session: "2026-11-30",
+  rule_since: "2026-11-30",
+  decision_recorded: true,
+  groups: [
+    {
+      key: "value",
+      title: "Value",
+      items: [{ group: "value", text: "Equity fell $500.00 (-0.49%).", source: "snapshots", instrument_id: null }],
+    },
+    { key: "filled", title: "Traded", items: [] },
+    { key: "decided", title: "Decided for the next open", items: [] },
+    { key: "refused", title: "Refused", items: [] },
+    {
+      key: "rule",
+      title: "The rule read differently",
+      items: ["A1", "A2", "A3", "A4", "A5", "A6", "A7"].map((t, n) => ({
+        group: "rule" as const,
+        text: `${t}: fell back below.`,
+        source: "readings",
+        instrument_id: n,
+      })),
+    },
+  ],
+  unknown: ["When each stop moved is not recorded."],
+};
+
 describe("PaperView", () => {
+  it("says what changed since the close before, a quiet close included", async () => {
+    show([book({ since_last_close: CHANGES })]);
+    expect(await screen.findByText("Since the Mon 30 Nov close")).toBeTruthy();
+    expect(screen.getByText(/Equity fell \$500/)).toBeTruthy();
+    // Nothing traded and the decision is recorded: said, not left blank.
+    expect(screen.getByText(/No trade, no order for the next open and no refusal/)).toBeTruthy();
+    // Long groups fold: five shown, the rest one click away, none dropped.
+    expect(screen.getByText("2 more")).toBeTruthy();
+    expect(screen.getByText("A7: fell back below.")).toBeTruthy();
+    expect(screen.getByText("When each stop moved is not recorded.")).toBeTruthy();
+    // Sources are in Ask, linked, not on the morning read.
+    expect(screen.queryByText(/^From /)).toBeNull();
+    expect(screen.getByRole("link", { name: /With sources, in Ask/ }).getAttribute("href")).toBe(
+      "/ask?changes=2026-12-01",
+    );
+  });
+
+  it("does not claim a quiet close when the decision was not recorded", async () => {
+    show([book({ since_last_close: { ...CHANGES, decision_recorded: false } })]);
+    await screen.findByText("Since the Mon 30 Nov close");
+    expect(screen.queryByText(/No trade, no order/)).toBeNull();
+  });
+
   it("shows a book with no close recorded as such, not as zeros", async () => {
     const unrecorded: PaperBook = book({ recorded: false, note: "no session recorded yet" });
     delete unrecorded.equity;

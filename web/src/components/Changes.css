@@ -1,0 +1,70 @@
+/* What changed at a close: short groups of plain sentences. */
+
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.changes__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.changes__title {
+  color: var(--ink-2);
+  font: var(--t-body-strong);
+  margin: 0;
+}
+
+.changes__items {
+  display: flex;
+  flex-direction: column;
+  font: var(--t-body);
+  gap: var(--s-2);
+  margin: 0;
+  padding-left: var(--s-5);
+}
+
+.changes__items li {
+  overflow-wrap: anywhere;
+}
+
+.changes__source {
+  color: var(--ink-3);
+  display: block;
+  font: var(--t-caption);
+  margin-top: var(--s-1);
+}
+
+.changes__more summary {
+  color: var(--ink-2);
+  cursor: pointer;
+  font: var(--t-caption);
+  padding-left: var(--s-5);
+}
+
+.changes__more[open] summary {
+  margin-bottom: var(--s-2);
+}
+
+.changes__quiet {
+  color: var(--ink-2);
+  font: var(--t-body);
+  margin: 0;
+}
+
+.changes__unknown {
+  margin-bottom: 0;
+}
+
+.changes__unknown ul {
+  font: var(--t-caption);
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-5);
+}
+
+.changes__unknown li + li {
+  margin-top: var(--s-1);
+}

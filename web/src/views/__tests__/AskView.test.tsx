@@ -63,6 +63,69 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("AskView: what changed", () => {
+  it("answers what changed at a close, with the row behind every line", async () => {
+    const index: AskIndex = {
+      ...INDEX,
+      changes: [
+        {
+          kind: "changed",
+          session: "2026-11-27",
+          instrument_id: null,
+          ticker: null,
+          text: "What changed at the Fri 27 Nov 2026 close?",
+        },
+      ],
+    };
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve(
+            url.includes("/paper/changes")
+              ? {
+                  available: true,
+                  session: "2026-11-27",
+                  previous_session: "2026-11-26",
+                  decision_recorded: true,
+                  groups: [
+                    {
+                      key: "filled",
+                      title: "Traded",
+                      items: [{ group: "filled", text: "B: sold 10 shares.", source: "fill 3, order 2", instrument_id: 7 }],
+                    },
+                  ],
+                  unknown: ["When each stop moved is not recorded."],
+                }
+              : url.includes("/paper/ask/answer")
+                ? answer("Why did it sell B?")
+                : index,
+          ),
+      } as Response),
+    );
+    vi.stubGlobal("fetch", fetch);
+    render(
+      <MemoryRouter>
+        <AskView />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("heading", { name: /Why did it sell B/ });
+    fireEvent.click(screen.getByRole("button", { name: /What changed at the Fri 27 Nov 2026 close/ }));
+    expect(
+      await screen.findByRole("heading", {
+        // The weekday's comma depends on the runtime's locale data.
+        name: /What changed at the Fri,? 27 Nov 2026 close, against Thu,? 26 Nov 2026/,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("B: sold 10 shares.")).toBeTruthy();
+    expect(screen.getByText("From fill 3, order 2")).toBeTruthy();
+    expect(screen.getByText("When each stop moved is not recorded.")).toBeTruthy();
+    // The act questions no longer read as the one being answered.
+    expect(screen.getByRole("button", { name: /Why did it sell B/ }).getAttribute("aria-pressed")).toBe("false");
+    expect(fetch.mock.calls.some(([u]) => String(u).includes("/paper/changes?session=2026-11-27"))).toBe(true);
+  });
+});
+
 describe("AskView", () => {
   it("opens on the newest thing the book did, every sentence with its source", async () => {
     const fetch = serve(INDEX, () =>
