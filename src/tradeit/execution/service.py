@@ -282,13 +282,17 @@ def _compare(
                 note="the broker reports a position we have no record of",
             )
             continue
-        if here.quantity != their_quantity:
+        # A broker reports a short as a negative quantity; our book keeps the
+        # quantity positive and the side apart (SHORT_SIDE_DESIGN.md §5). So
+        # ours is signed before comparing, which also catches a side mismatch.
+        signed = here.sign * here.quantity
+        if signed != their_quantity:
             # Exact: a share count is an integer and a tolerance on it would
             # hide a missed partial fill, which is the commonest real cause.
             yield Discrepancy(
                 kind=DiscrepancyKind.QUANTITY,
                 instrument_id=instrument_id,
-                ours=here.quantity,
+                ours=signed,
                 theirs=their_quantity,
             )
             continue

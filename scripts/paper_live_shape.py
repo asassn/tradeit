@@ -85,6 +85,7 @@ from tradeit.observability.portfolio_record import (
     load_open_orders,
     load_portfolio_state,
     portfolio_named,
+    record_borrow,
     record_decision,
     record_portfolio,
     record_portfolio_snapshot,
@@ -111,6 +112,7 @@ from tradeit.risk.rules import (
 )
 from tradeit.risk.snapshot import build_snapshot
 from tradeit.storage.session import install_sqlite_busy_timeout
+from tradeit.storage.sqlite_record import add_missing_nullable_columns
 from tradeit.storage.tables import Base
 from tradeit.strategy.library import SWING_BASELINE
 
@@ -275,6 +277,11 @@ def main() -> int:
             create_engine(f"sqlite:///{args.record}", future=True)
         )
         Base.metadata.create_all(record_engine)
+        # `create_all` never adds a column to a table that exists, so a book
+        # made before a column was added would fail on the first query naming
+        # it. Nullable columns only; anything else is refused.
+        for added in add_missing_nullable_columns(record_engine, Base.metadata):
+            print(f"record : added column {added}")
         record = sessionmaker(bind=record_engine, future=True)()
         row = portfolio_named(record, args.name)
         if row is None:
@@ -346,7 +353,7 @@ def main() -> int:
                         "has no bar that session. Its fill price would be estimated "
                         "against a different bar, so it is not restored on a guess"
                     )
-                if order.request.side.value == "buy":
+                if order.request.is_entry:
                     if order.intended_stop is None:
                         ap.error(
                             f"entry {order.request.client_order_id} is in flight with no "
@@ -404,7 +411,11 @@ def main() -> int:
         broker.restore(
             cash=resume_from.cash,
             holdings={
-                position.instrument_id: (position.quantity, position.average_entry_price)
+                # Signed, as the venue reports it: a short restores negative.
+                position.instrument_id: (
+                    position.sign * position.quantity,
+                    position.average_entry_price,
+                )
                 for position in resume_from.open_positions
             },
             orders=in_flight,
@@ -537,6 +548,14 @@ def main() -> int:
                 # belong to one transaction: a book that recorded the trades
                 # and lost the refusals would look more decisive than it was.
                 refused += record_decision(record, portfolio_id, decision).declined
+            if broker.session_borrow:
+                record_borrow(
+                    record,
+                    portfolio_id,
+                    session_date,
+                    broker.session_borrow,
+                    annual_rate=broker.borrow_annual_rate,
+                )
             # What the rule held for every security it watches, beside what it
             # raised: the Opportunities screen's rows. Read from the rule that
             # decided, after this session, never re-derived (see

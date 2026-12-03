@@ -549,3 +549,71 @@ def test_a_partial_profit_is_taken_once_not_every_session(db_session: Session) -
 
     assert reasons.count(str(ExitReason.PARTIAL_PROFIT)) == 1
     assert driver._lots[1].partial_profit_taken is True
+
+
+def _short_candidate(
+    instrument_id: int = 1, entry: str = "101", stop: str = "109"
+) -> EntryCandidate:
+    long = _candidate(instrument_id, entry, stop)
+    return replace(long, score=replace(long.score, direction=SignalDirection.SHORT))
+
+
+def test_a_short_is_opened_stopped_and_covered_with_the_books_agreeing(
+    db_session: Session,
+) -> None:
+    """Added 2026-12-02 (``docs/SHORT_SIDE_DESIGN.md`` §5): the whole path.
+
+    A short candidate is sold short, filled, charged borrow, reconciled, stopped
+    out by a rise through its stop, covered, and reconciled flat -- with our
+    book and the venue's agreeing at every session, borrow included.
+    """
+    driver = _driver(db_session)
+    driver.run_session(DAY1, {1: _bar()}, [_short_candidate()])
+    (sold,) = driver.last_decision().acted  # type: ignore[union-attr]
+    assert sold.side == "sell_short" and sold.reason == "entry_signal"
+
+    second = driver.run_session(DAY2, {1: _bar(session_date=DAY2)}, [])
+    assert second.discrepancies == 0 and second.borrow > 0
+    (held,) = driver.state().open_positions
+    assert held.side is Side.SHORT and held.stop_price == Decimal(109)
+    assert driver.equity == driver.broker.equity  # type: ignore[attr-defined]
+
+    day4 = dt.date(2015, 6, 4)
+    third = driver.run_session(DAY3, {1: _bar(session_date=DAY3, open_=105, close=112)}, [])
+    assert third.discrepancies == 0
+    (cover,) = driver.last_decision().acted  # type: ignore[union-attr]
+    assert (cover.side, cover.reason) == ("buy_to_cover", str(ExitReason.STOP_LOSS))
+
+    fourth = driver.run_session(day4, {1: _bar(session_date=day4, open_=112, close=112)}, [])
+    assert fourth.discrepancies == 0 and fourth.positions == 0 and fourth.borrow == 0
+    assert driver.equity < Decimal(100_000), "a short stopped out above its entry lost money"
+    assert driver.equity == driver.broker.equity  # type: ignore[attr-defined]
+
+
+def test_a_short_resumes_with_its_low_and_refuses_without_one(db_session: Session) -> None:
+    driver = _driver(db_session)
+    short = replace(
+        _resume_state().positions[0],
+        side=Side.SHORT,
+        stop_price=Decimal(105),
+        initial_stop_price=Decimal(108),
+    )
+    state = _resume_state(positions=(short,), cash=Decimal(120_000))
+    kwargs = {
+        "cycle": driver.cycle,
+        "service": driver.service,
+        "broker": driver.broker,
+        "initial_capital": Decimal(100_000),
+        "resume_from": state,
+    }
+    resumed = LiveShapedSession(
+        **kwargs,  # type: ignore[arg-type]
+        ladder_state={7: LadderState(Decimal(110), 3, False, lowest=Decimal(96))},
+    )
+    assert resumed._lots[7].side is Side.SHORT and resumed._lots[7].lowest == Decimal(96)
+    assert resumed.ladder()[7].lowest == Decimal(96)
+    with pytest.raises(ValueError, match="no low-since-entry"):
+        LiveShapedSession(
+            **kwargs,  # type: ignore[arg-type]
+            ladder_state={7: LadderState(Decimal(110), 3, False)},
+        )

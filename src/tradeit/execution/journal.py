@@ -73,6 +73,10 @@ class JournalEntryKind(StrEnum):
     #: anything**. Without it a session that refused nothing and a session
     #: whose refusals were never recorded leave the same trace: none.
     DECISION = "decision"
+    #: Borrow charged on a short at one close (``docs/SHORT_SIDE_DESIGN.md``
+    #: §5). In cash already; itemised so the cost of holding a short can be
+    #: traced rather than read as an unexplained fall in equity.
+    BORROW = "borrow"
 
 
 @dataclass(frozen=True, slots=True)

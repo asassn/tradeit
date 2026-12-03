@@ -30,13 +30,23 @@ caller. A paper adapter reachable from live configuration is a bug.
 What it deliberately does not do
 --------------------------------
 
-**No short selling, no margin, no partial-fill queueing across sessions.** Each
-is a real venue behaviour and each would be invented here rather than modelled:
-borrow availability, maintenance margin and queue priority are not things this
-project has evidence about. An order that cannot fill in full against one bar
-fills what it can and the remainder is **cancelled at end of session**, which is
-``TimeInForce.DAY`` behaving as written. Carrying a remainder forward would be
-a GTC order the caller did not ask for.
+**No margin and no partial-fill queueing across sessions.** Each is a real venue
+behaviour and each would be invented here rather than modelled: maintenance
+margin and queue priority are not things this project has evidence about.
+
+**Short selling, since 2026-12-02, on the terms ``docs/SHORT_SIDE_DESIGN.md`` §5
+fixes.** A short is reported as a broker reports one, a negative quantity. It is
+fully collateralised -- buying power is cash less twice the shorts' value, which
+is cash exactly for a book with none -- and charged borrow at
+:data:`ASSUMED_BORROW_ANNUAL_RATE` on its value at each close, reported in
+:attr:`PaperBroker.session_borrow` so the caller's book can charge the same.
+Every name is assumed borrowable: locate and recall are not modelled, so a
+paper short is an upper bound on what was tradeable.
+
+An order that cannot fill in full against one bar fills what it can and the
+remainder is **cancelled at end of session**, which is ``TimeInForce.DAY``
+behaving as written. Carrying a remainder forward would be a GTC order the
+caller did not ask for.
 
 **It does not price overnight gaps against the caller's intent.** The fill model
 does that, and it is the same ``BarFillModel`` the backtester uses -- so a
@@ -56,7 +66,14 @@ from tradeit.core.enums import OrderSide, OrderStatus
 from tradeit.core.models import OhlcvBar
 from tradeit.execution.base import CostModel, Fill, FillModel, OrderRequest
 
+#: Borrow charged on a short, a year, as a fraction of its value -- the
+#: assumption ``docs/SHORT_SIDE_DESIGN.md`` §2 fixed before any short number
+#: existed. No vendor here carries a borrow rate. Accrued per session over 252.
+ASSUMED_BORROW_ANNUAL_RATE = Decimal("0.03")
+SESSIONS_PER_YEAR = 252
+
 __all__ = [
+    "ASSUMED_BORROW_ANNUAL_RATE",
     "OrderInFlight",
     "PaperAccount",
     "PaperBroker",
@@ -170,12 +187,14 @@ class _Resting:
 
 @dataclass
 class _Holding:
+    #: Signed, as a broker reports it: negative for a short. ``cost_basis``
+    #: carries the same sign, so the average price is positive either way.
     quantity: Decimal
     cost_basis: Decimal
 
     @property
     def average_price(self) -> Decimal:
-        if self.quantity <= 0:
+        if self.quantity == 0:
             return Decimal(0)
         return self.cost_basis / self.quantity
 
@@ -211,6 +230,11 @@ class PaperBroker:
     #: legitimately differ from the backtester's.
     orders_without_reference: int = field(init=False, default=0)
     _fills: list[Fill] = field(init=False, default_factory=list)
+    #: Borrow charged at the latest session's close, by instrument. A broker
+    #: reports these as account activity; the caller's book applies them as it
+    #: applies fills, or its cash drifts from this venue's by exactly the fee.
+    session_borrow: dict[int, Decimal] = field(init=False, default_factory=dict)
+    borrow_annual_rate: Decimal = ASSUMED_BORROW_ANNUAL_RATE
 
     def __post_init__(self) -> None:
         settings = self.settings or get_settings()
@@ -274,7 +298,8 @@ class PaperBroker:
             raise ValueError(f"cannot restore a negative cash balance of {cash}")
         self._cash = cash
         for instrument_id, (quantity, average_price) in holdings.items():
-            if quantity <= 0:
+            # Signed, as the venue reports it: a short restores as negative.
+            if quantity == 0:
                 raise ValueError(
                     f"instrument {instrument_id} restored with quantity {quantity}; "
                     "a holding of nothing is an absence, and absences are not restored"
@@ -332,10 +357,11 @@ class PaperBroker:
             account_id=self.account_id,
             cash=self._cash,
             equity=self.equity,
-            # No margin is modelled, so buying power IS cash. Stated rather
-            # than inflated: a buying power above cash would be inventing a
-            # credit line this project has no evidence about.
-            buying_power=self._cash,
+            # No margin is modelled. Buying power is cash less twice the
+            # shorts' value (each is collateralised by its proceeds and as
+            # much again), which is cash itself for a book with no short.
+            # Never above cash: that would invent a credit line.
+            buying_power=self.buying_power,
             maintenance_margin=Decimal(0),
             as_of=self._as_of,
         )
@@ -343,7 +369,7 @@ class PaperBroker:
     def list_positions(self) -> tuple[PaperPosition, ...]:
         out: list[PaperPosition] = []
         for instrument_id, holding in sorted(self._holdings.items()):
-            if holding.quantity <= 0:
+            if holding.quantity == 0:
                 continue
             price = self._last_prices.get(instrument_id, holding.average_price)
             out.append(
@@ -380,12 +406,6 @@ class PaperBroker:
                 )
             return resting.as_status()
 
-        if order.side not in (OrderSide.BUY, OrderSide.SELL):
-            raise ValueError(
-                f"{order.side} is not supported by this venue: short selling needs borrow "
-                "availability this project has no evidence about, and modelling it would be "
-                "inventing one"
-            )
         if (
             not self.supports_fractional_shares
             and order.quantity != order.quantity.to_integral_value()
@@ -453,6 +473,19 @@ class PaperBroker:
         return False
 
     # -- the venue's own clock ----------------------------------------------
+
+    @property
+    def buying_power(self) -> Decimal:
+        """Cash less twice the shorts' value: no position funded beyond equity."""
+        owed = sum(
+            (
+                -holding.quantity * self._last_prices.get(i, holding.average_price)
+                for i, holding in self._holdings.items()
+                if holding.quantity < 0
+            ),
+            Decimal(0),
+        )
+        return self._cash - 2 * owed
 
     @property
     def equity(self) -> Decimal:
@@ -547,9 +580,25 @@ class PaperBroker:
             # advance and the next references this session's bar -- which is
             # the one its caller decided on.
             self._reference_bars[instrument_id] = bar
+        self._charge_borrow(bars)
         self._expire_day_orders()
         self._fills.extend(produced)
         return tuple(produced)
+
+    def _charge_borrow(self, bars: Mapping[int, OhlcvBar]) -> None:
+        """Charge each short held at this close a session's borrow on its value.
+
+        Only on a session with a print: a name that did not trade is not
+        marked, and charging it at a stale price would invent a value.
+        """
+        self.session_borrow = {}
+        for instrument_id, holding in sorted(self._holdings.items()):
+            bar = bars.get(instrument_id)
+            if holding.quantity >= 0 or bar is None:
+                continue
+            fee = -holding.quantity * bar.close * self.borrow_annual_rate / SESSIONS_PER_YEAR
+            self.session_borrow[instrument_id] = fee
+            self._cash -= fee
 
     def _attempt(self, resting: _Resting, bar: OhlcvBar) -> Fill | None:
         remaining = resting.remaining
@@ -619,40 +668,56 @@ class PaperBroker:
     def _affordable(self, side: OrderSide, fill: Fill) -> Decimal:
         """How much of this fill the book can actually take.
 
-        A buy is capped by cash and a sell by the quantity held. Both are
-        refusals a real venue makes, and allowing either to go negative would
+        An opening order -- a buy, or a short sale -- is capped by buying
+        power, and a closing one by the quantity held on its side. Each is a
+        refusal a real venue makes, and allowing any to go negative would
         produce a book that cannot exist -- which is worse than a rejected
         order because it reconciles against nothing.
+
+        **A name is held on one side at a time.** A buy against a short, or a
+        short sale against a long, fills nothing: the first is a cover sent as
+        the wrong order, the second would net a long the caller still manages.
+
+        Each opening share costs ``price + commission`` of buying power either
+        way: a buy spends it; a short sale adds ``price - commission`` to cash
+        and owes ``price`` back, held twice over.
         """
-        if side is OrderSide.BUY:
+        held = self._holdings.get(fill.instrument_id)
+        quantity = held.quantity if held else Decimal(0)
+        if side in (OrderSide.BUY, OrderSide.SELL_SHORT):
+            if (quantity < 0) if side is OrderSide.BUY else (quantity > 0):
+                return Decimal(0)
             unit = fill.price + (fill.commission / fill.quantity if fill.quantity else Decimal(0))
             if unit <= 0:
                 return Decimal(0)
-            affordable = self._cash / unit
+            affordable = self.buying_power / unit
             if not self.supports_fractional_shares:
                 affordable = affordable.to_integral_value(rounding="ROUND_DOWN")
             return min(fill.quantity, max(affordable, Decimal(0)))
-        held = self._holdings.get(fill.instrument_id)
-        return min(fill.quantity, held.quantity if held else Decimal(0))
+        if side is OrderSide.SELL:
+            return min(fill.quantity, max(quantity, Decimal(0)))
+        return min(fill.quantity, max(-quantity, Decimal(0)))
 
     def _apply(self, fill: Fill) -> None:
         holding = self._holdings.setdefault(
             fill.instrument_id, _Holding(quantity=Decimal(0), cost_basis=Decimal(0))
         )
-        if fill.side is OrderSide.BUY:
-            holding.quantity += fill.quantity
-            holding.cost_basis += fill.gross_value
+        if fill.side in (OrderSide.BUY, OrderSide.SELL_SHORT):
+            sign = 1 if fill.side is OrderSide.BUY else -1
+            holding.quantity += sign * fill.quantity
+            holding.cost_basis += sign * fill.gross_value
         else:
             # Cost basis reduces proportionally, so the average price of what
-            # remains is unchanged by a partial sale. Reducing it by proceeds
-            # instead would make a profitable sale look like it cut the basis
-            # of the remainder, and the broker's average_price is exactly what
-            # reconciliation compares.
-            share = fill.quantity / holding.quantity if holding.quantity > 0 else Decimal(0)
+            # remains is unchanged by a partial sale or cover. Reducing it by
+            # proceeds instead would make a profitable sale look like it cut
+            # the basis of the remainder, and the broker's average_price is
+            # exactly what reconciliation compares.
+            size = abs(holding.quantity)
+            share = fill.quantity / size if size > 0 else Decimal(0)
             holding.cost_basis -= holding.cost_basis * share
-            holding.quantity -= fill.quantity
+            holding.quantity -= fill.quantity if holding.quantity > 0 else -fill.quantity
         self._cash += fill.net_value
-        if holding.quantity <= 0:
+        if holding.quantity == 0:
             self._holdings.pop(fill.instrument_id, None)
 
     def _expire_day_orders(self) -> None:

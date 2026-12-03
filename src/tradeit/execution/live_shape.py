@@ -58,7 +58,7 @@ from tradeit.core.enums import (
 from tradeit.core.models import OhlcvBar
 from tradeit.execution.base import Fill, OrderRequest
 from tradeit.execution.service import BrokerExecutionService
-from tradeit.portfolio.base import PortfolioState, PositionState
+from tradeit.portfolio.base import PortfolioState, PositionState, entry_side
 from tradeit.portfolio.cycle import EntryCandidate, PortfolioCycle
 from tradeit.portfolio.stops import StopContext
 from tradeit.risk.engine import SIZER_RULE_NAME
@@ -94,6 +94,26 @@ class Lot:
     opened_on: dt.date
     sessions_held: int = 0
     partial_profit_taken: bool = False
+    #: Long or short (``docs/SHORT_SIDE_DESIGN.md`` §5). Quantity stays
+    #: positive either way; this says which way a price move cuts.
+    side: Side = Side.LONG
+    #: A short's running low since entry, which its trail follows. Kept for
+    #: shorts only, so no long's recorded state changes.
+    lowest: Decimal | None = None
+
+    @property
+    def sign(self) -> int:
+        return 1 if self.side is Side.LONG else -1
+
+    @property
+    def closing_side(self) -> OrderSide:
+        return OrderSide.SELL if self.side is Side.LONG else OrderSide.BUY_TO_COVER
+
+    def tighter(self, proposed: Decimal) -> bool:
+        """Whether ``proposed`` is closer to the price than the stop in force."""
+        if self.side is Side.LONG:
+            return proposed > self.current_stop
+        return proposed < self.current_stop
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +127,8 @@ class SessionOutcome:
     halted: bool
     equity: Decimal
     positions: int
+    #: Borrow the venue charged on shorts at this close. Zero with none held.
+    borrow: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +170,8 @@ class Acted:
     instrument_id: int
     side: str
     quantity: Decimal
-    #: For a sell, the ladder's ``ExitReason``; for a buy, ``entry_signal``.
+    #: For a sale or cover, the ladder's ``ExitReason``; for a buy or a short
+    #: sale, ``entry_signal``.
     reason: str
     #: The decision's own sentence: the ladder's detail for a sell, the
     #: sizer's for a buy ("62 shares, bound by risk_per_trade").
@@ -191,6 +214,8 @@ class LadderState:
     highest: Decimal
     sessions_held: int
     partial_profit_taken: bool
+    #: A short's low since entry (migration ``0026``). None for a long.
+    lowest: Decimal | None = None
 
 
 @dataclass
@@ -322,6 +347,11 @@ class LiveShapedSession:
                     "recorded, and a trailing stop resumed from a reset high is looser than "
                     "the one that was in force. Re-derive it from prices or decline to resume"
                 )
+            if position.side is Side.SHORT and high.lowest is None:
+                raise ValueError(
+                    f"cannot resume instrument {position.instrument_id}: it is short and no "
+                    "low-since-entry is recorded, which its trail follows"
+                )
             self._lots[position.instrument_id] = Lot(
                 instrument_id=position.instrument_id,
                 quantity=position.quantity,
@@ -332,6 +362,8 @@ class LiveShapedSession:
                 opened_on=position.opened_on,
                 sessions_held=high.sessions_held,
                 partial_profit_taken=high.partial_profit_taken,
+                side=position.side,
+                lowest=high.lowest if position.side is Side.SHORT else None,
             )
 
     # -- our model of the book ----------------------------------------------
@@ -350,6 +382,7 @@ class LiveShapedSession:
                 highest=lot.highest,
                 sessions_held=lot.sessions_held,
                 partial_profit_taken=lot.partial_profit_taken,
+                lowest=lot.lowest,
             )
             for lot in self._lots.values()
         }
@@ -362,7 +395,8 @@ class LiveShapedSession:
     def equity(self) -> Decimal:
         total = self._cash
         for lot in self._lots.values():
-            total += lot.quantity * self._last_prices.get(lot.instrument_id, lot.entry_price)
+            price = self._last_prices.get(lot.instrument_id, lot.entry_price)
+            total += lot.sign * lot.quantity * price
         return total
 
     def state(self, portfolio_id: int | None = None) -> PortfolioState:
@@ -378,7 +412,7 @@ class LiveShapedSession:
                     position_id=lot.instrument_id,
                     portfolio_id=self.portfolio_id,
                     instrument_id=lot.instrument_id,
-                    side=Side.LONG,
+                    side=lot.side,
                     status=PositionStatus.OPEN,
                     quantity=lot.quantity,
                     average_entry_price=lot.entry_price,
@@ -428,6 +462,13 @@ class LiveShapedSession:
             price = self._last_prices.get(lot.instrument_id)
             if price is not None and price > lot.highest:
                 lot.highest = price
+            if price is not None and lot.lowest is not None and price < lot.lowest:
+                lot.lowest = price
+        # Borrow is account activity, reported by the venue as fills are, and
+        # applied the same way: computing it again here would be a second copy
+        # of the rate that could drift from the venue's.
+        borrow = sum(getattr(self.broker, "session_borrow", {}).values(), Decimal(0))
+        self._cash -= borrow
 
         discrepancies = self.service.reconcile(self.portfolio_id, session_date=session_date)
         placed = 0
@@ -454,6 +495,7 @@ class LiveShapedSession:
             halted=self.service.is_halted(self.portfolio_id),
             equity=self.equity,
             positions=len(self._lots),
+            borrow=borrow,
         )
 
     def _decide(
@@ -488,6 +530,7 @@ class LiveShapedSession:
                 high_since_entry=lot.highest,
                 sessions_held=lot.sessions_held,
                 partial_profit_taken=lot.partial_profit_taken,
+                low_since_entry=lot.lowest,
             )
 
         eligible = [
@@ -499,7 +542,7 @@ class LiveShapedSession:
 
         for update in plan.stop_updates:
             held = self._lots.get(update.instrument_id)
-            if held is not None and update.stop_price > held.current_stop:
+            if held is not None and held.tighter(update.stop_price):
                 held.current_stop = update.stop_price
 
         scores = {c.instrument_id: c for c in eligible}
@@ -567,7 +610,7 @@ class LiveShapedSession:
             sent = self._submit(
                 session_date,
                 signal.instrument_id,
-                OrderSide.SELL,
+                holding.closing_side,
                 quantity,
                 intent=f"exit: {signal.reason}",
             )
@@ -587,7 +630,7 @@ class LiveShapedSession:
                 acted.append(
                     Acted(
                         instrument_id=signal.instrument_id,
-                        side=str(OrderSide.SELL),
+                        side=str(holding.closing_side),
                         quantity=quantity,
                         reason=str(signal.reason),
                         detail=signal.detail,
@@ -614,13 +657,19 @@ class LiveShapedSession:
                     )
                 )
                 continue
+            short = entry_side(entry.candidate.score.direction) is Side.SHORT
+            opening = OrderSide.SELL_SHORT if short else OrderSide.BUY
             sent = self._submit(
                 session_date,
                 entry.candidate.instrument_id,
-                OrderSide.BUY,
+                opening,
                 whole,
                 candidate=entry.candidate,
-                intent="entry: the rule signalled and risk and sizing accepted it",
+                intent=(
+                    "entry: the rule signalled a short and risk and sizing accepted it"
+                    if short
+                    else "entry: the rule signalled and risk and sizing accepted it"
+                ),
             )
             placed += sent
             entered += sent
@@ -628,7 +677,7 @@ class LiveShapedSession:
                 acted.append(
                     Acted(
                         instrument_id=entry.candidate.instrument_id,
-                        side=str(OrderSide.BUY),
+                        side=str(opening),
                         quantity=whole,
                         reason="entry_signal",
                         detail=entry.explain(),
@@ -663,7 +712,7 @@ class LiveShapedSession:
     ) -> int:
         if quantity <= 0:
             return 0
-        prefix = "e" if side is OrderSide.BUY else "x"
+        prefix = "e" if side in (OrderSide.BUY, OrderSide.SELL_SHORT) else "x"
         order = OrderRequest(
             client_order_id=f"{prefix}-{instrument_id}-{session_date.isoformat()}",
             portfolio_id=self.portfolio_id,
@@ -686,15 +735,28 @@ class LiveShapedSession:
 
     def _apply_fill(self, fill: Fill, session_date: dt.date) -> None:
         lot = self._lots.get(fill.instrument_id)
-        if fill.side is OrderSide.BUY:
+        if fill.side in (OrderSide.BUY, OrderSide.SELL_SHORT):
+            side = Side.LONG if fill.side is OrderSide.BUY else Side.SHORT
+            sign = 1 if side is Side.LONG else -1
+            if lot is not None and lot.side is not side:
+                # The venue fills nothing that would net a held position, so
+                # this is a fill we cannot have asked for. Raised, not merged:
+                # merging would invent a holding neither book holds.
+                raise ValueError(
+                    f"a {fill.side} fill for instrument {fill.instrument_id}, which is held "
+                    f"{lot.side}; the venue should have filled nothing"
+                )
             if lot is None:
                 # **Popped, not read.** A stop belongs to one decision. Leaving
                 # it here would hand it to the next entry in the same
                 # instrument, months later, at a price it has nothing to do
                 # with -- see `_pending_stops`.
                 intended = self._pending_stops.pop(fill.instrument_id, None)
-                stop = intended if intended is not None else fill.price * self._fallback_stop
-                if stop >= fill.price:
+                # The configured distance, on the side the stop belongs:
+                # below a long's fill, above a short's.
+                fallback = fill.price * (1 + sign * (self._fallback_stop - 1))
+                stop = intended if intended is not None else fallback
+                if sign * (fill.price - stop) <= 0:
                     # **The backtester's option does not exist here.** When a
                     # fill gaps through the intended stop, `engine._settle`
                     # declines to open the position at all and counts it in
@@ -711,7 +773,7 @@ class LiveShapedSession:
                     # alternative -- exiting immediately -- is trading logic and
                     # needs a scoped proposition, so it is not taken here.
                     self.premise_failed += 1
-                    stop = fill.price * self._fallback_stop
+                    stop = fallback
                 self._lots[fill.instrument_id] = Lot(
                     instrument_id=fill.instrument_id,
                     quantity=fill.quantity,
@@ -720,6 +782,8 @@ class LiveShapedSession:
                     current_stop=stop,
                     highest=fill.price,
                     opened_on=session_date,
+                    side=side,
+                    lowest=fill.price if side is Side.SHORT else None,
                 )
             else:
                 total = lot.quantity + fill.quantity

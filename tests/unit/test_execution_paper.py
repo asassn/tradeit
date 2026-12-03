@@ -232,11 +232,75 @@ def test_a_sell_cannot_exceed_what_is_held() -> None:
     assert broker.list_positions() == ()
 
 
-def test_short_selling_is_refused_rather_than_modelled() -> None:
-    """Borrow availability is not something this project has evidence about."""
+def test_a_plain_sell_never_opens_a_short() -> None:
+    """Reworked 2026-12-02, when the venue learned short sales. It asserted that
+    a short sale was refused; the invariant underneath is that a short is only
+    ever opened by an order that says so. A SELL of an unheld name fills
+    nothing and leaves no holding."""
     broker = _broker()
-    with pytest.raises(ValueError, match="borrow"):
-        broker.submit_order(_order(side=OrderSide.SELL_SHORT), "c-1")
+    broker.submit_order(_order(side=OrderSide.SELL), "c-1")
+    assert broker.advance(NEXT, {1: _bar()}) == ()
+    assert broker.list_positions() == ()
+    assert broker.get_account().cash == Decimal(100_000)
+
+
+SESSION_3 = dt.date(2015, 6, 3)
+
+
+def test_a_short_is_opened_charged_and_covered_with_short_arithmetic() -> None:
+    """Added 2026-12-02 (``docs/SHORT_SIDE_DESIGN.md`` §5). Reported as a broker
+    reports one -- a negative quantity -- with proceeds in cash, borrow charged
+    at each close on its value, and a cover that spends cash."""
+    broker = _broker()
+    broker.submit_order(_order(client_order_id="s", side=OrderSide.SELL_SHORT), "s")
+    (sold,) = broker.advance(NEXT, {1: _bar(session_date=NEXT)})
+    (held,) = broker.list_positions()
+    assert held.quantity == Decimal(-100) and held.average_price == sold.price
+    assert held.market_value == Decimal(-100) * Decimal(101)
+    fee = Decimal(100) * Decimal(101) * Decimal("0.03") / 252
+    assert broker.session_borrow == {1: fee}
+    assert broker.get_account().cash == Decimal(100_000) + sold.net_value - fee
+    assert broker.get_account().buying_power == broker.get_account().cash - 2 * Decimal(10_100)
+    assert broker.equity == broker.get_account().cash - Decimal(10_100)
+
+    broker.submit_order(_order(client_order_id="c", side=OrderSide.BUY_TO_COVER), "c")
+    (covered,) = broker.advance(SESSION_3, {1: _bar(session_date=SESSION_3, open_=90, close=90)})
+    assert covered.quantity == Decimal(100)
+    assert broker.list_positions() == ()
+    assert broker.session_borrow == {}, "nothing short at this close, nothing charged"
+    assert broker.get_account().cash == Decimal(100_000) + sold.net_value - fee + covered.net_value
+    assert sold.price > covered.price and covered.net_value < 0
+
+
+def test_a_short_is_capped_by_buying_power() -> None:
+    """Each shorted share uses price + commission of buying power, as a bought
+    one does: $5,000 of cash shorts no more than $5,000 of stock."""
+    broker = _broker(cash=5_000)
+    broker.submit_order(_order(client_order_id="s", side=OrderSide.SELL_SHORT, quantity=1_000), "s")
+    (sold,) = broker.advance(NEXT, {1: _bar(session_date=NEXT)})
+    assert 0 < sold.quantity < 1_000
+    assert sold.quantity * sold.price + sold.commission <= Decimal(5_000)
+
+
+def test_a_name_is_held_on_one_side_at_a_time() -> None:
+    broker = _broker()
+    broker.submit_order(_order(client_order_id="b"), "b")
+    broker.advance(NEXT, {1: _bar(session_date=NEXT)})
+    broker.submit_order(_order(client_order_id="s", side=OrderSide.SELL_SHORT), "s")
+    broker.submit_order(_order(client_order_id="x", side=OrderSide.BUY_TO_COVER), "x")
+    assert broker.advance(SESSION_3, {1: _bar(session_date=SESSION_3)}) == ()
+    (held,) = broker.list_positions()
+    assert held.quantity == Decimal(100), "a short sale or a cover moved a long"
+
+
+def test_a_cover_cannot_exceed_the_short() -> None:
+    broker = _broker()
+    broker.submit_order(_order(client_order_id="s", side=OrderSide.SELL_SHORT), "s")
+    broker.advance(NEXT, {1: _bar(session_date=NEXT)})
+    broker.submit_order(_order(client_order_id="x", side=OrderSide.BUY_TO_COVER, quantity=500), "x")
+    (covered,) = broker.advance(SESSION_3, {1: _bar(session_date=SESSION_3)})
+    assert covered.quantity == Decimal(100), "covered more than was short"
+    assert broker.list_positions() == ()
 
 
 def test_a_fractional_quantity_is_refused() -> None:

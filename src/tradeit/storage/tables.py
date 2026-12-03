@@ -1637,6 +1637,16 @@ class Position(Base):
     highest_since_entry: Mapped[Decimal | None] = mapped_column(PRICE)
     sessions_held: Mapped[int | None] = mapped_column(Integer)
     partial_profit_taken: Mapped[bool | None] = mapped_column(Boolean)
+    #: A short's running low since entry, which its trail follows -- the mirror
+    #: of ``highest_since_entry`` (``docs/SHORT_SIDE_DESIGN.md`` §5, migration
+    #: ``0026_position_lowest_since_entry``). Null for every long.
+    #:
+    #: **Deferred**, so ``select(Position)`` does not name it. Paper books are
+    #: SQLite files made by ``create_all``, which never adds a column to a table
+    #: that exists; a reader naming this column would fail on every book made
+    #: before it. Only the ladder's own reader and writer touch it, and the
+    #: writer adds it first (``storage.sqlite_record``).
+    lowest_since_entry: Mapped[Decimal | None] = mapped_column(PRICE, deferred=True)
     entry_score_id: Mapped[int | None] = mapped_column(
         ForeignKey("opportunity_scores.id", ondelete="SET NULL")
     )

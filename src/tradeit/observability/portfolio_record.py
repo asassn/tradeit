@@ -101,6 +101,7 @@ __all__ = [
     "load_open_orders",
     "load_portfolio_state",
     "portfolio_named",
+    "record_borrow",
     "record_decision",
     "record_portfolio",
     "record_portfolio_snapshot",
@@ -159,6 +160,7 @@ def record_position(
     highest_since_entry: Decimal | None = None,
     sessions_held: int | None = None,
     partial_profit_taken: bool | None = None,
+    lowest_since_entry: Decimal | None = None,
 ) -> Position:
     """Persist one position exactly as the domain holds it.
 
@@ -200,6 +202,10 @@ def record_position(
         sessions_held=sessions_held,
         partial_profit_taken=partial_profit_taken,
     )
+    if lowest_since_entry is not None:
+        # Named only for a short, so writing a long never touches the column
+        # (deferred on the ORM: see ``Position.lowest_since_entry``).
+        row.lowest_since_entry = lowest_since_entry
     session.add(row)
     return row
 
@@ -273,13 +279,16 @@ def record_portfolio_snapshot(
         position_count=state.position_count,
         realised_pnl_to_date=realised_pnl_to_date,
         # Equity less cash less what was put in is not derivable from a single
-        # snapshot, so the unrealised figure is the marked value against cost.
+        # snapshot, so the unrealised figure is the marked value against cost,
+        # on each position's own side: a short gains as its price falls.
+        # `short_market_value` above is what the shorts would cost to buy back,
+        # a positive figure, as `long_market_value` is what the longs would
+        # fetch.
         unrealised_pnl=sum(
             (
-                position.market_value(
+                position.unrealised_pnl(
                     state.last_prices.get(position.instrument_id, position.average_entry_price)
                 )
-                - position.quantity * position.average_entry_price
                 for position in state.open_positions
             ),
             Decimal(0),
@@ -464,6 +473,7 @@ def sync_positions(
                 highest_since_entry=state.highest,
                 sessions_held=state.sessions_held,
                 partial_profit_taken=state.partial_profit_taken,
+                lowest_since_entry=state.lowest,
             )
             opened += 1
             continue
@@ -476,6 +486,8 @@ def sync_positions(
         row.highest_since_entry = state.highest
         row.sessions_held = state.sessions_held
         row.partial_profit_taken = state.partial_profit_taken
+        if state.lowest is not None:
+            row.lowest_since_entry = state.lowest
         updated += 1
 
     for row in rows.values():
@@ -552,19 +564,40 @@ def load_ladder_state(session: Session, portfolio_id: int) -> dict[int, LadderSt
             Position.highest_since_entry,
             Position.sessions_held,
             Position.partial_profit_taken,
+            Position.side,
         ).where(
             Position.portfolio_id == portfolio_id,
             Position.status == str(PositionStatus.OPEN),
         )
     ).all()
+    # A short's low, asked for only when a short is open, so a book made before
+    # the column existed -- which holds no short -- is never asked for it.
+    shorts = [int(row[0]) for row in rows if row[4] == str(Side.SHORT)]
+    lows: dict[int, Decimal | None] = {}
+    if shorts:
+        lows = {
+            int(instrument_id): low
+            for instrument_id, low in session.execute(
+                select(Position.instrument_id, Position.lowest_since_entry).where(
+                    Position.portfolio_id == portfolio_id,
+                    Position.status == str(PositionStatus.OPEN),
+                    Position.instrument_id.in_(shorts),
+                )
+            ).all()
+        }
     return {
         int(instrument_id): LadderState(
             highest=highest,
             sessions_held=int(held),
             partial_profit_taken=bool(taken),
+            lowest=lows.get(int(instrument_id)),
         )
-        for instrument_id, highest, held, taken in rows
-        if highest is not None and held is not None and taken is not None
+        for instrument_id, highest, held, taken, side in rows
+        if highest is not None
+        and held is not None
+        and taken is not None
+        # A short without its low is left out, as a long without its high is.
+        and (side != str(Side.SHORT) or lows.get(int(instrument_id)) is not None)
     }
 
 
@@ -635,7 +668,7 @@ def sync_orders(
         completed = status.updated_at if status.status in _TERMINAL else None
         if row is None:
             intended = None
-            if request.side is OrderSide.BUY:
+            if request.is_entry:
                 intended = intended_stops.get(request.instrument_id)
                 if intended is None:
                     raise ValueError(
@@ -869,14 +902,14 @@ def record_decision(
             author=DECISION_AUTHOR,
         )
     for act in decision.acted:
-        buying = act.side == "buy"
+        side = OrderSide(act.side)
         record_entry(
             session,
-            kind=JournalEntryKind.ENTRY if buying else JournalEntryKind.EXIT,
+            kind=JournalEntryKind.ENTRY if side in _OPENING else JournalEntryKind.EXIT,
             session_date=decision.session_date,
             portfolio_id=portfolio_id,
             instrument_id=act.instrument_id,
-            summary=(f"{'bought' if buying else 'sold'} {act.quantity} shares: {act.reason}")[:512],
+            summary=(f"{_DID[side]} {act.quantity} shares: {act.reason}")[:512],
             rationale=act.detail,
             context={
                 "side": act.side,
@@ -890,6 +923,45 @@ def record_decision(
             author=DECISION_AUTHOR,
         )
     return DecisionRecord(declined=len(decision.declined), acted=len(decision.acted))
+
+
+def record_borrow(
+    session: Session,
+    portfolio_id: int,
+    session_date: dt.date,
+    charges: Mapping[int, Decimal],
+    *,
+    annual_rate: Decimal,
+) -> int:
+    """One journal row per short charged borrow at this close; returns the count.
+
+    The charge is the venue's own figure, already taken from cash on both
+    books; this writes it down with the rate it was charged at.
+    """
+    for instrument_id, fee in sorted(charges.items()):
+        record_entry(
+            session,
+            kind=JournalEntryKind.BORROW,
+            session_date=session_date,
+            portfolio_id=portfolio_id,
+            instrument_id=instrument_id,
+            summary=f"borrow charged on a short: {fee:.2f}",
+            context={"fee": fee, "annual_rate": annual_rate},
+            author=DECISION_AUTHOR,
+        )
+    return len(charges)
+
+
+#: The order sides that open a position, and what each one did, in the words a
+#: journal row and the Ask screen use. A long is bought and sold; a short is
+#: sold short and bought to cover (``docs/SHORT_SIDE_DESIGN.md`` §5).
+_OPENING = (OrderSide.BUY, OrderSide.SELL_SHORT)
+_DID = {
+    OrderSide.BUY: "bought",
+    OrderSide.SELL: "sold",
+    OrderSide.SELL_SHORT: "sold short",
+    OrderSide.BUY_TO_COVER: "bought to cover",
+}
 
 
 def record_rule_observations(
