@@ -23,6 +23,12 @@ dependencies = [
 api = [
     "fastapi>=0.110",
     "uvicorn>=0.29",
+    # Not imported here: fastapi 0.165's telemetry imports it, and 1.46.0
+    # (released 2026-12-04) changed get_logger's signature underneath it, so
+    # every request raised TypeError. Measured: CI's installed packages
+    # differed from the last green run in this one package and nothing else.
+    # Lift the cap when a fastapi release calls the new signature.
+    "opentelemetry-api<1.46",
 ]
 dev = [
     "pytest>=8.0",
