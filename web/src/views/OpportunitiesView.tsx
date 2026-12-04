@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Caution, Unresolved } from "@/components/Absence";
 import { formatFigure } from "@/components/Figure";
 import { Age } from "@/components/Freshness";
@@ -9,9 +9,11 @@ import {
   getOpportunities,
   type OpportunitiesPayload,
   type OpportunityAction,
+  type OpportunityBook,
   type OpportunityRow,
 } from "@/lib/api";
-import { gapText, volatility } from "@/lib/opportunities";
+import { sessionDay } from "@/lib/dates";
+import { READING_WORD, gapText, trailText, volatility } from "@/lib/opportunities";
 import { reasonsText } from "@/lib/reasons";
 import { useAsync } from "@/lib/useAsync";
 import "./OpportunitiesView.css";
@@ -28,9 +30,16 @@ import "./OpportunitiesView.css";
  * Reasons for and against are stated only where the system has evidence: the
  * rule's own signal, the book's refusal and its reasons, missing prices, and
  * volatility -- the one measured signal that survives, in both directions.
+ *
+ * Any recorded close can be read as it stood (`?session=`), and each stock
+ * carries its recorded trail: how it has moved against the line over the last
+ * closes, from the record only, so the trail starts where the record does
+ * (src/tradeit/api/opportunities_route.py says why it is not recomputed).
  */
 export function OpportunitiesView() {
-  const { data, error, loading } = useAsync(() => getOpportunities(), []);
+  const [params] = useSearchParams();
+  const session = params.get("session");
+  const { data, error, loading } = useAsync(() => getOpportunities(session), [session]);
 
   if (loading) return <Spinner />;
   if (error) {
@@ -54,18 +63,15 @@ export function OpportunitiesView() {
 
 function Opportunities({ data }: { data: OpportunitiesPayload }) {
   const book = data.portfolios[0];
+  const [, setParams] = useSearchParams();
+  const pick = (session: string | null) =>
+    setParams(session ? new URLSearchParams({ session }) : new URLSearchParams());
   return (
     <>
       <PageHeader
         title="Opportunities"
-        subtitle="What each horizon would consider at the last close, and why or why not."
-        aside={
-          book?.observed ? (
-            <div className="opps__stamp">
-              at the {book.session} close <Age sessions={book.sessions_behind} />
-            </div>
-          ) : undefined
-        }
+        subtitle="What each horizon would consider at a close, and why or why not."
+        aside={book?.observed ? <CloseStamp book={book} onPick={pick} /> : undefined}
       />
       <p className="opps__caveat">{data.caveat}</p>
 
@@ -89,7 +95,24 @@ function Opportunities({ data }: { data: OpportunitiesPayload }) {
       )}
       {data.portfolios.map((p) =>
         p.observed ? (
-          <Swing key={p.name} rows={p.rows} watched={p.watched} rule={data.rule} />
+          <div key={p.name}>
+            {!p.latest && (
+              <p className="opps__earlier" role="note">
+                An earlier close: what the book held, bought and refused is as it stood then.{" "}
+                <button type="button" className="opps__link" onClick={() => pick(null)}>
+                  Go to the latest close
+                </button>
+              </p>
+            )}
+            <Swing book={p} rule={data.rule} />
+          </div>
+        ) : p.sessions ? (
+          <Caution key={p.name} title="That close is not recorded">
+            {capitalise(p.note)}.{" "}
+            <button type="button" className="opps__link" onClick={() => pick(null)}>
+              Go to the latest close
+            </button>
+          </Caution>
         ) : (
           <Caution key={p.name} title={`Nothing recorded for ${p.name} yet`}>
             {capitalise(p.note)}.
@@ -100,11 +123,41 @@ function Opportunities({ data }: { data: OpportunitiesPayload }) {
   );
 }
 
+/** Which close is shown, and every other recorded close to choose from. */
+function CloseStamp({
+  book,
+  onPick,
+}: {
+  book: Extract<OpportunityBook, { observed: true }>;
+  onPick: (session: string | null) => void;
+}) {
+  return (
+    <div className="opps__stamp">
+      <label className="opps__pick">
+        <span>at the close of</span>
+        <select
+          value={book.session}
+          onChange={(e) => onPick(e.target.value === book.sessions[0] ? null : e.target.value)}
+        >
+          {book.sessions.map((d) => (
+            <option key={d} value={d}>
+              {sessionDay(d)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {book.latest && <Age sessions={book.sessions_behind} />}
+    </div>
+  );
+}
+
 const NEAR_SHOWN = 12;
 
 type Rule = OpportunitiesPayload["rule"];
+type Observed = Extract<OpportunityBook, { observed: true }>;
 
-function Swing({ rows, watched, rule }: { rows: OpportunityRow[]; watched: number; rule: Rule }) {
+function Swing({ book, rule }: { book: Observed; rule: Rule }) {
+  const { rows, watched, latest, record_from: from } = book;
   const fast = `${rule.fast}-day`;
   const slowName = `${rule.slow}-day`;
   const [allNear, setAllNear] = useState(false);
@@ -117,7 +170,7 @@ function Swing({ rows, watched, rule }: { rows: OpportunityRow[]; watched: numbe
 
   return (
     <div className="opps__groups">
-      <Card title={`Signalled at the last close · ${signalled.length}`}>
+      <Card title={`Signalled at ${latest ? "the last" : "this"} close · ${signalled.length}`}>
         {signalled.length === 0 ? (
           <p className="opps__dim">
             No stock's {fast} average crossed above its {slowName} at this close. Of the{" "}
@@ -127,7 +180,7 @@ function Swing({ rows, watched, rule }: { rows: OpportunityRow[]; watched: numbe
           <ul className="opps__cards">
             {signalled.map((r) => (
               <li key={r.instrument_id}>
-                <Candidate row={r} rule={rule} />
+                <Candidate row={r} rule={rule} from={from} latest={latest} />
               </li>
             ))}
           </ul>
@@ -139,7 +192,7 @@ function Swing({ rows, watched, rule }: { rows: OpportunityRow[]; watched: numbe
           {fast} average below the {slowName}, nearest first. A close that lifts it above is the
           rule's buy signal.
         </p>
-        <RowList rows={near} slow={rule.slow} />
+        <RowList rows={near} slow={rule.slow} from={from} latest={latest} />
         {below.length > NEAR_SHOWN && (
           <button type="button" className="opps__more" onClick={() => setAllNear((v) => !v)}>
             {allNear ? "Show the nearest only" : `Show all ${below.length}`}
@@ -153,7 +206,7 @@ function Swing({ rows, watched, rule }: { rows: OpportunityRow[]; watched: numbe
             {fast} average above the {slowName}. No new signal until it falls back below and
             crosses again.
           </summary>
-          <RowList rows={above} slow={rule.slow} />
+          <RowList rows={above} slow={rule.slow} from={from} latest={latest} />
         </details>
       </Card>
 
@@ -173,6 +226,12 @@ function Swing({ rows, watched, rule }: { rows: OpportunityRow[]; watched: numbe
       )}
 
       <p className="opps__dim opps__foot">
+        <strong>The bars</strong> beside each stock are its {fast} average against its{" "}
+        {slowName} at each recorded close, oldest first: above the middle line is above, below
+        is below. They start where the record does, {sessionDay(from)}, and grow a close a
+        night; they are not recomputed from older prices.
+      </p>
+      <p className="opps__dim opps__foot">
         <strong>Volatility</strong> is how much the price moved day to day over the last 60
         sessions. It is the one
         measured signal that has held up: quieter stocks earned more out of sample. As a
@@ -183,7 +242,17 @@ function Swing({ rows, watched, rule }: { rows: OpportunityRow[]; watched: numbe
   );
 }
 
-function Candidate({ row, rule }: { row: OpportunityRow; rule: Rule }) {
+function Candidate({
+  row,
+  rule,
+  from,
+  latest,
+}: {
+  row: OpportunityRow;
+  rule: Rule;
+  from: string;
+  latest: boolean;
+}) {
   const forIt = [
     `The rule's buy signal: the ${rule.fast}-day average crossed above the ${rule.slow}-day.`,
   ];
@@ -200,7 +269,8 @@ function Candidate({ row, rule }: { row: OpportunityRow; rule: Rule }) {
         <Ticker row={row} />
         <span className="opps__num">{formatFigure(row.close, "money")}</span>
         <span className="opps__dim">{gapText(row.gap, rule.slow)}</span>
-        <BookPill action={row.book} />
+        <BookPill action={row.book} latest={latest} />
+        <Trail row={row} from={from} />
       </div>
       <div className="opps__pros">
         <Reasons title="For" items={forIt} />
@@ -227,7 +297,17 @@ function Reasons({ title, items, empty }: { title: string; items: string[]; empt
   );
 }
 
-function RowList({ rows, slow }: { rows: OpportunityRow[]; slow: number }) {
+function RowList({
+  rows,
+  slow,
+  from,
+  latest,
+}: {
+  rows: OpportunityRow[];
+  slow: number;
+  from: string;
+  latest: boolean;
+}) {
   return (
     <ul className="opps__rows">
       {rows.map((r) => {
@@ -241,7 +321,8 @@ function RowList({ rows, slow }: { rows: OpportunityRow[]; slow: number }) {
               {vol ? vol.short : "volatility not measured"}
             </span>
             {!r.printed && <span className="opps__dim">no price at this close</span>}
-            <BookPill action={r.book} />
+            <BookPill action={r.book} latest={latest} />
+            <Trail row={r} from={from} />
           </li>
         );
       })}
@@ -257,9 +338,74 @@ function Ticker({ row }: { row: OpportunityRow }) {
   );
 }
 
-function BookPill({ action }: { action: OpportunityAction | null }) {
+/**
+ * The stock's recorded trail: a bar per close for how far its short average
+ * sat from its long one, and a line saying what the trail shows. The bars are
+ * scaled to the stock's own largest gap in the trail, so they show its path
+ * to the line, not a size to compare across stocks; the label carries every
+ * reading in words for anyone not reading the picture.
+ */
+function Trail({ row, from }: { row: OpportunityRow; from: string }) {
+  const text = trailText(row, from);
+  const trail = row.trail;
+  const drawn = trail.length > 1;
+  if (!text && !drawn) return null;
+  const biggest = Math.max(...trail.map((t) => Math.abs(t.gap ?? 0)), 1e-9);
+  const W = 9;
+  const H = 24;
+  const label = trail
+    .map(
+      (t) =>
+        `${sessionDay(t.session, false)}: ${
+          t.group === "not_considered" || t.gap === null
+            ? READING_WORD[t.group]
+            : Math.abs(t.gap) < 0.0005
+              ? `level${t.group === "signalled" ? ", signalled" : ""}`
+              : `${formatFigure(Math.abs(t.gap), "percent", 1)} ${t.gap >= 0 ? "above" : "below"}${
+                t.group === "signalled" ? ", signalled" : ""
+              }`
+        }`,
+    )
+    .join("; ");
+  return (
+    <div className="opps__trail">
+      {drawn && (
+        <svg
+          className="opps__bars"
+          width={trail.length * W}
+          height={H}
+          viewBox={`0 0 ${trail.length * W} ${H}`}
+          role="img"
+          aria-label={`Recorded closes, oldest first. ${label}.`}
+        >
+          <line x1={0} x2={trail.length * W} y1={H / 2} y2={H / 2} className="opps__axis" />
+          {trail.map((t, i) => {
+            const h = t.gap === null ? 0 : (Math.abs(t.gap) / biggest) * (H / 2 - 1);
+            return (
+              <rect
+                key={t.session}
+                x={i * W + 1}
+                width={W - 2}
+                y={t.gap !== null && t.gap >= 0 ? H / 2 - h : H / 2}
+                height={Math.max(h, 0.5)}
+                className={`opps__bar is-${t.group}`}
+              />
+            );
+          })}
+        </svg>
+      )}
+      {text && <span className="opps__dim">{text}</span>}
+    </div>
+  );
+}
+
+function BookPill({ action, latest }: { action: OpportunityAction | null; latest: boolean }) {
   if (!action) return null;
-  if (action.kind === "bought") return <Pill tone="good">book buys at the next open</Pill>;
+  if (action.kind === "bought") {
+    return (
+      <Pill tone="good">{latest ? "book buys at the next open" : "book decided to buy"}</Pill>
+    );
+  }
   if (action.kind === "held") return <Pill tone="neutral">held since {action.since}</Pill>;
   return <Pill tone="warning">refused</Pill>;
 }

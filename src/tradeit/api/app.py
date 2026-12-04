@@ -1275,11 +1275,12 @@ def create_app(
                 paper.close()
 
     @app.get("/paper/opportunities")
-    def paper_opportunities() -> dict[str, Any]:
-        """What each horizon's rule saw at the book's last close, and what it did.
+    def paper_opportunities(session: dt.date | None = None) -> dict[str, Any]:
+        """What each horizon's rule saw at a recorded close, and what it did.
 
         Read from what the nightly run recorded (``rule_observations``), never
-        a fresh scan of the market. Without ``--paper`` it is 501 by name.
+        a fresh scan of the market. ``session`` picks any recorded close;
+        without it, the last. Without ``--paper`` it is 501 by name.
         """
         if paper_factory is None:
             raise HTTPException(
@@ -1289,7 +1290,7 @@ def create_app(
         book = paper_factory()
         corpus = corpus_factory() if corpus_factory is not None else None
         try:
-            return opportunities_payload(book, corpus=corpus)
+            return opportunities_payload(book, corpus=corpus, session=session)
         finally:
             for open_session in (book, corpus):
                 if open_session is not None:

@@ -196,3 +196,63 @@ details > summary.opps__dim {
   cursor: pointer;
   margin-bottom: var(--s-2);
 }
+
+/* Which close is shown: a picker of every recorded one. */
+.opps__pick {
+  align-items: baseline;
+  display: inline-flex;
+  gap: var(--s-2);
+  margin-right: var(--s-2);
+}
+
+.opps__pick select {
+  font: var(--t-caption);
+}
+
+.opps__earlier {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: var(--t-body);
+  margin: 0 0 var(--s-4);
+  padding: var(--s-2) var(--s-3);
+}
+
+.opps__link {
+  background: none;
+  border: none;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* A stock's recorded trail takes its own line under the row. */
+.opps__trail {
+  align-items: center;
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+}
+
+.opps__bars {
+  flex: none;
+}
+
+.opps__axis {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.opps__bar {
+  fill: var(--ink-3);
+}
+
+.opps__bar.is-signalled {
+  fill: var(--good-ink);
+}
+
+.opps__bar.is-not_considered {
+  fill: none;
+}

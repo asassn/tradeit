@@ -17,24 +17,33 @@ function row(overrides: Partial<OpportunityRow> = {}): OpportunityRow {
     quieter_than: 0.5,
     excluded: null,
     book: null,
+    trail: [],
+    signalled_before: null,
     ...overrides,
   };
 }
 
-function observed(rows: OpportunityRow[]): OpportunityBook {
+function observed(rows: OpportunityRow[], session = "2026-11-27"): OpportunityBook {
   return {
     name: "swing-paper",
     mode: "paper",
     observed: true,
-    session: "2026-11-27",
+    session,
+    latest: session === "2026-11-27",
+    sessions: ["2026-11-27", "2026-11-26", "2026-11-25", "2026-11-24"],
+    record_from: "2026-11-24",
     sessions_behind: 0,
     watched: rows.length,
     rows,
   };
 }
 
-function show(portfolios: OpportunityBook[], status = 200) {
-  const body: OpportunitiesPayload = {
+function show(
+  portfolios: OpportunityBook[] | ((url: string) => OpportunityBook[]),
+  status = 200,
+  entry = "/",
+) {
+  const body = (url: string): OpportunitiesPayload => ({
     available: true,
     rule: {
       fast: 50,
@@ -44,24 +53,23 @@ function show(portfolios: OpportunityBook[], status = 200) {
     },
     caveat: "No strategy here has a proven edge (ADR-0040).",
     horizons: { day: "Not running: needs intraday prices.", retirement: "Not running: no strategy." },
-    portfolios,
-  };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() =>
-      Promise.resolve({
-        ok: status === 200,
-        status,
-        json: () =>
-          Promise.resolve(status === 200 ? body : { detail: "no paper book is attached" }),
-      } as Response),
-    ),
+    portfolios: typeof portfolios === "function" ? portfolios(url) : portfolios,
+  });
+  const fetch = vi.fn((url: string) =>
+    Promise.resolve({
+      ok: status === 200,
+      status,
+      json: () =>
+        Promise.resolve(status === 200 ? body(url) : { detail: "no paper book is attached" }),
+    } as Response),
   );
-  return render(
-    <MemoryRouter>
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <MemoryRouter initialEntries={[entry]}>
       <OpportunitiesView />
     </MemoryRouter>,
   );
+  return fetch;
 }
 
 afterEach(() => {
@@ -74,7 +82,8 @@ describe("OpportunitiesView", () => {
     await waitFor(() => expect(screen.getByText(/No strategy here has a proven edge/)).toBeTruthy());
     expect(screen.getByText("Not running: needs intraday prices.")).toBeTruthy();
     expect(screen.getByText("Not running: no strategy.")).toBeTruthy();
-    expect(screen.getByText(/at the 2026-11-27 close/)).toBeTruthy();
+    expect(screen.getByText("at the close of")).toBeTruthy();
+    expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("2026-11-27");
   });
 
   it("gives a signalled stock its reasons for and against, in words", async () => {
@@ -146,6 +155,76 @@ describe("OpportunitiesView", () => {
     ]);
     await waitFor(() => expect(screen.getByText(/Nothing recorded for swing-paper yet/)).toBeTruthy());
     expect(screen.queryByText(/Closest to a signal/)).toBeNull();
+  });
+
+  it("says from the recorded trail whether a stock is nearing the line", async () => {
+    const trail = [
+      { session: "2026-11-24", group: "below" as const, gap: -0.03 },
+      { session: "2026-11-25", group: "below" as const, gap: -0.02 },
+      { session: "2026-11-26", group: "below" as const, gap: -0.015 },
+      { session: "2026-11-27", group: "below" as const, gap: -0.01 },
+    ];
+    show([observed([row({ trail })])]);
+    await waitFor(() => expect(screen.getByText("CSL")).toBeTruthy());
+    expect(screen.getByText(/Nearer than at the Tue 24 Nov close, when it was 3.0% below/)).toBeTruthy();
+    // The picture carries every reading in words.
+    const bars = screen.getByRole("img", { name: /Recorded closes, oldest first/ });
+    expect(bars.getAttribute("aria-label")).toMatch(/24 Nov: 3.0% below;.*27 Nov: 1.0% below/);
+  });
+
+  it("names how long a stock has been above only as far back as the record goes", async () => {
+    const above = (session: string) => ({ session, group: "above" as const, gap: 0.05 });
+    show([
+      observed([
+        row({
+          group: "above",
+          gap: 0.05,
+          trail: ["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"].map(above),
+          signalled_before: "2026-11-20",
+        }),
+      ]),
+    ]);
+    await waitFor(() => expect(screen.getByText("CSL")).toBeTruthy());
+    expect(
+      screen.getByText(
+        /Above at every recorded close since Tue 24 Nov\. Last signalled at the Fri 20 Nov close/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("reads an earlier close as it stood, and says it is not the latest", async () => {
+    const fetch = show(
+      (url) =>
+        url.includes("session=2026-11-25")
+          ? [observed([row({ group: "signalled", book: { kind: "bought" } })], "2026-11-25")]
+          : [observed([row()])],
+    );
+    await waitFor(() => expect(screen.getByText("Signalled at the last close · 0")).toBeTruthy());
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "2026-11-25" } });
+    await waitFor(() => expect(screen.getByText("Signalled at this close · 1")).toBeTruthy());
+    expect(fetch.mock.calls.at(-1)![0]).toContain("/paper/opportunities?session=2026-11-25");
+    expect(screen.getByText(/An earlier close: what the book held/)).toBeTruthy();
+    expect(screen.getByText("book decided to buy")).toBeTruthy();
+    fireEvent.click(screen.getByText("Go to the latest close"));
+    await waitFor(() => expect(screen.getByText("Signalled at the last close · 0")).toBeTruthy());
+  });
+
+  it("says a close that was not recorded is missing", async () => {
+    show(
+      [
+        {
+          name: "swing-paper",
+          mode: "paper",
+          observed: false,
+          sessions: ["2026-11-27"],
+          note: "no reading is recorded for 2026-11-21. The recorded closes run from 2026-11-24 to 2026-11-27",
+        },
+      ],
+      200,
+      "/?session=2026-11-21",
+    );
+    await waitFor(() => expect(screen.getByText("That close is not recorded")).toBeTruthy());
+    expect(screen.getByText(/No reading is recorded for 2026-11-21/)).toBeTruthy();
   });
 
   it("names the missing flag when no paper book is attached", async () => {

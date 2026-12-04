@@ -591,15 +591,38 @@ export interface OpportunityRow {
   /** Why the rule was not shown this stock at all. */
   excluded: string | null;
   book: OpportunityAction | null;
+  /** Recorded readings up to this close, oldest first, this close last. */
+  trail: OpportunityReading[];
+  /** The last earlier recorded close at which it signalled, if any. */
+  signalled_before: string | null;
+}
+
+export interface OpportunityReading {
+  session: string;
+  group: OpportunityGroup;
+  gap: number | null;
 }
 
 export type OpportunityBook =
-  | { name: string; mode: string; observed: false; note: string }
+  | {
+      name: string;
+      mode: string;
+      observed: false;
+      note: string;
+      /** Present when a close was asked for and not recorded. */
+      sessions?: string[];
+    }
   | {
       name: string;
       mode: string;
       observed: true;
       session: string;
+      /** Whether this is the newest recorded close. */
+      latest: boolean;
+      /** Every recorded close, newest first. */
+      sessions: string[];
+      /** The first recorded close: where every trail starts at the earliest. */
+      record_from: string;
       sessions_behind: number;
       watched: number;
       rows: OpportunityRow[];
@@ -613,7 +636,12 @@ export interface OpportunitiesPayload {
   portfolios: OpportunityBook[];
 }
 
-export const getOpportunities = () => get<OpportunitiesPayload>("/paper/opportunities");
+export const getOpportunities = (session?: string | null) =>
+  get<OpportunitiesPayload>(
+    session
+      ? `/paper/opportunities?session=${encodeURIComponent(session)}`
+      : "/paper/opportunities",
+  );
 
 /* ---- strategies --------------------------------------------------------- */
 

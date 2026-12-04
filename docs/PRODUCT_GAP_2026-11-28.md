@@ -425,3 +425,35 @@ a design to make on purpose, not in passing.
 Measured on the real book, 2026-12-02 against 2026-12-01: equity +$57.76
 (+0.06%) against +0.45% for holding every stock; BCO and FLS bought; HTO and
 KEYS fell back below.
+
+## Addendum, 2026-12-04 — Opportunities has a history (Phase B, item 1 continued)
+
+**What it is.** Opportunities can be read at any close the nightly run
+recorded, picked from the header (`?session=` in the address). An earlier close
+reads as it stood: what the book held is the positions open at that close, not
+today's; a buy shows as decided rather than "buys at the next open"; and the
+page says it is not the latest. Each stock also carries its trail -- a bar per
+recorded close, up to ten, for how far its 50-day average sat from its 200-day
+-- with one line on what the trail shows: nearer the line or further than at
+the first close in it, fell back below at a named close, above since a named
+close or at every recorded close, and the last earlier close at which it
+signalled. A close that was not recorded is said to be missing; it is never
+answered with the nearest one that was. The bars' text alternative carries
+every reading in words.
+
+**Where it starts, and why it is not longer.** The trail is the recorded
+readings and nothing else, so it starts where the record does -- 30 Nov 2026,
+four closes as of today -- and grows one close a night. The rejected
+alternative was to compute the rule over the corpus's price history and show
+years at once. That is the second implementation of the rule the screen's
+design refused (`tradeit.opportunity.screen`), and a trail mixing recomputed
+closes with recorded ones could not say which the deciding rule actually held.
+"Above at every recorded close since 30 Nov" is the honest form of "above for
+months" until the record is long enough to say more.
+
+**In passing.** The screen's caveat said "145 research trials" while the ledger
+read 146. It no longer carries the count, which belongs to the ledger.
+
+Measured on the real book: at the 1 Dec close it shows BCO and FLS signalled
+and decided, and one stock held then against three now; at 2 Dec, KEYS and HTO
+fell back below at that close; the endpoint answers in about 30 ms.
