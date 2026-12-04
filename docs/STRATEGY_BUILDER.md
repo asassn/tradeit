@@ -449,3 +449,88 @@ which is exactly the outcome this milestone exists to prevent.
 It must follow the multi-timeframe gate because a strategy's timeframe hierarchy
 is part of its definition, and the mandate hierarchies must exist before a
 definition can reference them.
+
+---
+
+## 11. The builder's screens, and what a run costs (designed 2026-12-04)
+
+The rules this section builds on are [ADR-0041](adr/0041-a-builder-run-is-a-registered-trial.md):
+defining is free and measuring is a registered trial; ADR-0040 is checked at
+registration; the ledger is a file reconciled with the scoreboard; a trial is
+identified by its rule rather than its label; definitions are immutable files;
+only what the engines execute is offered; and comparison names no winner. This
+section says what each screen shows and in what order they are built.
+
+### 11.1 The four screens
+
+**Library** -- the Strategies screen as it is, plus two actions on each
+version: *New draft from this* and *Compare with…*. Day and Retirement keep
+saying why nothing serves them.
+
+**Editor** -- one column, phone first. Each field shows the parent's value
+beside the new one, and the `DRAFT → VALIDATED` gate runs on every change, with
+its findings in words under the field they concern.
+
+| field | offered today | why |
+|---|---|---|
+| mandate | swing only | the other two have no execution path (`UNSERVED_HORIZONS`) |
+| entry | moving-average crossover: fast and slow windows | the one family the backtester runs from a definition |
+| direction | long or short | the short side is built (`SHORT_SIDE_DESIGN.md`) |
+| stop | percent below (or above, short) the entry | `stop_pct` |
+| engine settings | shown, not editable | risk, sizing and the stop ladder are risk controls, which live outside a strategy's reach (`ROADMAP.md`); editing them is a later design |
+| patterns, indicators, factor ranks, fundamentals | listed as **not composable yet** | the registries hold them; nothing runs them from a definition (§9 item 7) |
+
+*Save* writes a new version at `DRAFT`, naming its parent and inheriting no
+evidence. It does not commit. A draft identical to an existing version is not
+saved twice; the screen opens the existing one.
+
+**Compare** -- two versions as two columns (stacked on a phone): the
+definition with differing fields marked, the stage and how it was reached, the
+recorded findings with caveats, and the trials registered against each with
+their verdicts. Results sit side by side only from registered trials over the
+same window. No score, no ranking, no "better".
+
+**Register a test** -- the one screen that can spend a trial:
+
+1. *The cost, first.* "This would be trial 147. To count, its result must
+   clear |t| > 2.6633, and registering it raises that bar for every later
+   trial." Computed from the ledger file at the moment the screen opens.
+2. *The new information* it rests on, chosen from the record's open lines --
+   data the corpus does not hold, a different market, the short side. None of
+   them: refused, with ADR-0040's sentence.
+3. *The hypothesis*, one sentence, and what would show it wrong.
+4. *The window and criteria*, read-only: the registration protocol's held-out
+   window and the standing pass criteria.
+5. *Register*: writes the pre-registration document and the ledger line. The
+   screen then says what is left -- commit and push both -- and the run
+   button stays refused until the registration is on `origin`.
+
+**Results** (on the version's page) -- each registered trial with its number,
+hypothesis, verdict, the hurdle it faced and the corpus limitations that travel
+with every `research-01` result (`CLAUDE.md`). A failed trial is shown as fully
+as a passed one and is never removable.
+
+### 11.2 Build order
+
+| slice | delivers | spends trials? |
+|---|---|---|
+| **1. Define and compare** | definition files (library moved, digests unchanged), editor, save as draft, compare, ledger file seeded at 146 with the scoreboard reconciliation test, the trial key over the rule, and the cost line of *Register a test* shown on every version | **No** -- nothing in it can run a result |
+| **2. Register and run** | the registration screen, the pushed-registration check, runs in the background through the existing harness, results bound to the ledger line and assessed against the global count | Only when the owner registers one |
+| **3. Compose more** | entry families beyond the crossover, each when the backtester can run it from a definition | No, by itself |
+
+Slice 1 first because it is useful at once and cannot cost anything; slice 2
+because its main gate (ADR-0040) would refuse almost every registration today,
+so it has no user until new information arrives; slice 3 because every family
+it adds needs engine work first.
+
+### 11.3 What the design deliberately leaves out
+
+* **Recording a promotion from the screen.** Promotions keep their citation
+  rule and are recorded in code; a screen for them is a later design.
+* **Editing engine settings.** Risk limits are portfolio controls, not
+  strategy parameters, and must stay out of a strategy's reach.
+* **Optimisation of any kind**: no sweep, no grid, no "try nearby values".
+  That is the search ADR-0040 closed, and a builder that offered it would be
+  the loophole §4 forbids.
+* **The assistant registering trials.** It may draft a registration; the owner
+  registers it.

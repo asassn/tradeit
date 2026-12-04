@@ -457,3 +457,19 @@ read 146. It no longer carries the count, which belongs to the ledger.
 Measured on the real book: at the 1 Dec close it shows BCO and FLS signalled
 and decided, and one stock held then against three now; at 2 Dec, KEYS and HTO
 fell back below at that close; the endpoint answers in about 30 ms.
+
+## Addendum, 2026-12-04 — the strategy builder is designed (Phase B, item 2 continued)
+
+Designed, not built: `STRATEGY_BUILDER.md` §11 and
+[ADR-0041](adr/0041-a-builder-run-is-a-registered-trial.md). The design turns
+on one fact: **measuring a definition is a trial**, so the builder's test
+button is a registration, made before the run, with its cost shown first ("this
+would be trial 147; it must clear |t| > 2.6633"). Defining, editing and
+comparing are free and come first (slice 1). Registering and running come
+second, and ADR-0040 means they would refuse almost every registration today.
+
+Two defects found while designing, both in how trials would be counted rather
+than in any result: the global count of 146 exists only in the scoreboard's
+prose, and a trial's identity in code covers the engine settings but not the
+entry rule, so two different rules could count as one trial. Slice 1 fixes
+both before anything can run.
