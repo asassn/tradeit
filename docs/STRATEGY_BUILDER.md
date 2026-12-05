@@ -563,3 +563,9 @@ cannot enter short, so it is not offered (ADR-0041 corrections). The library
 is pinned to the files rather than loaded from them, keeping the dashboard's
 writes off the decision path. A trial's identity over the rule is
 `rule_trial_key`, beside the unchanged `trial_key`.
+
+**Slice 2 is held** (the owner, 2026-12-04: *"Yes, hold it"*). Registering and
+running tests from the screen waits until new information arrives -- data the
+corpus does not hold, a different market, or a new short-side rule -- because
+until then ADR-0040 would refuse almost every registration it could make.
+Nothing in slice 1 depends on it.
