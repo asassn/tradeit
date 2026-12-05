@@ -483,3 +483,28 @@ version at Draft with its reason, as a file that is committed only when the owne
 The comparison marks what differs and ranks nothing. Every strategy says what
 a test would cost (trial 147, |t| > 2.6633), and **nothing on these screens can
 run one**. Details: `STRATEGY_BUILDER.md` §11.4.
+
+## Addendum, 2026-12-04 — the stock page says what each horizon makes of it (Phase A, item 3)
+
+**What it is.** Above the research tabs, each stock's page now has the three
+horizons side by side. Day and Retirement say why they have nothing, in the
+system's own words. Swing gives the rule's reading of the stock at the last
+close in one sentence -- signalled, no signal and how far below, already
+above, not considered and why, or **not watched**, which is a fact about the
+book's universe of 195 rather than a reading -- with its recorded trail, the
+evidence for and against, what the paper book holds or did, and a link to Ask
+for that close. The unproven-rule caveat sits inside the Swing box.
+
+**One reading, not two.** The Swing box is Opportunities' own row for the
+stock (`stock_reading`), filtered rather than recomputed, so the screener, the
+stock page and Ask cannot disagree; a test asserts the row is identical. The
+trail chart and the for-and-against wording moved into shared code
+(`components/Trail.tsx`, `forAndAgainst`) for the same reason.
+
+**Fixed in passing.** The research tabs' row was 474 px wide on a 375 px
+phone and pushed the whole page sideways; it now scrolls on its own.
+
+Measured on the real book: CSL reads "already 2.3% above the 200-day", held
+15 shares since 30 Nov with a stop at $381.26, and Ask says the same; ELME
+reads "not considered: no bar on 19 sessions after the corpus ends"; a stock
+outside the universe reads "not watched". The endpoint answers in about 35 ms.

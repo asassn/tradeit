@@ -63,7 +63,7 @@ from tradeit.api.filings_route import filings_payload
 from tradeit.api.forward_route import forward_payload
 from tradeit.api.freshness import due_sessions_after
 from tradeit.api.fundamentals_route import fundamentals_payload
-from tradeit.api.opportunities_route import opportunities_payload
+from tradeit.api.opportunities_route import opportunities_payload, stock_reading
 from tradeit.api.page import PAGE
 from tradeit.api.paper_route import holding_payload, paper_payload
 from tradeit.api.plan_route import plan_payload
@@ -1439,7 +1439,7 @@ def create_app(
 
     @app.get("/paper/securities/{security_id}")
     def paper_holding(security_id: int) -> dict[str, Any]:
-        """What the paper book has done with one stock, for its page.
+        """What the paper book has done with one stock, and what each horizon says.
 
         Without ``--paper`` it is 501 and the page leaves the strip out with
         its reason, rather than showing a stock the book never touched.
@@ -1450,11 +1450,19 @@ def create_app(
                 detail="no paper book is attached; start with --paper",
             )
         book = paper_factory()
+        corpus = corpus_factory() if corpus_factory is not None else None
         try:
-            return holding_payload(book, security_id)
+            # Beside what the book did: what each horizon's rule says about the
+            # stock, read from the same row Opportunities shows.
+            return {
+                **holding_payload(book, security_id),
+                "horizons": stock_reading(book, instrument_id=security_id, corpus=corpus),
+            }
         finally:
-            book.rollback()
-            book.close()
+            for open_session in (book, corpus):
+                if open_session is not None:
+                    open_session.rollback()
+                    open_session.close()
 
     # Mounted LAST, deliberately: a static mount matches greedily, and
     # mounting it before the routes above would have `/runs` serve a 404 from

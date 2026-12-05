@@ -29,6 +29,22 @@
   border-bottom-color: var(--accent);
 }
 
+/* Five tabs are wider than a phone (measured 474px at 375 on 2026-12-04), and
+   the row pushed the whole page sideways. On a phone it scrolls on its own. */
+@media (max-width: 640px) {
+  .tabs {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .tabs__tab {
+    flex: none;
+    margin-bottom: 0;
+    white-space: nowrap;
+  }
+}
+
 .val__gaps {
   display: flex;
   flex-direction: column;

@@ -1,14 +1,23 @@
+/**
+ * The stock page's horizons. Three columns on a wide screen with Swing, the
+ * one that runs, widest; one column on a phone, Day and Retirement first and
+ * last so the order matches every other screen.
+ */
 .stockctx {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
   margin-bottom: var(--s-4);
 }
 
 .stockctx__horizons {
+  align-items: start;
   display: grid;
   gap: var(--s-2);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 1fr);
+}
+
+@media (max-width: 900px) {
+  .stockctx__horizons {
+    grid-template-columns: 1fr;
+  }
 }
 
 .stockctx__cell {
@@ -19,6 +28,11 @@
   padding: var(--s-2) var(--s-3);
 }
 
+.stockctx__cell--on {
+  border-color: var(--line-strong);
+  padding: var(--s-3);
+}
+
 .stockctx__label {
   color: var(--ink-2);
   font: var(--t-micro);
@@ -27,13 +41,56 @@
   text-transform: uppercase;
 }
 
-.stockctx__dim {
+.stockctx__dim,
+.stockctx__when,
+.stockctx__caveat {
   color: var(--ink-2);
   font: var(--t-caption);
+  margin: 0;
+}
+
+.stockctx__caveat {
+  color: var(--serious-ink);
+  margin-top: var(--s-3);
+}
+
+.stockctx__swing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.stockctx__swing p {
+  margin: 0;
+}
+
+.stockctx__status {
+  font: var(--t-body-strong);
+}
+
+.stockctx__pros {
+  display: grid;
+  gap: var(--s-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 @media (max-width: 640px) {
-  .stockctx__horizons {
+  .stockctx__pros {
     grid-template-columns: 1fr;
   }
+}
+
+.stockctx__reasons {
+  margin: 0;
+  padding-left: var(--s-4);
+}
+
+.stockctx__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+}
+
+.stockctx__links a {
+  color: var(--ink);
 }

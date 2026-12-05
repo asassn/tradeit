@@ -13,8 +13,8 @@ import {
   type OpportunityRow,
 } from "@/lib/api";
 import { sessionDay } from "@/lib/dates";
-import { READING_WORD, gapText, trailText, volatility } from "@/lib/opportunities";
-import { reasonsText } from "@/lib/reasons";
+import { forAndAgainst, gapText, volatility } from "@/lib/opportunities";
+import { Trail } from "@/components/Trail";
 import { useAsync } from "@/lib/useAsync";
 import "./OpportunitiesView.css";
 
@@ -253,16 +253,7 @@ function Candidate({
   from: string;
   latest: boolean;
 }) {
-  const forIt = [
-    `The rule's buy signal: the ${rule.fast}-day average crossed above the ${rule.slow}-day.`,
-  ];
-  const against: string[] = [];
-  const vol = volatility(row);
-  if (vol) (vol.good ? forIt : against).push(vol.text);
-  if (row.book?.kind === "refused") {
-    against.push(`The book refused it: ${reasonsText(row.book.reasons).toLowerCase()}.`);
-  }
-  if (!row.printed) against.push("No price at this close; the averages are from an earlier one.");
+  const { forIt, against } = forAndAgainst(row, rule);
   return (
     <div className="opps__card">
       <div className="opps__head">
@@ -335,67 +326,6 @@ function Ticker({ row }: { row: OpportunityRow }) {
     <Link className="opps__ticker" to={`/securities/${row.instrument_id}`}>
       {row.ticker ?? `#${row.instrument_id}`}
     </Link>
-  );
-}
-
-/**
- * The stock's recorded trail: a bar per close for how far its short average
- * sat from its long one, and a line saying what the trail shows. The bars are
- * scaled to the stock's own largest gap in the trail, so they show its path
- * to the line, not a size to compare across stocks; the label carries every
- * reading in words for anyone not reading the picture.
- */
-function Trail({ row, from }: { row: OpportunityRow; from: string }) {
-  const text = trailText(row, from);
-  const trail = row.trail;
-  const drawn = trail.length > 1;
-  if (!text && !drawn) return null;
-  const biggest = Math.max(...trail.map((t) => Math.abs(t.gap ?? 0)), 1e-9);
-  const W = 9;
-  const H = 24;
-  const label = trail
-    .map(
-      (t) =>
-        `${sessionDay(t.session, false)}: ${
-          t.group === "not_considered" || t.gap === null
-            ? READING_WORD[t.group]
-            : Math.abs(t.gap) < 0.0005
-              ? `level${t.group === "signalled" ? ", signalled" : ""}`
-              : `${formatFigure(Math.abs(t.gap), "percent", 1)} ${t.gap >= 0 ? "above" : "below"}${
-                t.group === "signalled" ? ", signalled" : ""
-              }`
-        }`,
-    )
-    .join("; ");
-  return (
-    <div className="opps__trail">
-      {drawn && (
-        <svg
-          className="opps__bars"
-          width={trail.length * W}
-          height={H}
-          viewBox={`0 0 ${trail.length * W} ${H}`}
-          role="img"
-          aria-label={`Recorded closes, oldest first. ${label}.`}
-        >
-          <line x1={0} x2={trail.length * W} y1={H / 2} y2={H / 2} className="opps__axis" />
-          {trail.map((t, i) => {
-            const h = t.gap === null ? 0 : (Math.abs(t.gap) / biggest) * (H / 2 - 1);
-            return (
-              <rect
-                key={t.session}
-                x={i * W + 1}
-                width={W - 2}
-                y={t.gap !== null && t.gap >= 0 ? H / 2 - h : H / 2}
-                height={Math.max(h, 0.5)}
-                className={`opps__bar is-${t.group}`}
-              />
-            );
-          })}
-        </svg>
-      )}
-      {text && <span className="opps__dim">{text}</span>}
-    </div>
   );
 }
 

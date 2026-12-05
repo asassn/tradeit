@@ -1,6 +1,7 @@
 import { formatFigure } from "@/components/Figure";
 import type { OpportunityGroup, OpportunityRow } from "@/lib/api";
 import { sessionDay } from "@/lib/dates";
+import { reasonsText } from "@/lib/reasons";
 
 /** "2.1% above the 200-day": the rule's own measure, signed in words. */
 export function gapText(gap: number | null, slow: number): string {
@@ -96,3 +97,29 @@ export const READING_WORD: Record<OpportunityGroup, string> = {
   below: "below",
   not_considered: "not considered",
 };
+
+/**
+ * The evidence for and against a stock at one close, in words, from what the
+ * system recorded: the rule's own signal, volatility (the one measured signal
+ * that survives, in both directions), a refusal and its reasons, and a missing
+ * price. Shared by Opportunities and the stock page so the two say the same.
+ */
+export function forAndAgainst(
+  row: OpportunityRow,
+  rule: { fast: number; slow: number },
+): { forIt: string[]; against: string[] } {
+  const forIt: string[] = [];
+  const against: string[] = [];
+  if (row.group === "signalled") {
+    forIt.push(
+      `The rule's buy signal: the ${rule.fast}-day average crossed above the ${rule.slow}-day.`,
+    );
+  }
+  const vol = volatility(row);
+  if (vol) (vol.good ? forIt : against).push(vol.text);
+  if (row.book?.kind === "refused") {
+    against.push(`The book refused it: ${reasonsText(row.book.reasons).toLowerCase()}.`);
+  }
+  if (!row.printed) against.push("No price at this close; the averages are from an earlier one.");
+  return { forIt, against };
+}

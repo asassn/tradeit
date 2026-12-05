@@ -574,10 +574,34 @@ export interface PaperHoldingOf {
   last_refused: { session: string; reasons: string[] } | null;
 }
 
+/** What each horizon says about one stock: Opportunities' own row, filtered. */
+export interface StockHorizons {
+  rule: { fast: number; slow: number; stop_pct: number; text: string };
+  caveat: string;
+  /** Why the horizons without a strategy have nothing to say. */
+  horizons: Record<string, string>;
+  portfolios: (
+    | { name: string; observed: false; note: string }
+    | {
+        name: string;
+        observed: true;
+        session: string;
+        sessions_behind: number;
+        record_from: string;
+        /** How many stocks the rule watches; this one may not be among them. */
+        watched: number;
+        row: OpportunityRow | null;
+      }
+  )[];
+}
+
 export const getPaperHolding = (id: number | string) =>
-  get<{ available: boolean; security_id: number; portfolios: PaperHoldingOf[] }>(
-    `/paper/securities/${id}`,
-  );
+  get<{
+    available: boolean;
+    security_id: number;
+    portfolios: PaperHoldingOf[];
+    horizons: StockHorizons;
+  }>(`/paper/securities/${id}`);
 
 /* ---- opportunities: what each horizon's rule saw ------------------------ */
 

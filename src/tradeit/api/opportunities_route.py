@@ -51,7 +51,7 @@ from tradeit.storage.tables import (
 )
 from tradeit.strategy.library import SWING_BASELINE, UNSERVED_HORIZONS
 
-__all__ = ["HORIZONS", "SWING_RULE", "TRAIL", "opportunities_payload"]
+__all__ = ["HORIZONS", "SWING_RULE", "TRAIL", "opportunities_payload", "stock_reading"]
 
 #: The rule the swing book runs, from its one definition
 #: (``tradeit.strategy.library``), which the nightly run also builds from. Until
@@ -316,4 +316,45 @@ def opportunities_payload(
         "caveat": CAVEAT,
         "horizons": HORIZONS,
         "portfolios": [_book(book, corpus, row, session) for row in portfolios],
+    }
+
+
+def stock_reading(
+    book: Session, *, instrument_id: int, corpus: Session | None = None
+) -> dict[str, Any]:
+    """What each horizon says about one stock, for its page (2026-12-04).
+
+    **Opportunities' own reading, filtered to one row**, not a second
+    computation: the stock page and the screener cannot disagree about where a
+    stock stands, its trail or what the book did with it, because they are the
+    same row. Computing every row to keep one costs about 30 ms on the real
+    book (measured with the endpoint on 2026-12-04).
+
+    A stock the swing rule does not watch gets ``row: None`` beside the size
+    of the universe it does watch -- "not watched" is a fact about the book's
+    universe, and must not read as "below the line" or as a blank.
+    """
+    payload = opportunities_payload(book, corpus=corpus)
+    out: list[dict[str, Any]] = []
+    for p in payload["portfolios"]:
+        if not p["observed"]:
+            out.append({"name": p["name"], "observed": False, "note": p["note"]})
+            continue
+        row = next((r for r in p["rows"] if r["instrument_id"] == instrument_id), None)
+        out.append(
+            {
+                "name": p["name"],
+                "observed": True,
+                "session": p["session"],
+                "sessions_behind": p["sessions_behind"],
+                "record_from": p["record_from"],
+                "watched": p["watched"],
+                "row": row,
+            }
+        )
+    return {
+        "rule": payload["rule"],
+        "caveat": payload["caveat"],
+        "horizons": payload["horizons"],
+        "portfolios": out,
     }

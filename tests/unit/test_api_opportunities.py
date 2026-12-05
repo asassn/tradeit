@@ -204,3 +204,42 @@ def test_the_rule_described_is_the_rule_the_nightly_run_builds() -> None:
     assert "rule = strategy.rule()" in source and "strategy = SWING_BASELINE" in source
     assert (SWING_BASELINE.entry.fast, SWING_BASELINE.entry.slow) == (FAST_SESSIONS, SLOW_SESSIONS)
     assert float(SWING_BASELINE.stop_pct) == STOP_PCT
+
+
+def test_the_stock_page_reads_the_same_row_opportunities_shows(tmp_path: Path) -> None:
+    """One reading, not two: the stock page filters Opportunities' row rather
+    than computing its own, so the two screens cannot disagree."""
+    paper = _book(tmp_path)
+    record = _db(tmp_path / "record.sqlite")[0]
+    client = TestClient(create_app(record, None, None, None, paper))
+    (screen,) = client.get("/paper/opportunities").json()["portfolios"]
+    rows = {r["instrument_id"]: r for r in screen["rows"]}
+    for iid in (2, 3, 5):
+        page = client.get(f"/paper/securities/{iid}").json()
+        (swing,) = page["horizons"]["portfolios"]
+        assert swing["row"] == rows[iid]
+        assert swing["session"] == str(DAY) and swing["watched"] == 7
+        # What the book did is still there, beside it.
+        assert page["portfolios"][0]["name"] == "swing-paper"
+    held = client.get("/paper/securities/5").json()
+    assert held["horizons"]["portfolios"][0]["row"]["book"]["kind"] == "held"
+    assert held["portfolios"][0]["held"] is not None
+
+
+def test_a_stock_the_rule_does_not_watch_says_so(tmp_path: Path) -> None:
+    paper = _book(tmp_path)
+    record = _db(tmp_path / "record.sqlite")[0]
+    page = TestClient(create_app(record, None, None, None, paper)).get("/paper/securities/999")
+    got = page.json()["horizons"]
+    (swing,) = got["portfolios"]
+    assert swing["observed"] is True and swing["row"] is None and swing["watched"] == 7
+    assert set(got["horizons"]) == {"day", "retirement"}
+    assert "ADR-0040" in got["caveat"]
+
+
+def test_a_book_with_no_reading_says_so_on_the_stock_page(tmp_path: Path) -> None:
+    paper = _book(tmp_path, observed=False)
+    record = _db(tmp_path / "record.sqlite")[0]
+    page = TestClient(create_app(record, None, None, None, paper)).get("/paper/securities/3")
+    (swing,) = page.json()["horizons"]["portfolios"]
+    assert swing["observed"] is False and "not recorded" in swing["note"]

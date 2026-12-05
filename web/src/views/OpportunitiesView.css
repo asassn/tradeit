@@ -226,33 +226,3 @@ details > summary.opps__dim {
   padding: 0;
   text-decoration: underline;
 }
-
-/* A stock's recorded trail takes its own line under the row. */
-.opps__trail {
-  align-items: center;
-  display: flex;
-  flex-basis: 100%;
-  flex-wrap: wrap;
-  gap: var(--s-1) var(--s-2);
-}
-
-.opps__bars {
-  flex: none;
-}
-
-.opps__axis {
-  stroke: var(--line-strong);
-  stroke-width: 1;
-}
-
-.opps__bar {
-  fill: var(--ink-3);
-}
-
-.opps__bar.is-signalled {
-  fill: var(--good-ink);
-}
-
-.opps__bar.is-not_considered {
-  fill: none;
-}
