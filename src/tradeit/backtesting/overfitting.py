@@ -53,14 +53,22 @@ import dataclasses
 import datetime as dt
 import math
 import statistics
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 from tradeit.backtesting.base import BacktestResult, BacktestSpec
 from tradeit.reproducibility.versioning import content_hash, short_hash
 
-__all__ = ["EULER_MASCHERONI", "Trial", "TrialLedger", "TrialVerdict", "sharpe_hurdle"]
+__all__ = [
+    "EULER_MASCHERONI",
+    "Trial",
+    "TrialLedger",
+    "TrialVerdict",
+    "rule_trial_key",
+    "sharpe_hurdle",
+]
 
 #: Euler-Mascheroni constant, from the expected maximum of N normal draws.
 EULER_MASCHERONI = 0.5772156649015329
@@ -100,6 +108,27 @@ def trial_key(spec: BacktestSpec) -> str:
             "warmup_sessions": spec.warmup_sessions,
         }
     )
+
+
+def rule_trial_key(spec: BacktestSpec, rule: Mapping[str, Any]) -> str:
+    """The identity of a variation, **including the rule being tested**.
+
+    :func:`trial_key` hashes ``spec.strategy_config_digest``, and every script
+    fills it with the *engine* settings' digest, which does not cover the
+    entry rule (``tradeit.strategy.library``). So a 50/200 crossover and a
+    20/100 one with the same engine settings share a :func:`trial_key`: a
+    parameter search would count as one trial. Harmless while people counted
+    trials by hand in the scoreboard; fatal for a screen that runs them
+    (ADR-0041 decision 4).
+
+    ``rule`` is the definition's parameters **without its name**
+    (:meth:`StrategyDefinition.rule_parameters`): renaming a definition is not
+    a new experiment, changing a parameter always is. :func:`trial_key` is left
+    as it was, so every key a script already computed stays reproducible.
+    """
+    if "name" in rule:
+        raise ValueError("a rule's identity excludes its name; pass rule_parameters()")
+    return content_hash({"spec": trial_key(spec), "rule": dict(rule)})
 
 
 def expected_max_of_normals(trials: int) -> float:

@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "name": "ma_cross_baseline",
+  "version": 2,
+  "digest": "739a8248c506da79301ca29615f551c11b83636430381e3ddd016481e61ff2e8",
+  "parent_digest": "784817cd0b17eb7e208006a746a7f94c2e8b42a61cd43400e7823dbb4038f6d2",
+  "title": "Moving-average baseline",
+  "note": "Version 2 (29 Nov 2026, approved by the owner): the 4-hour timeframe was removed from its engine settings, because the swing horizon does not allow it. The rule reads daily prices only, so nothing it trades changed.",
+  "created_at": "2026-11-29T00:00:00+00:00",
+  "author": "seed, from tradeit.strategy.library",
+  "definition": {
+    "mandate": "swing",
+    "entry": {
+      "kind": "moving_average_cross",
+      "fast": 50,
+      "slow": 200
+    },
+    "stop_pct": "0.08",
+    "engine": {
+      "name": "ma_cross_baseline",
+      "intraday_enabled": [
+        "15m",
+        "1h"
+      ]
+    }
+  }
+}

@@ -473,3 +473,13 @@ than in any result: the global count of 146 exists only in the scoreboard's
 prose, and a trial's identity in code covers the engine settings but not the
 entry rule, so two different rules could count as one trial. Slice 1 fixes
 both before anything can run.
+
+## Addendum, later 2026-12-04 — the builder's first slice is built
+
+Strategies now lists every version of a strategy, and each one can start a
+new draft or be compared with another. The editor changes the two averages
+and the stop, checks them and the first gate as you type, and saves a new
+version at Draft with its reason, as a file that is committed only when the owner chooses.
+The comparison marks what differs and ranks nothing. Every strategy says what
+a test would cost (trial 147, |t| > 2.6633), and **nothing on these screens can
+run one**. Details: `STRATEGY_BUILDER.md` §11.4.

@@ -24,7 +24,20 @@ export class ApiError extends Error {
 }
 
 async function get<T>(path: string): Promise<T> {
-  const response = await fetch(`${BASE}${path}`);
+  return request<T>(path);
+}
+
+/** A write. Only the strategy builder's drafts use it (ADR-0041 decision 5). */
+async function post<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = init ? await fetch(`${BASE}${path}`, init) : await fetch(`${BASE}${path}`);
   if (!response.ok) {
     // A bare "path → 500" was the whole content of the Decisions screen on
     // 2026-11-28. The status stays in the sentence for whoever debugs it.
@@ -692,14 +705,100 @@ export interface Strategy {
   runs_in: StrategyBook[];
 }
 
+/** One version in the definition store, as the builder lists it. */
+export interface StrategyVersion {
+  name: string;
+  version: number;
+  digest: string;
+  parent_digest: string | null;
+  /** What changed from the parent and why, in the author's words. */
+  note: string;
+  created_at: string;
+  author: string;
+  summary: string;
+  state: string;
+  state_label: string;
+  /** The version the nightly run builds from. */
+  runs: boolean;
+  first_gate: { passes: boolean; findings: number };
+  fields: { key: string; label: string; value: string }[];
+  inputs: { fast: number; slow: number; stop_pct: string };
+}
+
+export type TrialCost =
+  | {
+      available: true;
+      recorded: number;
+      next_trial: number;
+      hurdle_now: number;
+      hurdle_next: number;
+      source: string;
+    }
+  | { available: false; note: string };
+
 export interface StrategiesPayload {
   available: boolean;
   strategies: Strategy[];
   unserved: Record<string, string>;
   not_built: string[];
+  store: {
+    attached: boolean;
+    writable: boolean;
+    problems: { file: string; reason: string }[];
+  };
+  /** Every stored version, by strategy name, oldest first. */
+  versions: Record<string, StrategyVersion[]>;
+  trial_cost: TrialCost;
+  not_composable: string[];
 }
 
 export const getStrategies = () => get<StrategiesPayload>("/strategies");
+
+export interface DraftFields {
+  parent: string;
+  fast: number;
+  slow: number;
+  stop_pct: string;
+}
+
+export type DraftCheck =
+  | { ok: false; problems: string[] }
+  | {
+      ok: true;
+      problems: [];
+      digest: string;
+      summary: string;
+      differs: string[];
+      existing: { version: number; digest: string } | null;
+      first_gate: {
+        passes: boolean;
+        findings: { defect: string; subject: string; detail: string }[];
+      };
+    };
+
+export const checkDraft = (draft: DraftFields) => post<DraftCheck>("/strategies/check", draft);
+
+export const saveDraft = (draft: DraftFields & { note: string }) =>
+  post<{ created: boolean; version: StrategyVersion }>("/strategies/drafts", draft);
+
+export interface ComparedVersion extends StrategyVersion {
+  findings: { source: string; recorded: string; text: string; caveat: string | null }[];
+  trials: unknown[];
+}
+
+export type Comparison =
+  | {
+      available: true;
+      a: ComparedVersion;
+      b: ComparedVersion;
+      differs: string[];
+      same_strategy: boolean;
+      results_note: string;
+    }
+  | { available: false; note: string };
+
+export const getComparison = (a: string, b: string) =>
+  get<Comparison>(`/strategies/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
 
 /* ---- ask ---------------------------------------------------------------- */
 

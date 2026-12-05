@@ -49,7 +49,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine, func, select, text
@@ -75,8 +75,15 @@ from tradeit.api.securities_route import (
     SORTS,
     securities_payload,
 )
-from tradeit.api.strategies_route import strategies_payload
+from tradeit.api.strategies_route import (
+    builder_payload,
+    check_draft,
+    compare_versions,
+    save_version,
+    strategies_payload,
+)
 from tradeit.api.valuation_route import search_securities, valuation_payload
+from tradeit.backtesting.ledger_file import DEFAULT_LEDGER
 from tradeit.observability.record import reconstruct
 from tradeit.storage.tables import (
     BacktestRun,
@@ -87,6 +94,7 @@ from tradeit.storage.tables import (
     RunManifest,
     SymbolMapping,
 )
+from tradeit.strategy.store import DEFAULT_ROOT as DEFAULT_STRATEGIES
 
 __all__ = ["STATIC_ROOT", "create_app"]
 
@@ -358,8 +366,18 @@ def create_app(
     forward_dsn: str | None = None,
     declaration: Path | None = None,
     paper_dsn: str | None = None,
+    *,
+    strategies: Path | None = DEFAULT_STRATEGIES,
+    strategies_writable: bool = False,
+    ledger: Path | None = DEFAULT_LEDGER,
 ) -> FastAPI:
     """Build the service over one decision record.
+
+    ``strategies`` is the definition store the builder reads, and writes only
+    when ``strategies_writable`` -- the one thing this service may write, with
+    trial registrations to come (ADR-0041 decision 5). The default is read-only,
+    so a service built in a test or a script cannot write the repository's
+    store by accident.
 
     ``dsn`` is required and has no default. The record and the corpus are
     different databases, and a service that defaulted to the configured DSN
@@ -1260,7 +1278,7 @@ def create_app(
                     open_session.close()
 
     @app.get("/strategies")
-    def strategies() -> dict[str, Any]:
+    def strategies_index() -> dict[str, Any]:
         """Every strategy the system defines: what it does, its stage, its evidence.
 
         Needs nothing attached: the definitions are code. With ``--paper`` it
@@ -1268,11 +1286,50 @@ def create_app(
         """
         paper = paper_factory() if paper_factory is not None else None
         try:
-            return strategies_payload(paper)
+            return {
+                **strategies_payload(paper),
+                **builder_payload(strategies, writable=strategies_writable, ledger=ledger),
+            }
         finally:
             if paper is not None:
                 paper.rollback()
                 paper.close()
+
+    def _store() -> Path:
+        if strategies is None or not strategies.is_dir():
+            raise HTTPException(status_code=501, detail="no strategy store is attached")
+        return strategies
+
+    @app.post("/strategies/check")
+    def strategies_check(body: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
+        """What saving a draft would produce: problems, the gate, what differs. Saves nothing."""
+        return check_draft(_store(), body)
+
+    @app.post("/strategies/drafts")
+    def strategies_save(body: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
+        """Save a draft as a new version at DRAFT. Never overwrites, never commits.
+
+        403 unless the service was started with a writable store, which the
+        dashboard command allows only on loopback.
+        """
+        store = _store()
+        if not strategies_writable:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "drafts cannot be saved: the dashboard was started without "
+                    "--strategies, or bound beyond this machine"
+                ),
+            )
+        try:
+            return save_version(store, body, now=dt.datetime.now(dt.UTC))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/strategies/compare")
+    def strategies_compare(a: str, b: str) -> dict[str, Any]:
+        """Two versions side by side, with no score and no winner."""
+        return compare_versions(_store(), a, b)
 
     @app.get("/paper/opportunities")
     def paper_opportunities(session: dt.date | None = None) -> dict[str, Any]:

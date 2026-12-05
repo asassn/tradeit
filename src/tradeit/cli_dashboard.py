@@ -154,7 +154,33 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
         # next night resume from something the run never decided.
         paper_dsn = f"sqlite:///file:{paper}?mode=ro&uri=true"
 
-    app = create_app(dsn, corpus_dsn, forward_dsn, declaration, paper_dsn)
+    # The one directory this service may write, and only on loopback: a draft
+    # saved from another machine would be a write nobody at this one decided.
+    store: Path | None = None
+    if args.strategies is not None:
+        store = Path(args.strategies).expanduser().resolve()
+        if not store.is_dir():
+            print(f"no strategy store at {store}", file=sys.stderr)
+            return 2
+        if args.host != LOOPBACK:
+            print(
+                "warning: --strategies ignored off loopback; drafts cannot be saved",
+                file=sys.stderr,
+            )
+            store = None
+    app = (
+        create_app(dsn, corpus_dsn, forward_dsn, declaration, paper_dsn)
+        if store is None
+        else create_app(
+            dsn,
+            corpus_dsn,
+            forward_dsn,
+            declaration,
+            paper_dsn,
+            strategies=store,
+            strategies_writable=True,
+        )
+    )
     print(f"reading  : {dsn}")
     print(f"corpus   : {corpus_dsn or 'none -- valuation is disabled'}")
     print(f"forward  : {forward_dsn or 'none -- capture health is disabled'}")
@@ -217,6 +243,16 @@ def add_dashboard_commands(sub: argparse._SubParsersAction) -> None:  # type: ig
             "optional: the paper book the nightly run records "
             "(TradeItData/out/paper_swing.sqlite), opened read-only. The home screen. "
             "Pass --corpus for tickers and --forward for the prices holdings are marked at"
+        ),
+    )
+    parser.add_argument(
+        "--strategies",
+        default=None,
+        help=(
+            "optional: the strategy definition store the builder saves drafts into "
+            "(the repository's strategies/). Without it the store is shown read-only. "
+            "Ignored, with a warning, unless bound to loopback. Drafts are files; "
+            "nothing is committed"
         ),
     )
     parser.add_argument("--host", default=LOOPBACK, help="interface to bind (default: loopback)")

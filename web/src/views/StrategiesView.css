@@ -203,3 +203,166 @@
   color: var(--ink);
   font: var(--t-body-strong);
 }
+
+/* The builder's first slice: the versions a strategy has, newest first. */
+.strat__versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.strat__version {
+  border-top: 1px solid var(--line);
+  padding-top: var(--s-3);
+}
+
+.strat__version:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.strat__version-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+}
+
+.strat__actions {
+  display: flex;
+  flex-wrap: wrap;
+  font: var(--t-body);
+  gap: var(--s-1) var(--s-4);
+  margin-top: var(--s-1);
+}
+
+.strat__actions a {
+  color: var(--ink);
+}
+
+/* The editor: one column on a phone, two fields a row where there is room. */
+.edit__form {
+  display: grid;
+  gap: var(--s-3) var(--s-4);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .edit__form {
+    grid-template-columns: 1fr;
+  }
+}
+
+.edit__field {
+  display: flex;
+  flex-direction: column;
+  font: var(--t-body);
+  gap: var(--s-1);
+}
+
+.edit__field input,
+.edit__field textarea {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: var(--t-body);
+  padding: var(--s-2);
+  width: 100%;
+}
+
+.edit__field--wide,
+.edit__save,
+.edit__saved,
+.edit__form > p {
+  grid-column: 1 / -1;
+}
+
+.edit__verdict {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--s-3);
+}
+
+.edit__save {
+  background: var(--ink);
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--surface);
+  cursor: pointer;
+  font: var(--t-body-strong);
+  justify-self: start;
+  padding: var(--s-2) var(--s-4);
+}
+
+.edit__save:disabled {
+  background: var(--line-strong);
+  cursor: not-allowed;
+}
+
+.edit__fixed div {
+  display: flex;
+  gap: var(--s-3);
+}
+
+.edit__fixed dt {
+  color: var(--ink-3);
+  min-width: 14ch;
+}
+
+.edit__fixed dd {
+  margin: 0;
+}
+
+/* Compare: each field a row, the two values beside it, or under it on a phone. */
+.cmp__rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.cmp__row {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: var(--s-1) var(--s-3);
+  grid-template-columns: 14rem minmax(0, 1fr) minmax(0, 1fr);
+  padding: var(--s-2) 0;
+}
+
+.cmp__row:first-child {
+  border-top: none;
+}
+
+@media (max-width: 640px) {
+  .cmp__row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cmp__row.is-diff .cmp__value {
+  font-weight: 600;
+}
+
+.cmp__label {
+  color: var(--ink-2);
+}
+
+.cmp__flag {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: var(--t-caption);
+  margin-left: var(--s-2);
+  padding: 0 var(--s-1);
+}
+
+.cmp__sides {
+  display: grid;
+  gap: var(--s-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .cmp__sides {
+    grid-template-columns: 1fr;
+  }
+}

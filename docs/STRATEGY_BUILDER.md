@@ -475,7 +475,7 @@ its findings in words under the field they concern.
 |---|---|---|
 | mandate | swing only | the other two have no execution path (`UNSERVED_HORIZONS`) |
 | entry | moving-average crossover: fast and slow windows | the one family the backtester runs from a definition |
-| direction | long or short | the short side is built (`SHORT_SIDE_DESIGN.md`) |
+| direction | long only, shown as not composable | the crossover rule enters long only (ADR-0041 decision 6, corrected 2026-12-04) |
 | stop | percent below (or above, short) the entry | `stop_pct` |
 | engine settings | shown, not editable | risk, sizing and the stop ladder are risk controls, which live outside a strategy's reach (`ROADMAP.md`); editing them is a later design |
 | patterns, indicators, factor ranks, fundamentals | listed as **not composable yet** | the registries hold them; nothing runs them from a definition (§9 item 7) |
@@ -534,3 +534,32 @@ it adds needs engine work first.
   the loophole §4 forbids.
 * **The assistant registering trials.** It may draft a registration; the owner
   registers it.
+
+### 11.4 Slice 1, built (2026-12-04)
+
+**What exists.** `strategies/` holds every version as a file
+(`tradeit.strategy.store`): the swing baseline's versions 1 and 2, pinned to
+the library digest for digest. The Strategies screen lists each strategy's
+versions newest first, with its stage, whether the nightly run uses it, and
+whether it passes the first gate; each version can start a new draft or be
+compared. The editor (`/strategies/new?from=<digest>`) offers the two windows
+and the stop, checks the inputs and the first gate as you type, says whether
+an identical version already exists, and saves a new file at Draft with the
+author's reason; the engine settings and horizon are shown and fixed, and what
+cannot be composed yet is listed. The comparison (`/strategies/compare`) marks
+the differing fields, keeps each version's findings under it, and says that no
+results can be set side by side until registered trials exist. Every strategy
+shows the cost of testing from `docs/research/trials.jsonl`: trial 147, |t| >
+2.6633.
+
+**Where the dashboard may write.** Only `POST /strategies/check` (which saves
+nothing) and `POST /strategies/drafts`, and only when started with
+`--strategies` on loopback; a test on each side lists every write route and
+fails on a new one. The front end's "the read side cannot write" invariant
+was narrowed to those two paths rather than dropped.
+
+**Found while building.** The design offered direction; the crossover rule
+cannot enter short, so it is not offered (ADR-0041 corrections). The library
+is pinned to the files rather than loaded from them, keeping the dashboard's
+writes off the decision path. A trial's identity over the rule is
+`rule_trial_key`, beside the unchanged `trial_key`.

@@ -32,6 +32,8 @@ def _args(**overrides: object) -> argparse.Namespace:
         # never actually receive.
         "declaration": None,
         "paper": None,
+        # The builder's store. None, the real default, shows it read-only.
+        "strategies": None,
         "host": LOOPBACK,
         "port": 8000,
         "log_level": "info",
@@ -279,3 +281,30 @@ def test_the_paper_book_is_opened_read_only(
     factory = served[0]["app"].state.paper_factory
     with factory() as session, pytest.raises(Exception, match="readonly"):
         session.execute(text("create table intruder (x int)"))
+
+
+def _writable(app: Any) -> bool:
+    """Whether the served app would save a draft, asked through its own route."""
+    from fastapi.testclient import TestClient
+
+    return TestClient(app).get("/strategies").json()["store"]["writable"]
+
+
+def test_a_store_makes_drafts_saveable_on_loopback_only(
+    a_record: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    served: list[dict[str, Any]],
+) -> None:
+    """The one directory the service may write, and only from this machine: a
+    draft saved from elsewhere would be a write nobody here decided."""
+    store = tmp_path / "strategies"
+    store.mkdir()
+    assert cmd_dashboard(_args(record=str(a_record), strategies=str(store))) == 0
+    assert _writable(served[-1]["app"]) is True
+    assert cmd_dashboard(_args(record=str(a_record))) == 0
+    assert _writable(served[-1]["app"]) is False
+    assert cmd_dashboard(_args(record=str(a_record), strategies=str(store), host="0.0.0.0")) == 0
+    assert "--strategies ignored off loopback" in capsys.readouterr().err
+    assert _writable(served[-1]["app"]) is False
+    assert cmd_dashboard(_args(record=str(a_record), strategies=str(tmp_path / "nope"))) == 2

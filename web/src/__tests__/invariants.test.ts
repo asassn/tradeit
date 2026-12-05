@@ -22,22 +22,37 @@ function sources(dir: string): string[] {
 
 const FILES = sources(SRC).filter((f) => !f.includes("__tests__"));
 
-describe("the read side cannot write", () => {
-  it("contains no mutating request anywhere", () => {
-    // "A dashboard that can place an order is a trading system with a chart
-    // attached." The service has no write routes by construction; the client
-    // carries the same property rather than relying on nobody adding one.
+describe("the read side cannot write, except a strategy draft", () => {
+  // "A dashboard that can place an order is a trading system with a chart
+  // attached." Until 2026-12-04 this asserted no mutating request at all.
+  // ADR-0041 decision 5 made exactly one exception: the strategy builder saves
+  // draft definition files (and checks one without saving). The invariant
+  // underneath is unchanged -- nothing here can place an order or touch what
+  // trades -- so the test now pins the exception to those two paths, in one
+  // file, rather than dropping the rule.
+  const WRITES = ["/strategies/check", "/strategies/drafts"];
+
+  it("makes mutating requests only from the API client", () => {
     const offenders: string[] = [];
     for (const file of FILES) {
+      if (file.endsWith(join("lib", "api.ts"))) continue;
       const text = readFileSync(file, "utf8");
       if (
         /method:\s*["'`](POST|PUT|PATCH|DELETE)/i.test(text) ||
-        /\.(post|put|patch|delete)\s*\(/.test(text)
+        /\.(post|put|patch|delete)\s*\(/.test(text) ||
+        /\bpost\s*</.test(text)
       ) {
         offenders.push(file);
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("sends a write to the strategy builder's two paths and nowhere else", () => {
+    const api = readFileSync(join(SRC, "lib", "api.ts"), "utf8");
+    expect(api.match(/method:\s*["'`](POST|PUT|PATCH|DELETE)/gi)).toHaveLength(1);
+    const targets = [...api.matchAll(/\bpost<[^>]*>\(\s*["'`]([^"'`]+)/g)].map((m) => m[1]);
+    expect(targets.sort()).toEqual([...WRITES].sort());
   });
 });
 

@@ -11,6 +11,8 @@ import { NotYetView } from "@/views/NotYetView";
 import { AskView } from "@/views/AskView";
 import { OpportunitiesView } from "@/views/OpportunitiesView";
 import { StrategiesView } from "@/views/StrategiesView";
+import { StrategyCompareView } from "@/views/StrategyCompareView";
+import { StrategyEditView } from "@/views/StrategyEditView";
 import { RunsView } from "@/views/RunsView";
 import { WalkForwardView } from "@/views/WalkForwardView";
 import { SecuritiesView } from "@/views/SecuritiesView";
@@ -41,6 +43,8 @@ const router = createHashRouter([
       { path: "plan", element: <PlanView /> },
       { path: "opportunities", element: <OpportunitiesView /> },
       { path: "strategies", element: <StrategiesView /> },
+      { path: "strategies/new", element: <StrategyEditView /> },
+      { path: "strategies/compare", element: <StrategyCompareView /> },
       { path: "ask", element: <AskView /> },
       { path: "securities", element: <SecuritiesView /> },
       { path: "securities/:securityId", element: <SecuritiesView /> },

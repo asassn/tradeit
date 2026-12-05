@@ -284,9 +284,17 @@ def test_a_truncated_page_reports_the_total(record: str) -> None:
     assert body["total"] == 3, "the page's length was reported as the run's total"
 
 
-def test_the_service_has_no_write_routes() -> None:
+def test_the_service_writes_nothing_but_strategy_drafts() -> None:
     """No trading authority. A dashboard that can place an order is a trading
-    system with a chart attached."""
+    system with a chart attached.
+
+    Until 2026-12-04 this asserted no write route at all. ADR-0041 decision 5
+    made exactly one exception, the strategy builder: ``/strategies/check``
+    (which saves nothing) and ``/strategies/drafts`` (a draft definition file,
+    off the decision path). The invariant underneath is unchanged -- nothing
+    here can place an order or touch what trades -- so every non-GET route is
+    listed by path, and a new one fails until an ADR decides otherwise.
+    """
     import tempfile
     from pathlib import Path
 
@@ -294,8 +302,13 @@ def test_the_service_has_no_write_routes() -> None:
         path = Path(tmp) / "r.sqlite"
         Base.metadata.create_all(create_engine(f"sqlite:///{path}", future=True))
         app = create_app(f"sqlite:///{path}")
-    methods = {method for route in app.routes for method in getattr(route, "methods", set())}
-    assert methods <= {"GET", "HEAD"}, f"the read side exposes {methods - {'GET', 'HEAD'}}"
+    writes = sorted(
+        (method, getattr(route, "path", ""))
+        for route in app.routes
+        for method in getattr(route, "methods", set())
+        if method not in {"GET", "HEAD"}
+    )
+    assert writes == [("POST", "/strategies/check"), ("POST", "/strategies/drafts")], writes
 
 
 def test_the_session_is_rolled_back_so_a_route_could_not_persist(record: str) -> None:

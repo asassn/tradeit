@@ -116,6 +116,15 @@ or pushes; a person does, and a run refuses until its registration is on
 on 2026-11-28 because nothing created definitions without code, and said the
 choice ended when the builder arrived. This is that point.
 
+> **Correction, 2026-12-04, found while building slice 1.** The library's
+> versions *are* files in the store, but **the library is not loaded from
+> them**: the nightly run still builds from `tradeit.strategy.library`, and
+> `tests/unit/test_strategy_store.py` pins every library version to its file,
+> digest for digest. Loading the library from the files would have put a
+> directory the dashboard writes on the decision path, so a saved draft could
+> change what trades without anyone deciding it in code. A draft reaches
+> trading only by being written into the library, on purpose.
+
 ### 6. Only what the engines execute is offered
 
 The editor offers the choices a definition can actually be run with, and no
@@ -129,6 +138,13 @@ joins the editor when the backtester can run it from a definition, not before.
 A short definition is expressible because the short side is built
 (`SHORT_SIDE_DESIGN.md`). Direction is written into the digest only when it is
 short, so the two existing long versions keep their digests.
+
+> **Correction, 2026-12-04, found while building slice 1.** The crossover rule
+> (`MovingAverageCross`) enters long only; the short side is built in the
+> sizer, the book and the backtester, but no rule proposes a short from a
+> definition. So by this decision's own test, direction is **not offered**,
+> and the editor lists "going short with this rule" as not composable yet.
+> It joins the editor when a rule can enter short from a definition.
 
 ### 7. Comparison shows evidence side by side and names no winner
 

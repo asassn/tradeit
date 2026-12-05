@@ -1,0 +1,1 @@
+{"first": 1, "last": 146, "kind": "seed", "recorded": "2026-12-03", "source": "docs/SIGNAL_SCOREBOARD.md §61", "note": "Trials 1-146 as the scoreboard counts them. Recorded there, many as batches without their specifications, so they are one seed line here rather than 146 reconstructed rows (ADR-0041 decision 3)."}

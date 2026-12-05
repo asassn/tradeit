@@ -24,6 +24,11 @@ builder's next slice -- but today every definition is code, and a row copied
 from code is a second copy that can drift from it. When the builder writes
 definitions, it writes them there; this module then becomes the seed.
 
+*Since 2026-12-04* the builder writes files, not rows (ADR-0041 decision 5,
+``tradeit.strategy.store``), and this module's versions are in that store too
+-- pinned to it by ``tests/unit/test_strategy_store.py``, **not loaded from
+it**, so nothing the dashboard writes can reach the nightly run.
+
 **The stage is what was recorded, never inferred.** ``promotions`` is the
 lifecycle history (``tradeit.strategy.lifecycle``), replayed through
 :meth:`StrategyVersion.transition` so an illegal or uncited promotion cannot
@@ -151,6 +156,17 @@ class StrategyDefinition:
     @property
     def digest(self) -> str:
         return content_hash(self.parameters())
+
+    def rule_parameters(self) -> dict[str, Any]:
+        """What a trial of this definition tests: everything but its name.
+
+        The trial key's half of the definition (``rule_trial_key``). The digest
+        keeps the name, so two strategies stay distinct versions; a trial
+        drops it, so a renamed copy is not a new experiment.
+        """
+        rule = self.parameters()
+        del rule["name"]
+        return rule
 
     def version(self) -> StrategyVersion:
         """This version at ``DRAFT``, walked through every recorded promotion.
