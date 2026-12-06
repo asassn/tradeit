@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from tradeit.backtesting.baselines import MovingAverageCross, base_rules
 from tradeit.backtesting.corpus import CorpusSessionData, pairwise_correlations
 from tradeit.core.enums import Bartimeframe, PositionStatus, Side
+from tradeit.core.models import OhlcvBar
 from tradeit.decide.book import IN_FLIGHT_CAVEAT, RecordedBook, open_record, read_book
 from tradeit.decide.declaration import DeclarationError, DeclaredPortfolio
 from tradeit.decide.plan import AVAILABLE_CORPORA, SessionPlan, plan_session
@@ -37,7 +38,7 @@ from tradeit.portfolio.base import PortfolioState, PositionState
 from tradeit.portfolio.cycle import EntryCandidate, PortfolioCycle
 from tradeit.portfolio.mandate import spec as mandate_spec
 from tradeit.portfolio.sizing import RiskBasedSizer
-from tradeit.portfolio.stops import StopContext, StopLadder
+from tradeit.portfolio.stops import AtrTracker, StopContext, StopLadder
 from tradeit.risk.base import RiskRule
 from tradeit.risk.contextual import CorrelationRule, MatrixCorrelationSource
 from tradeit.risk.engine import MostRestrictiveEngine
@@ -346,10 +347,15 @@ def plan_declared(session: Session, declared: DeclaredPortfolio) -> PlanResult:
             f"the last one on or before it is {last}"
         )
 
-    # One ordered walk, stopping at the session being planned.
+    # One ordered walk, stopping at the session being planned. The ATR the
+    # trailing stop reads is advanced in the same walk, as the paper driver
+    # advances it in its replay, so the plan trails by the driver's ATR.
     kept: list[EntryCandidate] = []
+    atr = AtrTracker()
     for day in sessions:
         bars = data.bars(day)
+        atr.apply_splits(data.splits_on(day))
+        atr.observe(bars)
         candidates = [c for c in data.candidates(day) if c.instrument_id in bars]
         if day == declared.as_of:
             kept = candidates
@@ -422,9 +428,9 @@ def plan_declared(session: Session, declared: DeclaredPortfolio) -> PlanResult:
             )
 
     if book is not None:
-        portfolio, contexts = _from_book(declared, book, marks)
+        portfolio, contexts = _from_book(declared, book, marks, bars, atr)
     else:
-        portfolio, contexts = _from_declaration(declared, resolved, marks, highs)
+        portfolio, contexts = _from_declaration(declared, resolved, marks, highs, atr)
     return _plan(
         declared,
         data=data,
@@ -446,6 +452,7 @@ def _from_declaration(
     resolved: dict[str, int],
     marks: dict[int, Decimal],
     highs: dict[int, Decimal],
+    atr: AtrTracker,
 ) -> tuple[PortfolioState, dict[int, StopContext]]:
     if declared.cash is None or declared.equity is None:  # pragma: no cover - __post_init__
         raise DeclarationError(f"{declared.mandate}: equity and cash are required")
@@ -482,15 +489,13 @@ def _from_declaration(
             # An approximation, and stated as one: the true high since entry
             # needs the whole holding period, which a declaration does not
             # carry. `EventDrivenEngine` tracks it exactly from its own lots.
-            # Understating it only ever keeps a trailing stop lower, and the
-            # trailing rung is reported unarmed anyway for want of an ATR.
+            # Understating it only ever keeps a trailing stop lower: the trail
+            # hangs below this high, and a stop never moves down.
             high_since_entry=max(highs[p.instrument_id], p.average_entry_price),
             sessions_held=held_sessions[p.instrument_id],
             partial_profit_taken=False,
-            # None, deliberately, and reported as an absent control: the
-            # ladder's trailing rung engages only on ATR, and this path has
-            # none to give it.
-            atr=None,
+            # Until 2026-12-05 None, and reported as an absent control.
+            atr=atr.atr(p.instrument_id),
         )
         for p in portfolio.open_positions
     }
@@ -557,14 +562,22 @@ def _require_next_session(
 
 
 def _from_book(
-    declared: DeclaredPortfolio, book: RecordedBook, marks: dict[int, Decimal]
+    declared: DeclaredPortfolio,
+    book: RecordedBook,
+    marks: dict[int, Decimal],
+    bars: Mapping[int, OhlcvBar],
+    atr: AtrTracker,
 ) -> tuple[PortfolioState, dict[int, StopContext]]:
     """The recorded book, advanced one session exactly as the driver advances it.
 
     `LiveShapedSession.run_session` marks every holding, increments
-    ``sessions_held`` and raises the high to the close, then decides. The same
-    three steps, in the same order, on the same recorded values — so the stop
-    the plan proposes is the stop the paper session would move to.
+    ``sessions_held``, raises the high to the session's high if it printed, and
+    advances the ATR, then decides. The same steps, in the same order, on the
+    same recorded values — so the stop the plan proposes is the stop the paper
+    session would move to. The ATR agrees to the extent the two walks start
+    together: a declaration's ``warmup_from`` earlier or later than the paper
+    run's changes Wilder's seed, whose weight after a year of sessions is below
+    one part in a hundred million.
     """
     positions = book.state.open_positions
     equity = book.state.cash + sum(
@@ -581,11 +594,16 @@ def _from_book(
     contexts = {
         p.instrument_id: StopContext(
             last_price=marks[p.instrument_id],
-            # The driver raises the high to the CLOSE, not the bar's high.
-            high_since_entry=max(book.ladder[p.instrument_id].highest, marks[p.instrument_id]),
+            # The driver raises the high to the bar's HIGH, on a session the
+            # holding printed (the close, before 2026-12-05).
+            high_since_entry=(
+                max(book.ladder[p.instrument_id].highest, bars[p.instrument_id].high)
+                if p.instrument_id in bars
+                else book.ladder[p.instrument_id].highest
+            ),
             sessions_held=book.ladder[p.instrument_id].sessions_held + 1,
             partial_profit_taken=book.ladder[p.instrument_id].partial_profit_taken,
-            atr=None,
+            atr=atr.atr(p.instrument_id),
         )
         for p in positions
     }

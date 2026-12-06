@@ -53,14 +53,32 @@ flatter every violent day the strategy ever had.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from tradeit.core.enums import ExitReason, PositionStatus, Side
+from tradeit.core.models import OhlcvBar
 from tradeit.portfolio.base import PositionState
 from tradeit.strategy.config import ExitConfig
 
+#: The ladder's ATR period: the platform's declared one
+#: (``IndicatorConfig.atr_period``), asserted equal by a test rather than read
+#: from a config, because the callers that build a ladder hold an
+#: ``ExitConfig`` and nothing else. Rejected: adding a period to
+#: ``ExitConfig``, which would move the digest of every strategy and of every
+#: archived run that cites one.
+ATR_PERIOD = 14
+
+#: Where an ATR is rounded before it reaches a stop. Six places is what the
+#: record stores a price to (``NUMERIC(28, 6)``), so a stop computed here
+#: survives a round trip through it unchanged, and the backtester and the paper
+#: book, which compute it the same way, agree to the last digit.
+ATR_QUANTUM = Decimal("0.000001")
+
 __all__ = [
+    "ATR_PERIOD",
+    "AtrTracker",
     "ExitSignal",
     "StopContext",
     "StopLadder",
@@ -106,6 +124,93 @@ class StopContext:
     partial_profit_taken: bool
     atr: Decimal | None = None
     low_since_entry: Decimal | None = None
+
+
+@dataclass(slots=True)
+class _AtrState:
+    previous_close: float
+    #: True ranges collected until there are ``period`` of them to seed with.
+    seed: list[float] = field(default_factory=list)
+    value: float | None = None
+
+
+@dataclass(slots=True)
+class AtrTracker:
+    """Wilder's average true range for every security it is shown, a session at a time.
+
+    **Why this exists.** The ladder's trailing rung engages only when a stop
+    context carries an ATR, and until 2026-12-05 no caller ever supplied one —
+    not the backtester, not the paper book, not the plan — so no trailing stop
+    ever ran on this platform (``docs/PROPOSAL_TRAILING_STOP_2026-12-05.md``,
+    approved by the owner that day). One tracker, fed the same way by all three,
+    so they cannot drift apart again.
+
+    **Point in time.** :meth:`observe` takes one session's bars, and the value
+    after it uses those bars and none later: the ATR a decision at a close sees
+    is the one that close revealed.
+
+    **Every security that prints, not only holdings.** A tracker started at the
+    entry would be cold for the first ``period`` sessions of every position, and
+    the trail would be absent exactly when nobody could see why.
+
+    **Splits restate it.** :meth:`apply_splits` divides the previous close and
+    the average by the ratio before the post-split bar arrives, as the
+    holdings' own prices are restated; otherwise a two-for-one reads as a
+    session with a 50% range and the trail jumps away from the price.
+
+    The arithmetic is :func:`tradeit.analytics.kernels.atr`, incrementally: the
+    first bar only supplies a previous close, the first value is the mean of
+    ``period`` true ranges, and each later one is Wilder-smoothed. A session a
+    security does not print is skipped, as the kernel skips a missing row. A
+    test holds the two equal.
+    """
+
+    period: int = ATR_PERIOD
+    _state: dict[int, _AtrState] = field(default_factory=dict)
+
+    def observe(self, bars: Mapping[int, OhlcvBar]) -> None:
+        """Advance every security that printed this session."""
+        period = self.period
+        for instrument_id, bar in bars.items():
+            close = float(bar.close)
+            state = self._state.get(instrument_id)
+            if state is None:
+                self._state[instrument_id] = _AtrState(previous_close=close)
+                continue
+            high, low, previous = float(bar.high), float(bar.low), state.previous_close
+            true_range = max(high - low, abs(high - previous), abs(low - previous))
+            state.previous_close = close
+            if state.value is None:
+                state.seed.append(true_range)
+                if len(state.seed) == period:
+                    state.value = sum(state.seed) / period
+                    state.seed.clear()
+            else:
+                state.value = (state.value * (period - 1) + true_range) / period
+
+    def apply_splits(self, ratios: Mapping[int, Decimal]) -> None:
+        """Restate to the post-split share basis. Before the session's bars."""
+        for instrument_id, ratio in ratios.items():
+            state = self._state.get(instrument_id)
+            if state is None or ratio <= 0:
+                continue
+            factor = float(ratio)
+            state.previous_close /= factor
+            state.seed = [value / factor for value in state.seed]
+            if state.value is not None:
+                state.value /= factor
+
+    def atr(self, instrument_id: int) -> Decimal | None:
+        """The ATR as of the last session observed, or None until it is warm.
+
+        None is what the ladder already reads as "do not trail": a security
+        with fewer than ``period`` true ranges behind it has no measured range
+        to trail by, and inventing one would move a stop on a guess.
+        """
+        state = self._state.get(instrument_id)
+        if state is None or state.value is None:
+            return None
+        return Decimal(repr(state.value)).quantize(ATR_QUANTUM)
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,10 +352,9 @@ class StopLadder:
             return self._time_stop(position, context)
 
         if (context.last_price <= current_stop) if long else (context.last_price >= current_stop):
-            trailed = (current_stop > initial_stop) if long else (current_stop < initial_stop)
             return ExitSignal(
                 instrument_id=position.instrument_id,
-                reason=ExitReason.TRAILING_STOP if trailed else ExitReason.STOP_LOSS,
+                reason=self._stop_reason(position, current_stop, initial_stop),
                 fraction=Decimal(1),
                 detail=(
                     f"price {context.last_price} at or {'below' if long else 'above'} "
@@ -286,6 +390,26 @@ class StopLadder:
             )
 
         return None
+
+    @staticmethod
+    def _stop_reason(
+        position: PositionState, current_stop: Decimal, initial_stop: Decimal
+    ) -> ExitReason:
+        """Which rung the stop that was hit stood on, read from where it sits.
+
+        Past the entry price, it trailed; moved from the initial stop but not
+        past entry, it is the breakeven stop; otherwise the initial stop. Until
+        2026-12-05 the middle case was labelled a trailing stop, and since no
+        trail had ever run, **every exit the record calls ``trailing_stop``
+        before then was a breakeven exit** (``SIGNAL_SCOREBOARD.md`` §38).
+        """
+        sign = position.sign
+        entry = position.average_entry_price
+        if sign * (current_stop - entry) > 0:
+            return ExitReason.TRAILING_STOP
+        if sign * (current_stop - initial_stop) > 0:
+            return ExitReason.BREAKEVEN_STOP
+        return ExitReason.STOP_LOSS
 
     def _time_stop(self, position: PositionState, context: StopContext) -> ExitSignal | None:
         if self.config.time_stop_sessions is None or (

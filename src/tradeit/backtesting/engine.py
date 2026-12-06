@@ -96,7 +96,7 @@ from tradeit.execution.base import (
 from tradeit.observability.base import DecisionRecorder, NullRecorder, RecordedDecision
 from tradeit.portfolio.base import PortfolioState, PositionState, entry_side
 from tradeit.portfolio.cycle import CyclePlan, EntryCandidate, PortfolioCycle
-from tradeit.portfolio.stops import ExitSignal, StopContext
+from tradeit.portfolio.stops import AtrTracker, ExitSignal, StopContext
 from tradeit.reproducibility.versioning import RunManifest
 
 __all__ = ["EventDrivenEngine", "SessionData"]
@@ -324,6 +324,8 @@ class EventDrivenEngine:
         percentage of the account, and the split did not change it.
         """
         ratios = self.data.splits_on(session_date)
+        # The ATR is restated with the holdings, before the post-split bar.
+        state.atr.apply_splits(ratios)
         for instrument_id, ratio in ratios.items():
             if ratio <= 0:
                 continue
@@ -419,6 +421,9 @@ class EventDrivenEngine:
                     state.cash -= fee
             else:
                 lot.observe_silence()
+        # Every security that printed, not only holdings: a position must find
+        # its ATR already warm on the day it is opened (`AtrTracker`).
+        state.atr.observe(bars)
         state.mark(bars, session_date)
 
     def _expire_delisted(self, state: _RunState, session_date: dt.date) -> None:
@@ -563,7 +568,11 @@ class EventDrivenEngine:
             high_since_entry=lot.highest,
             sessions_held=lot.sessions_held,
             partial_profit_taken=lot.partial_profit_taken,
-            atr=None,
+            # Until 2026-12-05 this was `atr=None`, so the ladder's trailing
+            # rung never engaged in any backtest: every result before then ran
+            # with the initial and breakeven stops only, whatever the strategy
+            # declared (docs/PROPOSAL_TRAILING_STOP_2026-12-05.md).
+            atr=state.atr.atr(position.instrument_id),
             low_since_entry=lot.lowest if lot.side is Side.SHORT else None,
         )
 
@@ -688,6 +697,8 @@ class _RunState:
     trades: list[BacktestTrade] = field(default_factory=list)
     curve: list[tuple[dt.date, Decimal]] = field(default_factory=list)
     last_prices: dict[int, Decimal] = field(default_factory=dict)
+    #: The ladder's ATR for every security seen, advanced at each mark.
+    atr: AtrTracker = field(default_factory=AtrTracker)
     warnings: list[str] = field(default_factory=list)
     caveats: list[str] = field(default_factory=list)
     #: Entries whose fill gapped through their own stop before they opened.

@@ -503,3 +503,27 @@ def test_the_measured_matrix_actually_reaches_the_fit(
     assert len(passed) == result.correlation_pairs, (
         "the coverage reported on screen must be the matrix the fit actually used"
     )
+
+
+def test_a_plan_with_a_warm_holding_reports_the_trailing_stop_armed(
+    db_session: Session, long_corpus: dict[str, int]
+) -> None:
+    """**The guard the trailing-stop proposal asked for** (2026-12-05).
+
+    Until then every production call site built its stop contexts with
+    ``atr=None``, and the plan said so honestly — ``trailing_stop`` under NOT
+    ARMED — on every plan it ever produced. The check measures the wiring, so
+    a future caller that forgets to pass the ATR makes this fail rather than
+    quietly bringing the line back to a screen.
+    """
+    result = plan_declared(
+        db_session,
+        _declared(
+            universe=("WALK", "DRIFT"),
+            warmup_from=LONG_WARM,
+            as_of=LONG_AS_OF,
+            holdings=(_holding("WALK", entry_price=Decimal(100), stop_price=Decimal(92)),),
+        ),
+    )
+
+    assert "trailing_stop" not in {control.name for control in result.plan.absent}

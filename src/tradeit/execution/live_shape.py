@@ -60,7 +60,7 @@ from tradeit.execution.base import Fill, OrderRequest
 from tradeit.execution.service import BrokerExecutionService
 from tradeit.portfolio.base import PortfolioState, PositionState, entry_side
 from tradeit.portfolio.cycle import EntryCandidate, PortfolioCycle
-from tradeit.portfolio.stops import StopContext
+from tradeit.portfolio.stops import AtrTracker, StopContext
 from tradeit.risk.engine import SIZER_RULE_NAME
 
 __all__ = [
@@ -297,6 +297,14 @@ class LiveShapedSession:
     #: fraction of the fill price, decided for no trade -- and R is wrong for
     #: the life of the position.
     pending_stops: dict[int, Decimal] = field(default_factory=dict)
+    #: The ladder's ATR, for every security this driver has been shown.
+    #:
+    #: **Rebuilt by replay, never stored**: a resumed run walks every session
+    #: from its warm-up through :meth:`observe_without_deciding`, as it walks
+    #: them through the signal, so the ATR a restarted book trails by is the one
+    #: an uninterrupted book would have. Storing it instead would need a column
+    #: per security and could only drift from the bars it summarises.
+    atr: AtrTracker = field(default_factory=AtrTracker)
 
     def __post_init__(self) -> None:
         self._cash = self.initial_capital
@@ -427,6 +435,18 @@ class LiveShapedSession:
 
     # -- one session ---------------------------------------------------------
 
+    def observe_without_deciding(
+        self, bars: Mapping[int, OhlcvBar], splits: Mapping[int, Decimal] | None = None
+    ) -> None:
+        """Show the ATR a session the book does not trade: warm-up and replay.
+
+        Touches nothing else. The book's own state comes from the record, and a
+        replayed session that moved a lot would be a second, unrecorded session.
+        """
+        if splits:
+            self.atr.apply_splits(splits)
+        self.atr.observe(bars)
+
     def run_session(
         self,
         session_date: dt.date,
@@ -450,6 +470,7 @@ class LiveShapedSession:
         if splits:
             self.broker.apply_splits(splits)  # type: ignore[attr-defined]
             self._apply_splits(splits)
+            self.atr.apply_splits(splits)
 
         fills = self.broker.advance(session_date, dict(bars))  # type: ignore[attr-defined]
         for fill in fills:
@@ -459,11 +480,17 @@ class LiveShapedSession:
             self._last_prices[instrument_id] = bar.close
         for lot in self._lots.values():
             lot.sessions_held += 1
-            price = self._last_prices.get(lot.instrument_id)
-            if price is not None and price > lot.highest:
-                lot.highest = price
-            if price is not None and lot.lowest is not None and price < lot.lowest:
-                lot.lowest = price
+            # The bar's HIGH, as the backtester and the ladder's own definition
+            # use (`StopContext`): a trail follows the intraday extreme. This
+            # read the close until 2026-12-05, which made no difference while
+            # no trail ran and would have once one did. A session with no print
+            # moves neither extreme.
+            printed = bars.get(lot.instrument_id)
+            if printed is not None and printed.high > lot.highest:
+                lot.highest = printed.high
+            if printed is not None and lot.lowest is not None and printed.low < lot.lowest:
+                lot.lowest = printed.low
+        self.atr.observe(bars)
         # Borrow is account activity, reported by the venue as fills are, and
         # applied the same way: computing it again here would be a second copy
         # of the rate that could drift from the venue's.
@@ -530,6 +557,7 @@ class LiveShapedSession:
                 high_since_entry=lot.highest,
                 sessions_held=lot.sessions_held,
                 partial_profit_taken=lot.partial_profit_taken,
+                atr=self.atr.atr(position.instrument_id),
                 low_since_entry=lot.lowest,
             )
 
@@ -808,5 +836,9 @@ class LiveShapedSession:
                 lot.initial_stop /= ratio
                 lot.current_stop /= ratio
                 lot.highest /= ratio
+                # A short's extreme, restated as the backtester restates it.
+                # Missing until 2026-12-05; no short had been held across a split.
+                if lot.lowest is not None:
+                    lot.lowest /= ratio
             if instrument_id in self._last_prices:
                 self._last_prices[instrument_id] /= ratio

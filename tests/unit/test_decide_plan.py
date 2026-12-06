@@ -333,7 +333,8 @@ def test_the_position_size_rule_absence_tracks_the_engine_not_the_sizer() -> Non
 
 
 def test_the_trailing_stop_is_reported_absent_only_when_no_context_has_an_atr() -> None:
-    """It engages solely on ATR, and both production call sites pass None."""
+    """It engages solely on ATR. Every production call site passed None until
+    2026-12-05; `test_decide_runner` now holds that a warm holding arms it."""
     no_atr = {c.name for c in absent_controls(_cycle(), {9: _context(atr=None)})}
     assert "trailing_stop" in no_atr
 

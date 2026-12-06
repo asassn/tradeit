@@ -76,6 +76,8 @@ SLOW = SWING_BASELINE.entry.slow
 EXIT_WORDS = {
     "stop_loss": "its stop loss was hit",
     "trailing_stop": "its trailing stop was hit",
+    # The breakeven rung, labelled `trailing_stop` until 2026-12-05.
+    "breakeven_stop": "its stop, raised to the price it was bought at, was hit",
     "time_stop": "it reached the longest the strategy holds a position",
     "partial_profit": "the strategy takes part of a profit at that point",
     "target_reached": "it reached its price target",

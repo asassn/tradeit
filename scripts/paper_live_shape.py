@@ -473,6 +473,9 @@ def main() -> int:
         # Nothing here decides: the candidates are discarded.
         for day in already:
             data.candidates(day)
+            # The ATR the trailing stop reads is re-derived the same way, for
+            # the same reason (`LiveShapedSession.atr`).
+            driver.observe_without_deciding(data.bars(day), data.splits_on(day))
         print(f"  replayed {len(already):,} recorded sessions through the signal, deciding nothing")
     elif decide_from is not None:
         warm = [day for day in sessions if day < decide_from]
@@ -481,6 +484,7 @@ def main() -> int:
         # every session in order before its first decision.
         for day in warm:
             data.candidates(day)
+            driver.observe_without_deciding(data.bars(day), data.splits_on(day))
         print(f"  warmed the signal on {len(warm):,} sessions, deciding nothing")
     print(f"\ndriving {len(sessions):,} sessions with the venue as the book ...")
     t0 = time.time()

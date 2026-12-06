@@ -26,7 +26,14 @@ from sqlalchemy.orm import Session, sessionmaker
 from tests.unit.test_decide_runner import AS_OF, WARM, _bars, _declared, _listed, _weekdays
 from tradeit.backtesting.corpus import CorpusSessionData
 from tradeit.cli_decide import _from_flags
-from tradeit.core.enums import PositionStatus, Side, TradingMode
+from tradeit.core.enums import (
+    Bartimeframe,
+    KnowledgeTimeSource,
+    PositionStatus,
+    Side,
+    TradingMode,
+)
+from tradeit.core.models import OhlcvBar
 from tradeit.decide import (
     IN_FLIGHT_CAVEAT,
     BookRef,
@@ -43,6 +50,7 @@ from tradeit.observability.portfolio_record import (
     record_position,
 )
 from tradeit.portfolio.base import PortfolioState, PositionState
+from tradeit.portfolio.stops import AtrTracker
 from tradeit.storage.tables import Base, Order
 
 LAST = dt.date(2024, 2, 29)  # the weekday before AS_OF
@@ -203,8 +211,15 @@ def test_a_partial_profit_already_taken_is_not_taken_again(
     assert [e.reason for e in exits] == ["partial_profit"]
 
 
-def test_the_high_is_raised_to_the_close_not_reset_to_it(tmp_path: Path) -> None:
-    """The recorded high wins when higher; the close wins when it is above it."""
+def test_the_high_is_raised_to_the_sessions_high_not_reset_to_it(tmp_path: Path) -> None:
+    """The recorded high wins when higher; the session's high wins when above it.
+
+    The session's HIGH since 2026-12-05, when the paper driver began following
+    the bar's high as the backtester always had (it read the close before).
+    The invariant is unchanged: the plan raises the high exactly as the driver
+    does, and never resets it. A holding that did not print keeps its recorded
+    high, because no price moved it.
+    """
     position = PositionState(
         position_id=1,
         portfolio_id=7,
@@ -225,7 +240,7 @@ def test_the_high_is_raised_to_the_close_not_reset_to_it(tmp_path: Path) -> None
         positions=(position,),
     )
 
-    def high(recorded: str, close: str) -> Decimal:
+    def high(recorded: str, close: str, *, printed: bool = True) -> Decimal:
         book = type(
             "B",
             (),
@@ -235,11 +250,32 @@ def test_the_high_is_raised_to_the_close_not_reset_to_it(tmp_path: Path) -> None
                 "ladder": {5: LadderState(Decimal(recorded), 3, False)},
             },
         )()
-        _, contexts = _from_book(_declared(), book, {5: Decimal(close)})  # type: ignore[arg-type]
+        stamp = dt.datetime(2024, 2, 29, 20, tzinfo=dt.UTC)
+        bar = OhlcvBar(
+            instrument_id=5,
+            timeframe=Bartimeframe.D1,
+            session_date=stamp.date(),
+            open=Decimal(close),
+            high=Decimal(close) + 2,
+            low=Decimal(close) - 2,
+            close=Decimal(close),
+            volume=Decimal(1_000_000),
+            event_time=stamp,
+            knowledge_time=stamp,
+            knowledge_source=KnowledgeTimeSource.SYNTHETIC,
+        )
+        _, contexts = _from_book(
+            _declared(),
+            book,  # type: ignore[arg-type]
+            {5: Decimal(close)},
+            {5: bar} if printed else {},
+            AtrTracker(),
+        )
         return contexts[5].high_since_entry
 
     assert high("120", "110") == Decimal(120)
-    assert high("105", "110") == Decimal(110)
+    assert high("105", "110") == Decimal(112), "the session's high, not its close"
+    assert high("105", "110", printed=False) == Decimal(105)
 
 
 def test_every_plan_from_a_book_says_what_the_record_cannot_see(

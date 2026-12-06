@@ -23,10 +23,11 @@ TRIALS = 104
 OUT = Path("/Users/ericsasson/Documents/TradeItData/out")
 
 
-def _load(window: str) -> list[dict[str, str]]:
+def _load(window: str, tag: str = "") -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
+    suffix = f"_{tag}" if tag else ""
     for k in range(4):
-        path = OUT / f"stopladder_{window}_s{k}.csv"
+        path = OUT / f"stopladder_{window}_s{k}{suffix}.csv"
         if path.exists():
             with path.open() as handle:
                 rows.extend(csv.DictReader(handle))
@@ -47,7 +48,9 @@ def _diffs(cell: dict[tuple[int, str], dict], field: str) -> list[float]:
 
 
 def main() -> int:
-    rows = _load("primary")
+    # `--tag trail` reads a re-run's files (RERUN_TRAILING_STOP_2026-12-05).
+    tag = sys.argv[sys.argv.index("--tag") + 1] if "--tag" in sys.argv else ""
+    rows = _load("primary", tag)
     primary = _cell(rows, "base", "1.0")
     stress = _cell(rows, "stress", "1.0")
     if len(primary) != 8 or len(stress) != 8:
@@ -108,7 +111,7 @@ def main() -> int:
         ("2010-19, base, recovery 0.0", "primary", "base", "0.0"),
         ("2020-25, base, recovery 1.0 (the data that suggested it)", "diagnostic", "base", "1.0"),
     ):
-        cell = _cell(_load(window), costs_, recovery)
+        cell = _cell(_load(window, tag), costs_, recovery)
         if len(cell) != 8:
             continue
         print(f"  {label}")
@@ -116,12 +119,15 @@ def main() -> int:
             picked = [cell[(s, arm)] for s in sorted({s for s, _ in cell})]
 
             def avg(key: str, rows: list[dict] = picked) -> float:
-                return statistics.mean(float(r[key] or "nan") for r in rows)
+                # `.get`: a result written before 2026-12-05 has no breakeven
+                # column, its breakeven exits being counted as trailing ones.
+                return statistics.mean(float(r.get(key) or "nan") for r in rows)
 
             print(
                 f"    {arm:<7} CAGR {avg('cagr'):>+7.2%}  max DD {avg('max_drawdown'):>7.2%}  "
                 f"Sharpe {avg('sharpe'):>6.2f}  trades {avg('trades'):>5.0f}  "
-                f"stop-loss {avg('stop_loss'):>4.0f}  trailing {avg('trailing_stop'):>4.0f}  "
+                f"stop-loss {avg('stop_loss'):>4.0f}  breakeven {avg('breakeven_stop'):>4.0f}  "
+                f"trailing {avg('trailing_stop'):>4.0f}  "
                 f"partial {avg('partial_profit'):>4.0f}  delisted {avg('delisted_exit'):>3.0f}"
             )
     return 0

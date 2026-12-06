@@ -261,7 +261,10 @@ def test_a_run_stopped_and_restarted_is_one_run(db_session: Session) -> None:
     assert after.cash == before.cash
     assert after.open_positions[0].quantity == before.open_positions[0].quantity
     assert after.open_positions[0].stop_price == before.open_positions[0].stop_price
-    assert second.ladder()[1].highest == high_before == Decimal(120)
+    # 121: the third session's HIGH (`_bar` puts it a dollar over the close).
+    # 120, the close, until 2026-12-05, when the paper book began following
+    # the bar's high as the backtester always had.
+    assert second.ladder()[1].highest == high_before == Decimal(121)
     assert second.ladder()[1].sessions_held == held_before
 
     # And it keeps going: the next session reconciles and decides.
@@ -275,10 +278,10 @@ def test_the_restarted_high_is_the_one_in_force_not_the_entry_price(
 ) -> None:
     """The failure the stored high exists to prevent, stated as a number.
 
-    The entry filled near 100 and the high reached 120. A restart that reset
-    the high to the entry would hand the ladder a trailing stop 20% looser than
-    the one that was in force, and nothing downstream would report it -- the
-    stop would simply never have moved.
+    The entry filled near 100 and the high reached 121 (a close of 120). A
+    restart that reset the high to the entry would hand the ladder a trailing
+    stop 20% looser than the one that was in force, and nothing downstream
+    would report it -- the stop would simply never have moved.
     """
     portfolio_id = _portfolio(db_session)
     first, _ = _run_until_held(db_session, portfolio_id)
@@ -286,7 +289,7 @@ def test_the_restarted_high_is_the_one_in_force_not_the_entry_price(
 
     second = _restart(db_session, portfolio_id)
 
-    assert second.ladder()[1].highest == Decimal(120)
+    assert second.ladder()[1].highest == Decimal(121)
     assert second.ladder()[1].highest > entry
 
 

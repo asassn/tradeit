@@ -90,7 +90,16 @@ WINDOWS = {
     ),
 }
 COSTS = {"base": {}, "stress": {"spread_bps": 15.0, "slippage_bps": 25.0}}
-EXITS = ("stop_loss", "trailing_stop", "partial_profit", "time_stop", "delisted_exit")
+#: `breakeven_stop` from 2026-12-05: before then those exits were counted as
+#: `trailing_stop`, and no trail had ever run (SIGNAL_SCOREBOARD.md §38 note).
+EXITS = (
+    "stop_loss",
+    "breakeven_stop",
+    "trailing_stop",
+    "partial_profit",
+    "time_stop",
+    "delisted_exit",
+)
 COLUMNS = (
     "window",
     "sample",
@@ -132,6 +141,10 @@ def main() -> int:
     ap.add_argument("--window", required=True, choices=sorted(WINDOWS))
     ap.add_argument("--sample", type=int, required=True, choices=range(4))
     ap.add_argument("--pilot", type=int, default=0, help="first N securities; mechanics only")
+    # A re-run writes beside the registered files rather than over them
+    # (`docs/prereg/RERUN_TRAILING_STOP_2026-12-05.md`). Without a tag the name
+    # is the registered one, as it always was.
+    ap.add_argument("--tag", default="", help="suffix for a re-run's file, e.g. trail")
     args = ap.parse_args()
     window = WINDOWS[args.window]
 
@@ -159,7 +172,8 @@ def main() -> int:
     )
     warmup = [d for d in data.sessions(window.warmup_from, window.end) if d < window.start]
 
-    out = OUT / f"stopladder_{args.window}_s{args.sample}.csv"
+    suffix = f"_{args.tag}" if args.tag else ""
+    out = OUT / f"stopladder_{args.window}_s{args.sample}{suffix}.csv"
     if not args.pilot and out.exists():
         print(f"{out} exists; refusing to overwrite a registered run")
         return 2

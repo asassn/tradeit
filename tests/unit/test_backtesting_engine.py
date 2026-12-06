@@ -634,9 +634,12 @@ class TestTheLadderMovesTheStop:
         data = _Script(bars, {days[0]: [_candidate(7, "100", "92")]})
         result = _engine(data, exits=ExitConfig(take_partial_profit_at_r=None)).run(_spec(days=9))
         first_exit = min(result.trades, key=lambda t: t.exit_date)
-        # The stop sat at breakeven, so the break came at 98 -- a trailing-stop
-        # exit -- not at the initial 92 two sessions later.
-        assert first_exit.exit_reason == str(ExitReason.TRAILING_STOP)
+        # The stop sat at breakeven, so the break came at 98 -- a breakeven
+        # exit -- not at the initial 92 two sessions later. This asserted
+        # TRAILING_STOP until 2026-12-05: the label every breakeven exit wore
+        # while no trail had ever run. Eight sessions is too few for an ATR, so
+        # nothing here can trail; the invariant was always "the stop moved".
+        assert first_exit.exit_reason == str(ExitReason.BREAKEVEN_STOP)
         assert first_exit.exit_price > Decimal(92)
 
 

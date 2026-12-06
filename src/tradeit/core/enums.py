@@ -278,6 +278,10 @@ class ExitReason(StrEnum):
 
     STOP_LOSS = "stop_loss"
     TRAILING_STOP = "trailing_stop"
+    #: The stop the ladder raised to the entry price, hit. Recorded as
+    #: ``trailing_stop`` until 2026-12-05, when no trail had ever run, so every
+    #: ``trailing_stop`` in a record written before then means this.
+    BREAKEVEN_STOP = "breakeven_stop"
     TARGET_REACHED = "target_reached"
     TIME_STOP = "time_stop"
     EARNINGS_AVOIDANCE = "earnings_avoidance"
