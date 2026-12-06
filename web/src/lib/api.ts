@@ -889,7 +889,7 @@ export interface ChangeItem {
 }
 
 export interface ChangeGroup {
-  key: "value" | "filled" | "decided" | "refused" | "rule";
+  key: "value" | "filled" | "decided" | "stops" | "refused" | "rule";
   title: string;
   items: ChangeItem[];
 }

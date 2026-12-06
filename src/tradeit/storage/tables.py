@@ -2192,6 +2192,58 @@ class RuleObservation(Base):
     )
 
 
+class StopObservation(Base):
+    """Where each holding's stop stood at a close, and what the ladder read to put it there.
+
+    Written by the paper run beside its decision, one row per holding per
+    decided session, whether or not the stop moved -- so "it did not move" is
+    a recorded fact rather than an absence. ``positions.stop_price`` is the
+    running value and is overwritten every session; this is its history, which
+    until 2026-12-06 nothing kept, so a stop raised tonight could not be told
+    from one raised a week ago.
+
+    **The ladder's own output, not a recomputation.** ``stop_before`` is the
+    stop an exit at this close was judged on, ``stop_after`` the one in force
+    from the next session, and ``rung`` the rung ``stop_after`` stands on
+    (``portfolio.stops.stop_rung``, which also labels exits). ``atr`` is null
+    while the security has too few sessions for one, when no trail can engage.
+    ``extreme`` is the high since entry for a long and the low for a short.
+
+    **Rejected: one journal row per holding per night.** The journal is read as
+    what was decided and refused, and a row per holding per session would bury
+    it; its ``context`` is JSON, where these prices would lose their type.
+    """
+
+    __tablename__ = "stop_observations"
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    portfolio_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolios.id", ondelete="CASCADE"), nullable=False
+    )
+    session_date: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    instrument_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    side: Mapped[str] = mapped_column(String(8), nullable=False)
+    last_price: Mapped[Decimal] = mapped_column(PRICE, nullable=False)
+    extreme: Mapped[Decimal | None] = mapped_column(PRICE)
+    atr: Mapped[Decimal | None] = mapped_column(PRICE)
+    r_multiple: Mapped[float] = mapped_column(Float, nullable=False)
+    entry_price: Mapped[Decimal] = mapped_column(PRICE, nullable=False)
+    initial_stop: Mapped[Decimal] = mapped_column(PRICE, nullable=False)
+    stop_before: Mapped[Decimal] = mapped_column(PRICE, nullable=False)
+    stop_after: Mapped[Decimal] = mapped_column(PRICE, nullable=False)
+    rung: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    sessions_held: Mapped[int] = mapped_column(Integer, nullable=False)
+    exit_reason: Mapped[str | None] = mapped_column(String(32))
+
+    __table_args__ = (
+        UniqueConstraint(
+            "portfolio_id", "session_date", "instrument_id", name="uq_stop_observation"
+        ),
+        Index("ix_stop_observation_instrument", "portfolio_id", "instrument_id", "session_date"),
+    )
+
+
 class ForwardObservation(Base):
     """One symbol asked about on one session, and what came back — including nothing.
 

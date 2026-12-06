@@ -495,6 +495,7 @@ def main() -> int:
     quiet = 0
     opened = updated = closed = 0
     refused = 0
+    stopped = 0
     executions = 0
     observed = 0
     written = 0
@@ -551,7 +552,9 @@ def main() -> int:
                 # What the session turned down, beside what it did. The two
                 # belong to one transaction: a book that recorded the trades
                 # and lost the refusals would look more decisive than it was.
-                refused += record_decision(record, portfolio_id, decision).declined
+                wrote = record_decision(record, portfolio_id, decision)
+                refused += wrote.declined
+                stopped += wrote.stops
             if broker.session_borrow:
                 record_borrow(
                     record,
@@ -622,6 +625,7 @@ def main() -> int:
             f"    declined : {refused:,} candidate(s), each journalled with its reason\n"
             f"    fills    : {executions:,} written against their orders\n"
             f"    watched  : {observed:,} rule observation(s), for Opportunities\n"
+            f"    stops    : {stopped:,} holding-session(s), where each stop stood and why\n"
             f"    peak equity {peak_text}"
         )
         print(

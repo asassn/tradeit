@@ -22,12 +22,18 @@ the record cannot say is returned under ``unknown``, never filled in:
   watched. A stock that read the same at both closes is not a change and is
   not listed.
 
-**What it does not report, and says so.** When each holding's stop moved: the
-book keeps a position's current stop, not its history, so a stop that ratcheted
-tonight is indistinguishable here from one that moved a week ago. Inferring the
-move from the trailing-stop formula would be a second implementation of the
-ladder, which is exactly what the split-fix addendum of
-``PRODUCT_GAP_2026-11-28.md`` found going stale in thirteen scripts.
+* **stops** -- each holding whose stop moved at that close, read from its
+  ``stop_observations`` row: from where, to where, and on which rung, with the
+  high (or a short's low) and the ATR the ladder read. A stop that did not
+  move is not a change and is not listed.
+
+**What it does not report, and says so.** Until 2026-12-06 the book kept each
+position's current stop and not its history, so for a close before its first
+``stop_observations`` row a stop that moved that night cannot be told from one
+that moved a week earlier, and the payload says so. Inferring the move from the
+trailing-stop formula would be a second implementation of the ladder, which is
+exactly what the split-fix addendum of ``PRODUCT_GAP_2026-11-28.md`` found going
+stale in thirteen scripts -- which is why the stops are recorded instead.
 
 **Rejected: diffing the Today payload of two dates.** Today is built for the
 current close (marks, freshness, the latest risk snapshot) and recomputing it
@@ -41,7 +47,7 @@ import datetime as dt
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tradeit.api.ask_route import EXIT_WORDS, STAGE_WORDS
@@ -54,6 +60,7 @@ from tradeit.storage.tables import (
     Portfolio,
     PortfolioSnapshot,
     RuleObservation,
+    StopObservation,
 )
 from tradeit.strategy.library import SWING_BASELINE
 
@@ -64,15 +71,35 @@ GROUPS = {
     "value": "Value",
     "filled": "Traded",
     "decided": "Decided for the next open",
+    "stops": "Stops moved",
     "refused": "Refused",
     "rule": "The rule read differently",
 }
 
 STOPS_NOT_RECORDED = (
-    "When each stop moved is not recorded: the book keeps each holding's current "
-    "stop, not its history, so a stop raised at this close cannot be told from one "
-    "raised earlier. Today shows where each stop stands now."
+    "When each stop moved is not recorded for this close: the book kept each holding's "
+    "current stop but not its history until 6 Dec 2026, so a stop raised at this close "
+    "cannot be told from one raised earlier. Today shows where each stop stands now."
 )
+
+
+def _stop_moved(row: StopObservation) -> str:
+    """One stop's move, in words, from its own recorded row."""
+    long = row.side == "long"
+    verb = "raised" if long else "lowered"
+    head = f"stop {verb} from {_money(row.stop_before)} to {_money(row.stop_after)}"
+    if row.rung == "trailing" and row.extreme is not None:
+        gap = abs(Decimal(str(row.extreme)) - Decimal(str(row.stop_after)))
+        where = "below its high" if long else "above its low"
+        tail = f", trailing {_money(gap)} {where} of {_money(row.extreme)} since entry" + (
+            f" (average daily range {_money(row.atr)})" if row.atr is not None else ""
+        )
+    elif row.rung == "breakeven":
+        tail = ", the price it was " + ("bought" if long else "sold short") + " at"
+    else:
+        tail = ""
+    return f"{head}{tail}, at {row.r_multiple:.2f}R."
+
 
 #: Order sides in words. A long is bought and sold; a short is sold short and
 #: covered (SHORT_SIDE_DESIGN.md §5).
@@ -289,8 +316,27 @@ def session_changes(
             "which stocks it read differently is not known."
         )
 
+    first_stops = book.execute(
+        select(func.min(StopObservation.session_date)).where(StopObservation.portfolio_id == pid)
+    ).scalar_one()
+    stops_recorded = first_stops is not None and first_stops <= day and decision is not None
+    moved = (
+        [
+            row
+            for row in book.execute(
+                select(StopObservation)
+                .where(StopObservation.portfolio_id == pid, StopObservation.session_date == day)
+                .order_by(StopObservation.instrument_id)
+            ).scalars()
+            if row.stop_after != row.stop_before
+        ]
+        if stops_recorded
+        else []
+    )
+
     ids = sorted(
-        {int(f.instrument_id) for f in fills}
+        {int(r.instrument_id) for r in moved}
+        | {int(f.instrument_id) for f in fills}
         | {int(o.instrument_id) for o in decided}
         | {int(j.instrument_id) for j in refusals if j.instrument_id is not None}
         | {iid for iid, _ in rule}
@@ -392,6 +438,17 @@ def session_changes(
             )
         )
 
+    # ---- stops
+    for stop in sorted(moved, key=lambda r: label(int(r.instrument_id))):
+        items.append(
+            _item(
+                "stops",
+                f"{label(int(stop.instrument_id))}: {_stop_moved(stop)}",
+                f"stop observation {stop.id}",
+                int(stop.instrument_id),
+            )
+        )
+
     # ---- refused
     for entry in refusals:
         assert entry.instrument_id is not None
@@ -426,7 +483,8 @@ def session_changes(
             )
         )
 
-    unknown.append(STOPS_NOT_RECORDED)
+    if not stops_recorded and (now.position_count or then.position_count):
+        unknown.append(STOPS_NOT_RECORDED)
     return {
         "available": True,
         "session": str(day),

@@ -508,3 +508,43 @@ Measured on the real book: CSL reads "already 2.3% above the 200-day", held
 15 shares since 30 Nov with a stop at $381.26, and Ask says the same; ELME
 reads "not considered: no bar on 19 sessions after the corpus ends"; a stock
 outside the universe reads "not watched". The endpoint answers in about 35 ms.
+
+## Addendum, 2026-12-06 — the book records where each stop stood, every close
+
+**What it is.** The nightly paper run now writes one `stop_observations` row
+per holding per close (migration `0027`): the stop before and after the
+decision, the rung it stands on (initial, breakeven or trailing), the close,
+the high since entry (a short's low) and the ATR the ladder read, the R
+reached, the ladder's own sentence, and the exit it signalled, if any. A stop
+that did not move gets a row too, so "it held" is recorded rather than absent.
+"Since the last close", on Today and in Ask, now lists each stop that moved
+at that close — from where, to where, on which rung — with the row it came
+from.
+
+**Why now.** `positions.stop_price` is overwritten every session, so a stop
+raised tonight could not be told from one raised last week, and the card said
+so (2026-12-02). Since the trailing stop began to run on 2026-12-05 a stop
+moves on every new high, which made that gap a daily one.
+
+**The ladder's output, not a recomputation.** The rows are built inside the
+paper driver at the moment the ladder's answer is applied, and a test holds
+every row equal to what the ladder was handed and answered. The rung is read
+by `stop_rung`, the same function that now labels a stop exit, so the record
+and the exit label cannot disagree — including on a trailed stop whose trade
+slipped back under the trail trigger, where the ladder *proposes* breakeven
+and the trailed stop stays in force. Rejected: a journal row per holding per
+night, which would bury what was decided and refused, and store prices as
+JSON.
+
+**What a book recorded before it says.** For a close before the book's first
+stop row, the card still says when each stop moved is not recorded; it never
+reports "no stop moved" for a close it cannot see.
+
+**Measured on the real book.** Replayed into a scratch record with the new
+code, the book ends where the recorded one does (same three holdings, entries,
+stops, equity $100,280.80) and writes 11 rows over 30 Nov – 4 Dec: every stop
+on its initial rung, at best 0.43R. The real book's first rows come with the
+next nightly session. Its stored highs since entry were taken from closes
+before 5 Dec (CSL 420.86 against a bar high of 426.55); the trail engages
+only at 1.5R, above every one of them, so a bar high replaces each before it
+can matter.

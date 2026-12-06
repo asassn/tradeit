@@ -128,6 +128,9 @@ RESEARCH01_TABLES = frozenset(
         # a SQLite file built with `create_all`). Listed so its columns and
         # types are checked against `RuleObservation` too.
         "rule_observations",
+        # Added by 0027, as 0024: the paper book's stop history, checked
+        # against `StopObservation` column by column.
+        "stop_observations",
     }
 )
 

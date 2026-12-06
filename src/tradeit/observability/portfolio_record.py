@@ -84,6 +84,7 @@ from tradeit.storage.tables import (
     PortfolioSnapshot,
     Position,
     RiskSnapshot,
+    StopObservation,
 )
 from tradeit.storage.tables import RuleObservation as RuleObservationRow
 
@@ -836,6 +837,8 @@ class DecisionRecord:
     declined: int
     #: Orders sent, each written as an ``entry`` or ``exit`` row with its reason.
     acted: int = 0
+    #: Holdings whose stop was written to ``stop_observations``.
+    stops: int = 0
 
 
 def record_decision(
@@ -860,6 +863,12 @@ def record_decision(
     the decision's own words -- which stop closed a position, which limit
     bound a size. A book written before then has orders with no such row, and
     the Ask screen says the reason was not recorded rather than inventing one.
+
+    **And one ``stop_observations`` row per holding** (since 2026-12-06): where
+    its stop stood before and after this close, and what the ladder read.
+    Written here, in the decision's transaction, because it *is* part of the
+    decision -- a book that recorded the exits and lost the stop moves would
+    say what sold and not why the stop was there.
     """
     if decision.undecided is not None:
         summary = f"decided nothing: {decision.undecided}"
@@ -922,7 +931,30 @@ def record_decision(
             },
             author=DECISION_AUTHOR,
         )
-    return DecisionRecord(declined=len(decision.declined), acted=len(decision.acted))
+    for stop in decision.stops:
+        session.add(
+            StopObservation(
+                portfolio_id=portfolio_id,
+                session_date=decision.session_date,
+                instrument_id=stop.instrument_id,
+                side=stop.side,
+                last_price=stop.last_price,
+                extreme=stop.extreme,
+                atr=stop.atr,
+                r_multiple=float(stop.r_multiple),
+                entry_price=stop.entry_price,
+                initial_stop=stop.initial_stop,
+                stop_before=stop.stop_before,
+                stop_after=stop.stop_after,
+                rung=stop.rung,
+                note=stop.note,
+                sessions_held=stop.sessions_held,
+                exit_reason=stop.exit_reason,
+            )
+        )
+    return DecisionRecord(
+        declined=len(decision.declined), acted=len(decision.acted), stops=len(decision.stops)
+    )
 
 
 def record_borrow(

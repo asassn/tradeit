@@ -1,6 +1,6 @@
 # Data Model
 
-**73 tables are defined** in `src/tradeit/storage/tables.py` and created by
+**74 tables are defined** in `src/tradeit/storage/tables.py` and created by
 `migrations/versions/` — measured from the ORM metadata, not counted by hand.
 The schema has been applied to PostgreSQL 16 and is verified by
 `tests/integration/test_phase2_schema.py`, which includes a drift check
@@ -512,6 +512,7 @@ instead of merely old.
 | `monte_carlo_runs` | A distributional study over a backtest result: percentiles, not a point estimate |
 | `journal_entries` | Why something was done, with the context that made it reasonable at the time |
 | `rule_observations` | What a paper portfolio's entry rule held for every security it watches, per close — the rows of the Opportunities screen, beside the journal's record of what the rule raised |
+| `stop_observations` | Where each paper holding's stop stood at every close — before and after, the rung, and the high and ATR the ladder read — since 2026-12-06; `positions.stop_price` is only the latest |
 | `job_runs` | One attempt at one scheduled job; the source of the trading gate |
 | `data_quality_issues` | Problems detected *across* rows, with whether they block trading and when they were resolved |
 | `system_logs` | Structured operational log, partitioned monthly and dropped by partition |

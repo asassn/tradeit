@@ -3,7 +3,7 @@ import "./Changes.css";
 
 /**
  * What changed at a close, grouped: value, trades, orders for the next open,
- * refusals, and the stocks the rule read differently.
+ * stops that moved, refusals, and the stocks the rule read differently.
  *
  * Shared by Today, which shows it without sources so the morning read stays
  * short, and Ask, which shows the row behind every line. Both render the same

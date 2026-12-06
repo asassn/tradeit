@@ -60,7 +60,7 @@ from tradeit.execution.base import Fill, OrderRequest
 from tradeit.execution.service import BrokerExecutionService
 from tradeit.portfolio.base import PortfolioState, PositionState, entry_side
 from tradeit.portfolio.cycle import EntryCandidate, PortfolioCycle
-from tradeit.portfolio.stops import AtrTracker, StopContext
+from tradeit.portfolio.stops import AtrTracker, StopContext, stop_rung
 from tradeit.risk.engine import SIZER_RULE_NAME
 
 __all__ = [
@@ -71,6 +71,7 @@ __all__ = [
     "Lot",
     "SessionDecision",
     "SessionOutcome",
+    "StopReading",
 ]
 
 
@@ -183,6 +184,55 @@ class Acted:
 
 
 @dataclass(frozen=True, slots=True)
+class StopReading:
+    """Where one holding's stop stood at a close, and what the ladder read to put it there.
+
+    **Recorded because it was being overwritten.** The book keeps each
+    holding's *current* stop on its ``positions`` row and replaces it every
+    session, so until 2026-12-06 a stop raised tonight could not be told from
+    one raised a week ago, and "Since the last close" said so rather than
+    guessing. Inferring the move afterwards from the trailing formula would be
+    a second copy of the ladder; this is the ladder's own output, written down
+    the moment it is applied.
+
+    One per holding the ladder was asked about, whether or not its stop moved:
+    "did not move" is a recorded fact, not an absence.
+    """
+
+    instrument_id: int
+    side: str
+    #: The close the ladder read.
+    last_price: Decimal
+    #: The high since entry for a long, the low for a short: what a trail
+    #: follows. None only for a short whose low was never recorded, which the
+    #: ladder refuses to trail rather than trailing from the high.
+    extreme: Decimal | None
+    #: The ATR the ladder was handed. None while the security has fewer than
+    #: :data:`~tradeit.portfolio.stops.ATR_PERIOD` sessions, when no trail can
+    #: engage.
+    atr: Decimal | None
+    #: Profit in units of the initial risk, at ``last_price``.
+    r_multiple: Decimal
+    entry_price: Decimal
+    initial_stop: Decimal
+    #: The stop in force during this session: the one an exit tonight was judged on.
+    stop_before: Decimal
+    #: The stop in force from the next session.
+    stop_after: Decimal
+    #: The rung ``stop_after`` stands on (:func:`~tradeit.portfolio.stops.stop_rung`).
+    rung: str
+    #: The ladder's own sentence for what it proposed.
+    note: str
+    sessions_held: int
+    #: The exit the ladder signalled for this holding at this close, if any.
+    exit_reason: str | None = None
+
+    @property
+    def moved(self) -> bool:
+        return self.stop_after != self.stop_before
+
+
+@dataclass(frozen=True, slots=True)
 class SessionDecision:
     """What one session's decision pass did, including what it turned down.
 
@@ -200,6 +250,9 @@ class SessionDecision:
     undecided: str | None = None
     #: Every order sent, with its reason. Empty on a session that sent none.
     acted: tuple[Acted, ...] = ()
+    #: Every holding's stop at this close. Empty when nothing was held, and on
+    #: a session that decided nothing (``undecided`` says why).
+    stops: tuple[StopReading, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -568,10 +621,39 @@ class LiveShapedSession:
         ]
         plan = self.cycle.plan(state, eligible, contexts)
 
+        exiting = {signal.instrument_id: str(signal.reason) for signal in plan.exits}
+        positions = {p.instrument_id: p for p in state.open_positions}
+        stops: list[StopReading] = []
         for update in plan.stop_updates:
             held = self._lots.get(update.instrument_id)
             if held is not None and held.tighter(update.stop_price):
                 held.current_stop = update.stop_price
+            if held is None:
+                continue
+            context = contexts[update.instrument_id]
+            long = held.side is Side.LONG
+            stops.append(
+                StopReading(
+                    instrument_id=update.instrument_id,
+                    side=str(held.side),
+                    last_price=context.last_price,
+                    extreme=context.high_since_entry if long else context.low_since_entry,
+                    atr=context.atr,
+                    r_multiple=self.cycle.ladder.r_multiple(
+                        positions[update.instrument_id], context.last_price
+                    ),
+                    entry_price=held.entry_price,
+                    initial_stop=held.initial_stop,
+                    stop_before=update.previous_stop,
+                    stop_after=held.current_stop,
+                    rung=stop_rung(
+                        held.side, held.entry_price, held.initial_stop, held.current_stop
+                    ),
+                    note=update.reason,
+                    sessions_held=held.sessions_held,
+                    exit_reason=exiting.get(update.instrument_id),
+                )
+            )
 
         scores = {c.instrument_id: c for c in eligible}
         declined: list[Declined] = [
@@ -722,6 +804,7 @@ class LiveShapedSession:
             exits=exits,
             declined=tuple(declined),
             acted=tuple(acted),
+            stops=tuple(stops),
         )
         return placed
 

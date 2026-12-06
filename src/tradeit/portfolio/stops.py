@@ -85,6 +85,7 @@ __all__ = [
     "StopStage",
     "StopUpdate",
     "ratchet",
+    "stop_rung",
 ]
 
 
@@ -96,9 +97,38 @@ class StopStage:
     TRAILING = "trailing"
 
 
+def stop_rung(side: Side, entry: Decimal, initial_stop: Decimal, stop: Decimal) -> str:
+    """The rung a stop stands on, read from where it sits.
+
+    Past the entry price, it trailed; moved from the initial stop but not past
+    entry, it is the breakeven stop; otherwise it is the initial stop.
+
+    **Read from the stop, not from the stage the ladder proposed this
+    session.** :meth:`StopLadder.advance` reports the stage it *computed*, which
+    falls back to ``breakeven`` when a trailed position slips under the trail
+    trigger -- while :func:`ratchet` keeps the trailed stop in force. The rung a
+    record or an exit label names is the one the stop is actually on, so both
+    read it here, and cannot disagree.
+    """
+    sign = 1 if side is Side.LONG else -1
+    if sign * (stop - entry) > 0:
+        return StopStage.TRAILING
+    if sign * (stop - initial_stop) > 0:
+        return StopStage.BREAKEVEN
+    return StopStage.INITIAL
+
+
 def ratchet(current: Decimal, proposed: Decimal, side: Side = Side.LONG) -> Decimal:
     """The tighter of the two stops: a long's never moves down, a short's never up."""
     return max(current, proposed) if side is Side.LONG else min(current, proposed)
+
+
+#: The exit a stop hit on each rung is recorded as.
+_EXIT_FOR_RUNG = {
+    StopStage.TRAILING: ExitReason.TRAILING_STOP,
+    StopStage.BREAKEVEN: ExitReason.BREAKEVEN_STOP,
+    StopStage.INITIAL: ExitReason.STOP_LOSS,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -403,13 +433,9 @@ class StopLadder:
         trail had ever run, **every exit the record calls ``trailing_stop``
         before then was a breakeven exit** (``SIGNAL_SCOREBOARD.md`` §38).
         """
-        sign = position.sign
-        entry = position.average_entry_price
-        if sign * (current_stop - entry) > 0:
-            return ExitReason.TRAILING_STOP
-        if sign * (current_stop - initial_stop) > 0:
-            return ExitReason.BREAKEVEN_STOP
-        return ExitReason.STOP_LOSS
+        return _EXIT_FOR_RUNG[
+            stop_rung(position.side, position.average_entry_price, initial_stop, current_stop)
+        ]
 
     def _time_stop(self, position: PositionState, context: StopContext) -> ExitSignal | None:
         if self.config.time_stop_sessions is None or (

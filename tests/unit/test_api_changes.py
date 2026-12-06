@@ -269,7 +269,7 @@ def test_what_cannot_be_compared_is_said_not_omitted(book_path: Path) -> None:
     assert not _changes(book_path, dt.date(2026, 12, 25))["available"]
 
 
-def test_the_stops_history_is_named_as_unrecorded(book_path: Path) -> None:
+def test_a_book_that_never_recorded_its_stops_says_so(book_path: Path) -> None:
     for day in (D2, D3):
         assert STOPS_NOT_RECORDED in _changes(book_path, day)["unknown"]
 
