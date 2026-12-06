@@ -1,7 +1,10 @@
 # Proposal: make the trailing stop do what the strategy says it does — 2026-12-05
 
-**Status:** proposed, awaiting the owner's approval. Nothing described here has
-been changed. It changes trading logic (how the stop moves) for every backtest
+**Status:** approved by the owner on 2026-12-05 ("Yes, approve it") and built
+at `c9e7d90`; the re-measurement is in
+[`TRAILING_STOP_RERUN_2026-12-06.md`](TRAILING_STOP_RERUN_2026-12-06.md). The
+text below is the proposal as approved. When it was written, nothing described
+here had been changed. It changes trading logic (how the stop moves) for every backtest
 and for the swing paper book, which is why it is a scoped proposition rather
 than a fix made on sight (`CLAUDE.md`, *Constraints on the work itself*).
 

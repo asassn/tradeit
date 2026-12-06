@@ -159,15 +159,17 @@ The question the system is for, and the screen it opens on:
 ```bash
 .venv/bin/pip install -e ".[api]"
 PYTHONPATH=src .venv/bin/python -m tradeit.cli dashboard \
-  --record ~/Documents/TradeItData/out/decision_record_2003_2019_splitfix_2026-11-29.sqlite \
+  --record ~/Documents/TradeItData/out/decision_record_2003_2019_trail_2026-12-05.sqlite \
   --corpus research01.sqlite \
   --declaration docs/examples/portfolios.example.json
 ```
 
-The record is the **split-fixed** re-run of 2026-11-29; the original
-`decision_record_2003_2019.sqlite` is kept beside it, unchanged, and was computed
-with a crossover copy that read stock splits as falls
-([`SPLIT_FIX_RERUN_2026-11-29.md`](SPLIT_FIX_RERUN_2026-11-29.md)).
+The record is the re-run of 2026-12-06 with the **trailing stop working**
+([`TRAILING_STOP_RERUN_2026-12-06.md`](TRAILING_STOP_RERUN_2026-12-06.md));
+until then no backtest's stop ever trailed. The split-fixed record of
+2026-11-29 and the original `decision_record_2003_2019.sqlite` are kept beside
+it, unchanged; the original was computed with a crossover copy that read stock
+splits as falls ([`SPLIT_FIX_RERUN_2026-11-29.md`](SPLIT_FIX_RERUN_2026-11-29.md)).
 
 Then open <http://127.0.0.1:8000/>. The screen is served from that same
 process, so it needs no network at all.

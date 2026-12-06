@@ -78,3 +78,8 @@ mechanism ran the other way from the one proposed (§59).
   criterion after seeing the data is how registered trials get laundered
   (`register-before-measuring`, and §59's handling of its own defective
   criterion 4).
+
+> **Note, 2026-12-06.** The 7.74% floor in *Context* was measured with a stop
+> ladder whose trailing rung never engaged; with it working the floor reads
+> **7.57%** (`TRAILING_STOP_RERUN_2026-12-06.md`). No trial was spent and
+> nothing here is re-graded.

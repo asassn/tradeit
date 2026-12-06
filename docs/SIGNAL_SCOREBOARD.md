@@ -2942,6 +2942,12 @@ claims, it must beat *that*, not beat cash.
 **Ledger: 101 → 102 trials.** Forty-four measurements; one signal survives as a
 signal, none as a strategy.
 
+> **Note, 2026-12-06.** RANDOM's +7.77% ran through a stop ladder whose
+> trailing rung never engaged (see the note closing §38). With it working, the
+> same portfolio through §38's script earns **8.16%** with a worst fall of
+> **13.8%** ([`TRAILING_STOP_RERUN_2026-12-06.md`](TRAILING_STOP_RERUN_2026-12-06.md)).
+> §37's verdict is not re-graded.
+
 ---
 
 ## §38 — the stop ladder against holding: inconclusive, and a trade of return for drawdown — 2026-09-18
@@ -3074,6 +3080,17 @@ decade each, unregistered on the second.
 **Ledger: 102 → 104 trials** (two-sided), hurdle 2.5444. Forty-five measurements;
 one signal survives as a signal, none as a strategy, and the platform's own risk
 control is neither confirmed nor refuted.
+
+> **Note, 2026-12-06 — the ladder above never trailed.** No caller gave the
+> stop ladder an ATR until `c9e7d90`, so its trailing rung never engaged in
+> this test or any other. **The "trailing exits" counted here (0 → about 70
+> after `485a613`) were breakeven exits under the wrong label**; the engine
+> fix was real, the word was not. Re-measured with the trail working
+> ([`TRAILING_STOP_RERUN_2026-12-06.md`](TRAILING_STOP_RERUN_2026-12-06.md)),
+> not re-graded — the verdict above stands: LADDER earns **3.86%** on
+> 2010-2019 (worst fall 12.4%) and **8.16%** on 2020-2025 (13.8%), so the
+> "two numbers" are now 3.86% and 8.16% through the ladder against 6.36% and
+> 3.63% held. The ledger is unchanged.
 
 ---
 

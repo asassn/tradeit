@@ -273,30 +273,33 @@ SWING_BASELINE = StrategyDefinition(
                 "to exercise the machinery and to serve as a hurdle."
             ),
         ),
-        # Re-measured with the split fix. The first figures (1.70% a year;
-        # 2.05% over 2003-2019) came from a copy of the rule that read stock
-        # splits as price falls, fixed 2026-11-28; they are kept in their
-        # documents and replaced here, where the screen speaks in the present.
+        # Re-measured with the trailing stop working (2026-12-06), which no
+        # backtest had before: the ladder was never given an ATR. The figures
+        # before that (1.91%, 3.82%, 7.77%; 13 of 22) are kept in
+        # SPLIT_FIX_RERUN_2026-11-29.md, and the split-fix ones before them
+        # (1.70%, 2.05%) in theirs. Replaced here, where the screen speaks in
+        # the present about the strategy as it now runs.
         Finding(
-            source="docs/SPLIT_FIX_RERUN_2026-11-29.md",
-            recorded=dt.date(2026, 11, 29),
+            source="docs/TRAILING_STOP_RERUN_2026-12-06.md",
+            recorded=dt.date(2026, 12, 6),
             text=(
-                "On 27 stocks over 2010-2019 it earned 1.91% a year at a Sharpe ratio "
-                "of -0.02: less than cash. Over 2003-2019 on 195 stocks, 3.82% a year "
-                "with a worst fall of 26%. A random selection through the same stops "
-                "earned 7.77% a year over 2020-2025."
+                "On 27 stocks over 2010-2019 it earned 1.86% a year at a Sharpe ratio "
+                "of -0.035: less than cash. Over 2003-2019 on 195 stocks, 4.15% a year "
+                "with a worst fall of 25%. A random selection through the same stops "
+                "earned 8.16% a year over 2020-2025."
             ),
             caveat=(
-                "In sample, unregistered. Earlier figures (1.70%, 2.05%) used a copy "
-                "of the rule that read stock splits as price falls."
+                "In sample, unregistered. Figures before 6 Dec 2026 (1.91%, 3.82%, "
+                "7.77%) were measured with a trailing stop that never engaged; earlier "
+                "ones (1.70%, 2.05%) also read stock splits as price falls."
             ),
         ),
         Finding(
-            source="docs/SPLIT_FIX_RERUN_2026-11-29.md",
-            recorded=dt.date(2026, 11, 29),
+            source="docs/TRAILING_STOP_RERUN_2026-12-06.md",
+            recorded=dt.date(2026, 12, 6),
             text=(
-                "Walk-forward over 2003-2019: in 13 of 22 one-year out-of-sample tests "
-                "it kept at least half the edge it showed in the years before; in 8 "
+                "Walk-forward over 2003-2019: in 13 of 23 one-year out-of-sample tests "
+                "it kept at least half the edge it showed in the years before; in 10 "
                 "it made money in sample and lost it out of sample."
             ),
         ),

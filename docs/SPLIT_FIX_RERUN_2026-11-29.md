@@ -116,3 +116,14 @@ version added "and no section of the signal scoreboard" -- true of the file
 names and misleading, because §57 was measured with `backtest_fit_ranked.py`
 without naming it. Their re-runs are in
 [`SPLIT_FIX_STUDIES_2026-11-29.md`](SPLIT_FIX_STUDIES_2026-11-29.md).
+
+---
+
+> **Note, 2026-12-06.** Every figure above was measured with a stop ladder
+> whose trailing rung never engaged: no caller gave it an ATR until
+> `c9e7d90`. Re-measured with the trail working in
+> [`TRAILING_STOP_RERUN_2026-12-06.md`](TRAILING_STOP_RERUN_2026-12-06.md):
+> 3.82% becomes **4.15%** (worst fall 25.1%), 0.46% becomes **3.38%**, 1.91%
+> becomes **1.86%**, and the walk-forward reads **13 of 23** with 10 windows
+> losing out of sample. This document's figures stand as what was true of the
+> split fix.
