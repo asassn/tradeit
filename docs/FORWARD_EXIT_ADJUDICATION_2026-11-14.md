@@ -1190,3 +1190,38 @@ requests were made for this section, sequentially, well under ten per second.
 
 **Nothing in §6 is `MANUAL_VERIFIED`. A program read these filings. Promotion
 requires a person to read them.**
+
+---
+
+## Addendum, 2026-12-06: MGPI is a ticker change, and the record now says so
+
+The text above is left as written. Three of its `UNRESOLVED` items for MGPI are
+now answered, from filings fetched from the registrant's own CIK path
+(`www.sec.gov` answered this time):
+
+- **§4 item 2, ticker ↔ CIK.** Form `4`, accession `0001140361-26-043447`,
+  filed 2026-11-12, period 2026-11-10: `<issuerCik>0000835011`,
+  `<issuerName>SEMPREON, INC`, `<issuerTradingSymbol>CASK`.
+- **§4 item 7, CASK's start and whether MGPI ended.** The registrant's `10-Q`,
+  accession `0000835011-26-000124`, filed 2026-10-28, verbatim: *"On October 15,
+  2026, the Company announced that effective November 2, 2026, its corporate
+  name will change from “MGP Ingredients, Inc.” to “Sempreon, Inc.” and its
+  Nasdaq ticker symbol will also change from “MGPI” to “CASK”."* So CASK is the
+  successor, not a second class, and the change was effective 2026-11-02.
+- **§4 item 9, the nine-session hole.** EODHD served the renamed stock under
+  `MGPI` through 2026-11-10. Asked for `CASK` over 2026-11-02 .. 2026-12-04 on
+  2026-12-06, it returned the same bars for 2026-11-02 .. 11-10. Every
+  difference was a routine vendor revision of a low, a volume or a cent on a
+  close, plus one open (2026-11-05: 18.24 → 17.89). The silence after 11-10
+  is the vendor retiring the old symbol a week late, not the market.
+
+**`TICKER_CHANGE_EVIDENCED`**, approved by the owner on 2026-12-06 after reading
+the quote. Recorded in `docs/research/ticker_changes.json` and applied by
+`tradeit.forward.renames` to the nightly capture (which now asks for `CASK`)
+and the paper book. `research-01` is **not** changed: the first attempt wrote
+the rename into `symbol_aliases` and was reverted within the hour, for the
+reason in `RESEARCH_01_DATA_DICTIONARY.md` §0.2b. The 17 missing sessions
+(2026-11-11 .. 12-04) were backfilled into `out/forward.sqlite`.
+
+As above, this is a program reading filings, not `MANUAL_VERIFIED`. The owner's
+approval rests on the quoted sentence.

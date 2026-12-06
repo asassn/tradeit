@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
 
@@ -32,6 +32,7 @@ from tradeit.core.models import OhlcvBar
 from tradeit.decide.book import IN_FLIGHT_CAVEAT, RecordedBook, open_record, read_book
 from tradeit.decide.declaration import DeclarationError, DeclaredPortfolio
 from tradeit.decide.plan import AVAILABLE_CORPORA, SessionPlan, plan_session
+from tradeit.forward.identity import TickerAlias
 from tradeit.forward.paper_data import SplicedSessionData
 from tradeit.opportunity import OpportunityFitRanker, normalise_total
 from tradeit.portfolio.base import PortfolioState, PositionState
@@ -114,7 +115,11 @@ class PlanResult:
 
 
 def resolve_universe(
-    session: Session, tickers: tuple[str, ...], as_of: dt.date
+    session: Session,
+    tickers: tuple[str, ...],
+    as_of: dt.date,
+    *,
+    extra: Sequence[TickerAlias] = (),
 ) -> tuple[dict[str, int], dict[str, str]]:
     """Resolve tickers **as of a date**, and refuse the ones that are ambiguous.
 
@@ -146,6 +151,15 @@ def resolve_universe(
     claims: dict[str, list[int]] = {}
     for ticker, security_id in rows:
         claims.setdefault(str(ticker), []).append(int(security_id))
+    # ``extra`` is a rename after the corpus ends (`tradeit.forward.renames`),
+    # checked against the corpus before it reaches here. It joins the claims
+    # rather than replacing them, so a rename onto a ticker the corpus gives to
+    # another security is still refused as ambiguous; one naming the security
+    # the corpus already gives is the same claim twice, not two claims.
+    for alias in extra:
+        found = claims.setdefault(alias.ticker, [])
+        if alias.ticker in tickers and alias.holds_on(as_of) and alias.security_id not in found:
+            found.append(alias.security_id)
 
     resolved: dict[str, int] = {}
     unresolved: dict[str, str] = {}

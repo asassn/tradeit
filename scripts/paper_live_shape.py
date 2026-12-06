@@ -79,6 +79,7 @@ from tradeit.execution.paper import OrderInFlight, PaperBroker
 from tradeit.execution.service import BrokerExecutionService
 from tradeit.execution.simulation import BarFillModel, ParticipationCostModel
 from tradeit.forward.paper_data import SplicedSessionData
+from tradeit.forward.renames import admitted_renames, load_changes
 from tradeit.observability.portfolio_record import (
     last_recorded_session,
     load_ladder_state,
@@ -217,7 +218,13 @@ def main() -> int:
         # the rule `tradeit.decide.resolve_universe` documents, after the
         # earliest-alias rule resolved DIS to a security with no prices in the
         # window. A forward book trades today's holder of a ticker.
-        resolved, why_not = resolve_universe(session, tickers, end)
+        # Renames after the corpus ends, from the registrant's own filing
+        # (`tradeit.forward.renames`): CASK is the security the corpus knows as
+        # MGPI. A refused rename is reported and its ticker left unresolved.
+        renames, refused_renames = admitted_renames(session, load_changes())
+        for change, why in sorted(refused_renames.items()):
+            print(f"  rename refused: {change} ({why})")
+        resolved, why_not = resolve_universe(session, tickers, end, extra=renames)
         for ticker, why in sorted(why_not.items()):
             print(f"  not resolved: {ticker} ({why})")
     else:

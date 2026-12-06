@@ -224,6 +224,27 @@ Count the rows. One is an answer; zero and two are both `UNRESOLVED`, and they
 have different reasons worth reporting separately — *"no security held this
 ticker then"* against *"two securities claim it"*.
 
+### 0.2b A security's ticker intervals are **intersected**, so it cannot hold two tickers in turn
+
+`tradeit.research01.series.adjudicated_window` reads every `ticker` interval of
+one security as an **independent claim about one symbol** and keeps the
+narrowest reading: the latest `valid_from` and the earliest `valid_to`. The
+backtest corpus loader admits only the bars inside that window.
+
+That is right for what the corpus holds — measured 2026-12-06, **no security
+carries two different ticker values** — and wrong for a rename. Writing
+`MGPI [1990, 2026-11-02)` and `CASK [2026-11-02, open)` against security 2955
+gave it the window `[2026-11-02, 2026-11-02)`: **every bar excluded, no
+history at all**, with no error. A closed interval is also what the exit
+readers take for the end of a security's life, so the same edit reads as a
+delisting that never happened. It was written and reverted within the hour.
+
+**The read rule.** Do not record a mid-life ticker change in `symbol_aliases`.
+A rename after the corpus ends goes in `docs/research/ticker_changes.json`, which
+`tradeit.forward.renames` checks against the corpus and hands to the forward
+resolvers. Teaching the corpus to model a rename is a change to the
+survivorship readers and needs its own case.
+
 ### 0.3 Rows the corpus knows are wrong are **still in the tables**
 
 This corpus bounds what it *reads* rather than destroying what it was *sent*, so

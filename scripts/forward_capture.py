@@ -67,6 +67,7 @@ from tradeit.acquisition.journal import AcquisitionJournal
 from tradeit.acquisition.tiingo import TiingoAcquisition
 from tradeit.forward import capture_forward
 from tradeit.forward.identity import TickerAlias, resolve_as_of
+from tradeit.forward.renames import admitted_renames, load_changes
 from tradeit.forward.sessions import latest_session_at_or_before, market_today
 from tradeit.storage.session import install_sqlite_busy_timeout
 from tradeit.storage.tables import Base
@@ -212,6 +213,14 @@ def main() -> int:
                 ).bindparams(bindparam("t", value=list(symbols), expanding=True))
             ).all()
         ]
+        # A rename after the corpus ends, from the registrant's own filing
+        # (`tradeit.forward.renames`): without it the capture cannot ask for
+        # CASK, which the corpus knows only as MGPI. Refused ones are reported
+        # and skipped -- one bad entry must not cost every other symbol a day.
+        renames, refused_renames = admitted_renames(corpus, load_changes())
+        for change, why in sorted(refused_renames.items()):
+            print(f"rename refused: {change} ({why})")
+        aliases.extend(a for a in renames if a.ticker in symbols)
     # The record is opened *before* resolution, because the exclusion rule below
     # has to consult what has already been observed.
     engine = create_engine(f"sqlite:///{args.record}", future=True)

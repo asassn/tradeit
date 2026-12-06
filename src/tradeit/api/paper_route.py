@@ -39,6 +39,8 @@ from tradeit.api.freshness import due_sessions_after
 from tradeit.core.enums import PositionStatus, Side
 from tradeit.execution.journal import JournalEntryKind
 from tradeit.forward.discontinuity import find_discontinuities
+from tradeit.forward.identity import TickerAlias
+from tradeit.forward.renames import TickerChangeRefused, admitted_renames, load_changes
 from tradeit.storage.tables import (
     Execution,
     JournalEntry,
@@ -106,7 +108,21 @@ def tickers_on(corpus: Session | None, ids: list[int], day: dt.date) -> dict[int
     ).all()
     for security_id, ticker in rows:
         claims.setdefault(int(security_id), []).append(str(ticker))
+    # A rename after the corpus ends replaces the corpus's name from its
+    # effective date: the filing says the old ticker stopped, so showing it
+    # would label CASK as MGPI. Checked against the corpus as the resolvers do.
+    for alias in _renames(corpus):
+        if alias.security_id in ids and alias.holds_on(day):
+            claims[alias.security_id] = [alias.ticker]
     return {i: names[0] for i, names in claims.items() if len(set(names)) == 1}
+
+
+def _renames(corpus: Session) -> tuple[TickerAlias, ...]:
+    """Admitted renames, or none if the evidence file cannot be used at all."""
+    try:
+        return admitted_renames(corpus, load_changes())[0]
+    except TickerChangeRefused:
+        return ()
 
 
 def _marks(

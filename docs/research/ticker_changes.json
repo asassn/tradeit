@@ -1,0 +1,19 @@
+{
+  "_about": "Ticker changes after research01 ends, evidenced by the registrant's own filing. Read by tradeit.forward.renames and handed to the two forward resolvers (the nightly capture and the paper book); research01 itself is not changed -- see that module for why. Each quote is verbatim from the filing named, fetched from the registrant's own CIK path. Adding an entry changes which company a ticker means, so each needs the owner's approval recorded in 'approved'.",
+  "changes": [
+    {
+      "cik": "835011",
+      "security_id": 2955,
+      "old_ticker": "MGPI",
+      "new_ticker": "CASK",
+      "effective": "2026-11-02",
+      "accession": "0000835011-26-000124",
+      "form": "10-Q",
+      "filed": "2026-10-28",
+      "url": "https://www.sec.gov/Archives/edgar/data/835011/0000835011-26-000124.txt",
+      "quote": "On October 15, 2026, the Company announced that effective November 2, 2026, its corporate name will change from “MGP Ingredients, Inc.” to “Sempreon, Inc.” and its Nasdaq ticker symbol will also change from “MGPI” to “CASK”.",
+      "corroboration": "Form 4, accession 0001140361-26-043447, filed 2026-11-12 under CIK 0000835011, period 2026-11-10: <issuerName>SEMPREON, INC</issuerName>, <issuerTradingSymbol>CASK</issuerTradingSymbol>. No Form 25, 25-NSE or 15 against this CIK (docs/FORWARD_EXIT_ADJUDICATION_2026-11-14.md §3.3).",
+      "approved": "Owner, in chat, 2026-12-06: \"yes, record MGPI → CASK\", after reading the quote above."
+    }
+  ]
+}
