@@ -130,6 +130,18 @@ class PortfolioState:
     equity: Decimal
     positions: tuple[PositionState, ...]
     last_prices: dict[int, Decimal] = field(default_factory=dict)
+    #: The highest marked equity this book has reached, this mark included.
+    #: ``None`` when the caller does not track it, and then
+    #: `risk.contextual.DrawdownHaltRule` refuses rather than measure from a
+    #: guessed peak. **Carried on the state rather than given to the rule's
+    #: constructor** because a rule set is built once per run: a peak fixed at
+    #: construction is drawdown from inception, which stops firing the moment
+    #: the account is above where it started (`measure_unarmed_rules.py`).
+    peak_equity: Decimal | None = None
+    #: Equity at the start of the session being decided -- the previous mark,
+    #: because decisions are taken at the close. ``None`` when not tracked, and
+    #: `risk.contextual.DailyLossRule` then refuses for the same reason.
+    session_open_equity: Decimal | None = None
 
     @property
     def open_positions(self) -> tuple[PositionState, ...]:

@@ -224,7 +224,13 @@ class DrawdownHaltRule:
     """
 
     config: RiskConfig
-    peak_equity: Decimal
+    #: A peak known from before this run -- a resumed book's. **Optional since
+    #: 2026-12-08**: the running peak is read from ``portfolio.peak_equity``,
+    #: and the higher of the two is the peak. Before, this field was the only
+    #: source, and a rule set is built once per run, so the rule measured
+    #: drawdown from inception and stopped firing once the account was above
+    #: its starting value -- which is why it was never installed.
+    peak_equity: Decimal | None = None
     name: str = "drawdown_halt"
     limit_type: RiskLimitType = RiskLimitType.MAX_DRAWDOWN
 
@@ -232,27 +238,34 @@ class DrawdownHaltRule:
     def parameters(self) -> dict[str, object]:
         return {
             "drawdown_halt_pct": self.config.drawdown_halt_pct,
-            "peak_equity": str(self.peak_equity),
+            "peak_equity": "running" if self.peak_equity is None else str(self.peak_equity),
         }
+
+    def _peak(self, portfolio: PortfolioState) -> Decimal | None:
+        known = [p for p in (self.peak_equity, portfolio.peak_equity) if p is not None]
+        return max(known) if known else None
 
     def evaluate(self, proposal: SizingDecision, portfolio: PortfolioState) -> RiskAssessment:
         limit = Decimal(str(self.config.drawdown_halt_pct))
-        if self.peak_equity <= 0:
+        peak = self._peak(portfolio)
+        if peak is None or peak <= 0:
+            # **Refused, not allowed.** A halt that waved trades through because
+            # nobody told it the peak would look installed and protect nothing.
             return RiskAssessment(
                 rule_name=self.name,
                 limit_type=self.limit_type,
                 decision=RiskDecision.REJECT,
-                reason="peak equity is not positive; drawdown is undefined",
+                reason="peak equity is unknown or not positive; drawdown is undefined",
                 limit=float(limit),
             )
-        drawdown = max((self.peak_equity - portfolio.equity) / self.peak_equity, Decimal(0))
+        drawdown = max((peak - portfolio.equity) / peak, Decimal(0))
         if drawdown >= limit:
             return RiskAssessment(
                 rule_name=self.name,
                 limit_type=self.limit_type,
                 decision=RiskDecision.REJECT,
                 reason=(
-                    f"drawdown {drawdown:.2%} from the {self.peak_equity} peak has reached "
+                    f"drawdown {drawdown:.2%} from the {peak} peak has reached "
                     f"the {limit:.2%} halt; open positions continue to be managed"
                 ),
                 measured=float(drawdown),
@@ -278,7 +291,11 @@ class DailyLossRule:
     """
 
     config: RiskConfig
-    session_open_equity: Decimal
+    #: A fixed session-open value, for a caller deciding one session only.
+    #: **Optional since 2026-12-08**: ``portfolio.session_open_equity`` is read
+    #: first, because a run decides many sessions and a value fixed at
+    #: construction is the loss since inception, not since today's open.
+    session_open_equity: Decimal | None = None
     name: str = "daily_loss"
     limit_type: RiskLimitType = RiskLimitType.DAILY_LOSS
 
@@ -286,22 +303,29 @@ class DailyLossRule:
     def parameters(self) -> dict[str, object]:
         return {
             "max_daily_loss_pct": self.config.max_daily_loss_pct,
-            "session_open_equity": str(self.session_open_equity),
+            "session_open_equity": (
+                "per session" if self.session_open_equity is None else str(self.session_open_equity)
+            ),
         }
 
     def evaluate(self, proposal: SizingDecision, portfolio: PortfolioState) -> RiskAssessment:
         limit = Decimal(str(self.config.max_daily_loss_pct))
-        if self.session_open_equity <= 0:
+        opened = (
+            portfolio.session_open_equity
+            if portfolio.session_open_equity is not None
+            else self.session_open_equity
+        )
+        if opened is None or opened <= 0:
             return RiskAssessment(
                 rule_name=self.name,
                 limit_type=self.limit_type,
                 decision=RiskDecision.REJECT,
-                reason="session-open equity is not positive; the day's loss is undefined",
+                reason=(
+                    "session-open equity is unknown or not positive; the day's loss is undefined"
+                ),
                 limit=float(limit),
             )
-        loss = max(
-            (self.session_open_equity - portfolio.equity) / self.session_open_equity, Decimal(0)
-        )
+        loss = max((opened - portfolio.equity) / opened, Decimal(0))
         if loss >= limit:
             return RiskAssessment(
                 rule_name=self.name,

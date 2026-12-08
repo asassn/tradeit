@@ -7,6 +7,7 @@ fed no evidence reports comfortable numbers and constrains nothing.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from decimal import Decimal
 
@@ -205,3 +206,57 @@ class TestDailyLossRule:
         assessment = rule.evaluate(_proposal(), _portfolio())
         assert assessment.decision is RiskDecision.REJECT
         assert "undefined" in assessment.reason
+
+
+def _tracked(equity: str, *, peak: str | None, opened: str | None) -> PortfolioState:
+    return dataclasses.replace(
+        _portfolio(equity=equity),
+        peak_equity=None if peak is None else Decimal(peak),
+        session_open_equity=None if opened is None else Decimal(opened),
+    )
+
+
+class TestRulesReadTheRunningState:
+    """Since 2026-12-08 the halt and the daily limit read the book's own state.
+
+    Before, both took their reference only from the constructor, and a rule set
+    is built once per run -- so the halt measured drawdown from inception and
+    the daily limit measured loss since inception. Neither could be installed.
+    """
+
+    def test_the_halt_measures_from_the_running_peak(self) -> None:
+        """An account above its start but 15% off its high is halted.
+
+        Mutant: ignore ``portfolio.peak_equity``. Caught -- with no constructor
+        peak the rule then refuses as undefined, with a different reason.
+        """
+        rule = DrawdownHaltRule(config=RiskConfig())
+        assessment = rule.evaluate(_proposal(), _tracked("102000", peak="120000", opened=None))
+        assert assessment.decision is RiskDecision.REJECT
+        assert assessment.measured == 0.15
+
+    def test_the_higher_of_a_known_and_a_running_peak_is_the_peak(self) -> None:
+        """A resumed book's earlier high still counts. Mutant: `min`. Caught."""
+        rule = DrawdownHaltRule(config=RiskConfig(), peak_equity=Decimal(120000))
+        assessment = rule.evaluate(_proposal(), _tracked("102000", peak="105000", opened=None))
+        assert assessment.decision is RiskDecision.REJECT
+
+    def test_an_unknown_peak_is_refused_not_waved_through(self) -> None:
+        """Mutant: ALLOW when no peak is known. Caught."""
+        assessment = DrawdownHaltRule(config=RiskConfig()).evaluate(_proposal(), _portfolio())
+        assert assessment.decision is RiskDecision.REJECT
+        assert "unknown" in assessment.reason
+
+    def test_the_daily_limit_measures_from_this_sessions_open(self) -> None:
+        """Up on inception, down 3% today: stopped.
+
+        Mutant: prefer the constructor's value. Caught -- it reads a 3% gain.
+        """
+        rule = DailyLossRule(config=RiskConfig(), session_open_equity=Decimal(94000))
+        state = _tracked("97000", peak="100000", opened="100000")
+        assert rule.evaluate(_proposal(), state).decision is RiskDecision.REJECT
+
+    def test_an_unknown_session_open_is_refused(self) -> None:
+        assessment = DailyLossRule(config=RiskConfig()).evaluate(_proposal(), _portfolio())
+        assert assessment.decision is RiskDecision.REJECT
+        assert "unknown" in assessment.reason

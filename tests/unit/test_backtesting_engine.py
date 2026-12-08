@@ -16,7 +16,7 @@ from decimal import Decimal
 import pytest
 
 from tradeit.backtesting.base import BacktestSpec
-from tradeit.backtesting.engine import EventDrivenEngine
+from tradeit.backtesting.engine import EventDrivenEngine, _RunState
 from tradeit.backtesting.performance import StandardPerformanceAnalyzer
 from tradeit.core.enums import (
     ArtifactKind,
@@ -769,3 +769,35 @@ class TestShorts:
         assert trade.exit_reason == str(ExitReason.DELISTED_EXIT)
         assert trade.exit_price == Decimal(100)
         self._identity(result)
+
+
+def test_the_state_carries_the_running_peak_and_the_session_open() -> None:
+    """What the drawdown halt and the daily loss limit read, session by session.
+
+    Up 10%, then down to 95% of the start: the peak is the high, not the
+    start, and the session opened at the previous mark, not at inception.
+
+    Mutants: peak never updated; previous mark taken after the new one.
+    Each caught by one assertion.
+    """
+    state = _RunState(
+        BacktestSpec(
+            name="peak",
+            start=dt.date(2020, 1, 1),
+            end=dt.date(2020, 12, 31),
+            universe="none",
+            initial_capital=Decimal(100000),
+            strategy_config_digest="x",
+            cost_model="participation",
+            fill_model="bar",
+        )
+    )
+    state.cash = Decimal(110000)
+    state.mark({}, dt.date(2020, 1, 2))
+    state.cash = Decimal(95000)
+    state.mark({}, dt.date(2020, 1, 3))
+
+    portfolio = state.portfolio()
+    assert portfolio.equity == Decimal(95000)
+    assert portfolio.peak_equity == Decimal(110000)
+    assert portfolio.session_open_equity == Decimal(110000)

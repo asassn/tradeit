@@ -712,9 +712,17 @@ class _RunState:
     #: happened *today*, not a growing history it would rewrite.
     settled: list[tuple[str, Fill]] = field(default_factory=list)
 
+    #: Highest marked equity so far, and the mark before the latest one. Kept
+    #: for the drawdown halt and the daily loss limit, which read them from the
+    #: state; no rule in `base_rules` reads either, so no archived result moves.
+    peak: Decimal = field(init=False)
+    previous_equity: Decimal = field(init=False)
+
     def __post_init__(self) -> None:
         self.cash = self.spec.initial_capital
         self.equity = self.spec.initial_capital
+        self.peak = self.spec.initial_capital
+        self.previous_equity = self.spec.initial_capital
 
     def portfolio(self) -> PortfolioState:
         return PortfolioState(
@@ -738,6 +746,8 @@ class _RunState:
                 for instrument_id, lot in self.lots.items()
             ),
             last_prices=dict(self.last_prices),
+            peak_equity=self.peak,
+            session_open_equity=self.previous_equity,
         )
 
     def mark(self, bars: Mapping[int, OhlcvBar], session_date: dt.date) -> None:
@@ -750,7 +760,9 @@ class _RunState:
             ),
             Decimal(0),
         )
+        self.previous_equity = self.curve[-1][1] if self.curve else self.spec.initial_capital
         self.equity = self.cash + held
+        self.peak = max(self.peak, self.equity)
         self.as_of = dt.datetime.combine(session_date, dt.time(), tzinfo=dt.UTC)
         self.curve.append((session_date, self.equity))
 
