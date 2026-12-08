@@ -336,6 +336,13 @@ intraday bars, a different market, or the short side.
 ([ADR-0040](adr/0040-the-signal-search-is-answered.md)): no further trial
 without new information, and effort moves to the platform.
 
+**The target for now is the market's return with smaller losses** (the owner,
+2026-12-07, [ADR-0042](adr/0042-aim-for-the-market-return-with-smaller-losses.md)):
+every result is shown by its return *and* its worst fall against plain holding
+over the same window, in both decades the corpus tests. Beating the market is
+deferred until new information, including what the running application and its
+backtests turn up.
+
 **Which indicators actually predict anything, at which horizon, in which
 regime.** Not a display feature — a measurement. It lives here rather than in
 Phase 7 because it needs exactly the machinery Phase 9 builds: out-of-sample
