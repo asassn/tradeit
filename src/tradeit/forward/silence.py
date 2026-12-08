@@ -55,10 +55,13 @@ from enum import StrEnum
 __all__ = [
     "EXIT_FORM_PREFIXES",
     "EXIT_WINDOW",
+    "RECORDED_RENAME_DAYS",
     "RENAME_WINDOW_DAYS",
+    "RenamedSilence",
     "SilenceFinding",
     "SilenceVerdict",
     "classify_silence",
+    "explained_by_renames",
     "load_index_filings",
     "quarters_covering",
 ]
@@ -89,6 +92,15 @@ RENAME_WINDOW_DAYS = 180
 #: deliberately two-sided: ELME's ``25-NSE`` came 10 days before its last print
 #: and its ``15-12G`` one day after.
 EXIT_WINDOW = (45, 45)
+
+#: How far a silence may sit from a *recorded* rename's effective date and still
+#: be closed by it, in days either side. Measured on the case it was written
+#: for: MGPI became CASK on 2026-11-02 and the vendor kept serving the old symbol
+#: until 2026-11-10, eight days after. The same two-sided 45 days as
+#: `EXIT_WINDOW`, for the same reason -- the old symbol can stop before the
+#: change or linger after it -- and bounded, because a rename recorded for
+#: November says nothing about the same symbol going quiet a year later.
+RECORDED_RENAME_DAYS = 45
 
 
 class SilenceVerdict(StrEnum):
@@ -133,6 +145,70 @@ class SilenceFinding:
     def describe(self) -> str:
         head = f"{self.symbol:<8} {self.verdict:<26} {self.reason}"
         return "\n".join([head, *(f"           {item}" for item in self.evidence)])
+
+
+@dataclass(frozen=True, slots=True)
+class RenamedSilence:
+    """A silence closed by a rename already recorded and approved.
+
+    Not a `SilenceVerdict`: a verdict is what the *filing index* says, and this
+    is what a person already decided from the registrant's own filing
+    (``docs/research/ticker_changes.json``, read by `tradeit.forward.renames`).
+    Keeping the two apart means the classifier's evidence is never mistaken for
+    an adjudication, and the reverse.
+    """
+
+    symbol: str
+    new_ticker: str
+    effective: dt.date
+    stop: dt.date
+    resumed_through: dt.date
+
+    def describe(self) -> str:
+        return (
+            f"{self.symbol:<8} {'renamed (recorded)':<26} now {self.new_ticker} from "
+            f"{self.effective}; last {self.symbol} print {self.stop}, {self.new_ticker} "
+            f"printing through {self.resumed_through}. Closed, not a delisting."
+        )
+
+
+def explained_by_renames(
+    silent: Mapping[str, dt.date | None],
+    renames: Iterable[tuple[str, str, dt.date]],
+    last_print: Mapping[str, dt.date | None],
+    *,
+    days: int = RECORDED_RENAME_DAYS,
+) -> dict[str, RenamedSilence]:
+    """The silent symbols a recorded rename accounts for.
+
+    ``renames`` is ``(old ticker, new ticker, effective)`` for renames **already
+    admitted** against the corpus -- the caller checks identity; this checks
+    only that the silence is the one the rename describes. A silence is closed
+    when, and only when:
+
+    * it is the rename's old ticker;
+    * it stopped within ``days`` of the effective date -- a stop far from the
+      rename is a different event, and closing it would hide a real exit;
+    * the new ticker has printed **on or after** the stop. Without that the
+      rename is a claim about a symbol nobody has seen trade, and the silence
+      stays in the report for a person.
+
+    Anything else is left for `classify_silences`, which still reads the filing
+    index for it. Failing to close a silence costs a line of noise; closing one
+    wrongly removes a delisting from the one record built to keep them.
+    """
+    out: dict[str, RenamedSilence] = {}
+    for old, new, effective in renames:
+        if old not in silent:
+            continue
+        stop = silent[old]
+        if stop is None or abs((stop - effective).days) > days:
+            continue
+        resumed = last_print.get(new)
+        if resumed is None or resumed < stop:
+            continue
+        out[old] = RenamedSilence(old, new, effective, stop, resumed)
+    return out
 
 
 def _is_exit_form(form: str) -> bool:

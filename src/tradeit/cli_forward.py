@@ -25,7 +25,13 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from tradeit.forward.discontinuity import DISCONTINUITY_RATIO, scan_record
-from tradeit.forward.silence import classify_silences, load_index_filings
+from tradeit.forward.renames import (
+    TickerChange,
+    TickerChangeRefused,
+    admitted_renames,
+    load_changes,
+)
+from tradeit.forward.silence import classify_silences, explained_by_renames, load_index_filings
 
 __all__ = ["add_forward_commands"]
 
@@ -143,6 +149,23 @@ DEFAULT_CORPUS = Path("research01.sqlite")
 SILENCE_LOOKBACK_DAYS = 260
 
 
+def _last_prints(session: Session) -> tuple[dt.date | None, dict[str, dt.date | None]]:
+    """``(latest session asked about, each symbol's last print or None)``."""
+    latest = session.execute(text("select max(session_date) from forward_observations")).scalar()
+    if latest is None:
+        return None, {}
+    rows = session.execute(
+        text(
+            "select symbol, max(case when rows_returned > 0 then session_date end) "
+            "from forward_observations group by symbol"
+        )
+    ).all()
+    out: dict[str, dt.date | None] = {}
+    for symbol, last_print in rows:
+        out[str(symbol)] = dt.date.fromisoformat(str(last_print)[:10]) if last_print else None
+    return dt.date.fromisoformat(str(latest)[:10]), out
+
+
 def _silent_symbols(session: Session) -> dict[str, dt.date | None]:
     """Symbols that did not print on the latest session the record asked about.
 
@@ -151,21 +174,33 @@ def _silent_symbols(session: Session) -> dict[str, dt.date | None]:
     than dying in front of us -- and `classify_silence` says so rather than
     inventing a stop date for it.
     """
-    latest = session.execute(text("select max(session_date) from forward_observations")).scalar()
+    latest, prints = _last_prints(session)
     if latest is None:
         return {}
-    rows = session.execute(
-        text(
-            "select symbol, max(case when rows_returned > 0 then session_date end) as last_print "
-            "from forward_observations group by symbol "
-            "having last_print is null or last_print < :latest"
-        ),
-        {"latest": latest},
-    ).all()
-    out: dict[str, dt.date | None] = {}
-    for symbol, last_print in rows:
-        out[str(symbol)] = dt.date.fromisoformat(str(last_print)[:10]) if last_print else None
-    return out
+    return {sym: last for sym, last in prints.items() if last is None or last < latest}
+
+
+def _recorded_renames(
+    corpus: Session, changes: Iterable[TickerChange] | None = None
+) -> tuple[list[tuple[str, str, dt.date]], list[str]]:
+    """``(admitted renames as (old, new, effective), lines to print about refusals)``.
+
+    The same evidence file and the same corpus checks the capture and the paper
+    book use (`tradeit.forward.renames`), so the report cannot close a silence
+    on a rename the book itself would refuse. **A file that will not load closes
+    nothing**: every silence then reaches the classifier exactly as before.
+    """
+    try:
+        loaded = tuple(load_changes() if changes is None else changes)
+    except (TickerChangeRefused, OSError, ValueError, KeyError) as exc:
+        return [], [f"recorded renames not read, so none closes a silence: {exc}"]
+    _, refused = admitted_renames(corpus, loaded)
+    admitted = [
+        (c.old_ticker, c.new_ticker, c.effective)
+        for c in loaded
+        if f"{c.old_ticker}->{c.new_ticker}" not in refused
+    ]
+    return admitted, [f"rename refused, it closes nothing: {k}: {v}" for k, v in refused.items()]
 
 
 def _ciks_for(corpus: Session, symbols: Iterable[str]) -> dict[str, int | None]:
@@ -213,13 +248,30 @@ def cmd_silences(args: argparse.Namespace) -> int:
     engine = create_engine(_sqlite_url(record), future=True)
     with sessionmaker(bind=engine, future=True)() as session:
         silent = _silent_symbols(session)
+        _, last_prints = _last_prints(session)
     if not silent:
         print("no silent symbols in the record")
         return 0
 
     corpus_engine = create_engine(_sqlite_url(corpus_path), future=True)
     with sessionmaker(bind=corpus_engine, future=True)() as corpus:
+        renames, rename_notes = _recorded_renames(corpus)
+        closed = explained_by_renames(silent, renames, last_prints)
+        silent = {sym: stop for sym, stop in silent.items() if sym not in closed}
         ciks = _ciks_for(corpus, silent)
+
+    # A rename a person already approved is reported in one line and leaves the
+    # open list. Before 2026-12-08 MGPI stayed at the top of this report every
+    # night after its rename to CASK was recorded, which is how a report teaches
+    # its reader to skip the first line -- the line kept for the silence that
+    # would corrupt the record.
+    for note in rename_notes:
+        print(note)
+    for item in closed.values():
+        print(item.describe())
+    if not silent:
+        print("no open silences: every silent symbol is a recorded rename")
+        return 0
 
     # UTC rather than the local clock: the index's age is a property of the
     # archive, not of where the operator is sitting, and a naive `date.today()`
