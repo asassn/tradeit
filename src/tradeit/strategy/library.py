@@ -304,6 +304,21 @@ SWING_BASELINE = StrategyDefinition(
             ),
         ),
         Finding(
+            source="docs/ARM_RISK_RULES_RESULTS_2026-12-08.md",
+            recorded=dt.date(2026, 12, 8),
+            text=(
+                "Since 8 Dec 2026 the paper book also limits adding to a holding and "
+                "stops new buys after a day that loses 3%. Over 2003-2019 each cut the "
+                "worst fall, to 23.9% and 24.5%, without lowering the return. A pause "
+                "after a 15% fall was tested and declined: it held the book in cash, "
+                "and the return fell from 4.15% to 0.42% a year."
+            ),
+            caveat=(
+                "In sample, and each rule measured alone; the two together were not "
+                "run. The daily limit triggered once in seventeen years."
+            ),
+        ),
+        Finding(
             source="docs/adr/0040-the-signal-search-is-answered.md",
             recorded=dt.date(2026, 11, 26),
             text=(

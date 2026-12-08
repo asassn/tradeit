@@ -16,6 +16,7 @@ whole feature failing quietly.
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -416,3 +417,30 @@ def test_the_portfolio_row_the_runs_have_been_pointing_at_now_exists(
     assert row.id is not None
     assert row.mode == "paper"
     assert row.is_active is True
+
+
+def test_a_restored_book_carries_its_peak_as_of_the_date_read(db_session: Session) -> None:
+    """The drawdown halt and the paper driver read the peak from the state.
+
+    A high recorded after ``as_of`` must not be seen: that would be a peak the
+    book had not reached yet. Mutant: drop the ``as_of`` bound. Caught.
+    """
+    portfolio_id = _portfolio(db_session)
+    record_portfolio_snapshot(
+        db_session,
+        replace(_state(portfolio_id), equity=Decimal(110_000)),
+        session_date=SESSION,
+    )
+    later = AS_OF + dt.timedelta(days=1)
+    record_portfolio_snapshot(
+        db_session,
+        replace(_state(portfolio_id), as_of=later, equity=Decimal(130_000)),
+        session_date=SESSION + dt.timedelta(days=1),
+    )
+    db_session.flush()
+
+    then = load_portfolio_state(db_session, portfolio_id, as_of=AS_OF)
+    now = load_portfolio_state(db_session, portfolio_id, as_of=later)
+
+    assert then is not None and then.peak_equity == Decimal(110_000)
+    assert now is not None and now.peak_equity == Decimal(130_000)

@@ -73,7 +73,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from tradeit.backtesting.corpus import CorpusSessionData
 from tradeit.config import Settings, TradingMode
-from tradeit.decide import resolve_universe
+from tradeit.decide import armed_rules, resolve_universe
 from tradeit.execution.live_shape import LadderState, LiveShapedSession
 from tradeit.execution.paper import OrderInFlight, PaperBroker
 from tradeit.execution.service import BrokerExecutionService
@@ -452,6 +452,12 @@ def main() -> int:
                     ),
                     GrossExposureRule(config=config.risk),
                     SectorExposureRule(config=config.risk, sectors=sectors),
+                    # Armed 2026-12-08 on the owner's approval, after the
+                    # registered measurement (docs/ARM_RISK_RULES_RESULTS_
+                    # 2026-12-08.md). `DrawdownHaltRule` was measured too and
+                    # declined: with no reset it froze the book in cash, 4.15%
+                    # -> 0.42% a year on this strategy.
+                    *armed_rules(config),
                 ),
                 sizing=config.sizing,
             ),

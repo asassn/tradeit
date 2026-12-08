@@ -527,3 +527,28 @@ def test_a_plan_with_a_warm_holding_reports_the_trailing_stop_armed(
     )
 
     assert "trailing_stop" not in {control.name for control in result.plan.absent}
+
+
+def test_the_daily_limit_is_left_out_and_reported_when_the_open_is_unknown() -> None:
+    """A declared portfolio states one session's book, not the close before it.
+
+    Installed anyway the limit would refuse every entry (it fails closed on an
+    unknown open), so it is left out, and the plan says it is absent rather
+    than letting the screen imply it ran. Mutant: ignore ``daily_loss``.
+    Caught.
+    """
+    from tradeit.decide import absent_controls
+    from tradeit.decide.runner import build_cycle
+    from tradeit.strategy.config import StrategyConfig
+
+    config = StrategyConfig(name="ma_cross_baseline")
+    with_open = build_cycle(config, {}, {(1, 2): 0.5})
+    without = build_cycle(config, {}, {(1, 2): 0.5}, daily_loss=False)
+
+    names = {rule.name for rule in with_open.engine.rules}
+    assert {"daily_loss", "pyramid_entries"} <= names
+    assert "daily_loss" not in {rule.name for rule in without.engine.rules}
+    absent = {control.name for control in absent_controls(without, {})}
+    assert "DailyLossRule" in absent
+    assert "DailyLossRule" not in {c.name for c in absent_controls(with_open, {})}
+    assert "DrawdownHaltRule" in absent, "measured and declined, so still reported absent"

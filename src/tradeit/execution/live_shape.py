@@ -358,10 +358,19 @@ class LiveShapedSession:
     #: an uninterrupted book would have. Storing it instead would need a column
     #: per security and could only drift from the bars it summarises.
     atr: AtrTracker = field(default_factory=AtrTracker)
+    #: The highest equity this book has marked, and its equity at the start of
+    #: the session being decided (the previous close). Read by the drawdown
+    #: halt and the daily loss limit through `PortfolioState`. A resumed book
+    #: with no recorded peak keeps ``None`` rather than restart the peak at
+    #: today's equity, which would understate every later drawdown.
+    _peak: Decimal | None = field(init=False, default=None)
+    _session_open: Decimal | None = field(init=False, default=None)
 
     def __post_init__(self) -> None:
         self._cash = self.initial_capital
         self._as_of = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+        self._peak = self.initial_capital
+        self._session_open = self.initial_capital
         if self.pending_stops and self.resume_from is None:
             raise ValueError(
                 "pending stops belong to orders in flight at a restart, and there is no "
@@ -395,6 +404,8 @@ class LiveShapedSession:
         self._cash = state.cash
         self._as_of = state.as_of
         self._last_prices = dict(state.last_prices)
+        self._peak = state.peak_equity
+        self._session_open = state.equity
         for position in state.open_positions:
             if position.stop_price is None or position.initial_stop_price is None:
                 raise ValueError(
@@ -484,6 +495,8 @@ class LiveShapedSession:
                 for lot in sorted(self._lots.values(), key=lambda item: item.instrument_id)
             ),
             last_prices=dict(self._last_prices),
+            peak_equity=self._peak,
+            session_open_equity=self._session_open,
         )
 
     # -- one session ---------------------------------------------------------
@@ -519,6 +532,9 @@ class LiveShapedSession:
         # Cleared first, so a session that raises part-way never hands its
         # recorder the previous session's decision under this session's date.
         self._decision = None
+        # Before anything moves: the book marked at the previous close is this
+        # session's opening equity, which the daily loss limit measures from.
+        self._session_open = self.equity
 
         if splits:
             self.broker.apply_splits(splits)  # type: ignore[attr-defined]
@@ -549,6 +565,8 @@ class LiveShapedSession:
         # of the rate that could drift from the venue's.
         borrow = sum(getattr(self.broker, "session_borrow", {}).values(), Decimal(0))
         self._cash -= borrow
+        if self._peak is not None:
+            self._peak = max(self._peak, self.equity)
 
         discrepancies = self.service.reconcile(self.portfolio_id, session_date=session_date)
         placed = 0

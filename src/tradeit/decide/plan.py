@@ -338,7 +338,12 @@ def absent_controls(
     for name, why in (
         ("PyramidRule", "adds to an existing position are not limited"),
         ("CorrelationRule", "a candidate correlated with a holding is not blocked"),
-        ("DrawdownHaltRule", "trading does not halt on a drawdown"),
+        (
+            "DrawdownHaltRule",
+            "trading does not halt on a drawdown. Measured 2026-12-08 and declined by the "
+            "owner: with no reset it held the book in cash for years "
+            "(ARM_RISK_RULES_RESULTS_2026-12-08)",
+        ),
         ("DailyLossRule", "a session's losses do not stop further entries"),
         ("PositionSizeRule", "a single position's share of equity is not capped by the engine"),
         (

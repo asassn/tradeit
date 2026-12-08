@@ -617,3 +617,108 @@ def test_a_short_resumes_with_its_low_and_refuses_without_one(db_session: Sessio
             **kwargs,  # type: ignore[arg-type]
             ladder_state={7: LadderState(Decimal(110), 3, False)},
         )
+
+
+# -- the state the drawdown halt and the daily loss limit read ----------------
+
+
+def test_the_driver_states_the_sessions_open_and_its_running_peak(db_session: Session) -> None:
+    """Session open is the previous close's equity; the peak never falls.
+
+    Mutants: session open taken after the day's marks (reads today's equity);
+    peak never raised. Each caught.
+    """
+    driver = _driver(db_session)
+    driver.run_session(DAY1, {1: _bar()}, [_candidate()])
+    up = driver.run_session(DAY2, {1: _bar(session_date=DAY2, open_=101, close=120)}, [])
+    down = driver.run_session(DAY3, {1: _bar(session_date=DAY3, open_=120, close=110)}, [])
+
+    state = driver.state()
+    assert up.equity > Decimal(100_000) > Decimal(0)
+    assert state.session_open_equity == up.equity
+    assert state.peak_equity == up.equity
+    assert state.equity == down.equity < up.equity
+
+
+def test_a_resumed_book_keeps_its_recorded_peak_and_opens_at_its_recorded_equity(
+    db_session: Session,
+) -> None:
+    driver = _driver(db_session)
+    resumed = LiveShapedSession(
+        cycle=driver.cycle,
+        service=driver.service,
+        broker=driver.broker,
+        initial_capital=Decimal(100_000),
+        resume_from=_resume_state(peak_equity=Decimal(120_000)),
+        ladder_state={
+            7: LadderState(highest=Decimal(130), sessions_held=3, partial_profit_taken=False)
+        },
+    )
+
+    state = resumed.state()
+
+    assert state.peak_equity == Decimal(120_000), "not reset to today's equity"
+    assert state.session_open_equity == Decimal(100_000)
+
+
+def test_a_resumed_book_with_no_recorded_peak_does_not_invent_one(db_session: Session) -> None:
+    """Restarting the peak at today's equity would understate every later fall.
+
+    Mutant: raise a ``None`` peak to the first mark. Caught.
+    """
+    driver = _driver(db_session)
+    resumed = LiveShapedSession(
+        cycle=driver.cycle,
+        service=driver.service,
+        broker=driver.broker,
+        initial_capital=Decimal(100_000),
+        resume_from=_resume_state(),
+        ladder_state={
+            7: LadderState(highest=Decimal(130), sessions_held=3, partial_profit_taken=False)
+        },
+    )
+    resumed.run_session(dt.date(2026, 8, 17), {7: _bar(7, dt.date(2026, 8, 17))}, [])
+
+    assert resumed.state().peak_equity is None
+
+
+def test_after_a_bad_day_the_daily_loss_limit_stops_new_entries(db_session: Session) -> None:
+    """End to end through the driver, as the paper book runs it (armed 2026-12-08).
+
+    A held name falls from 101 to 30 -- about 4% of a $20,000 account at the
+    position the sizer allows, past the 3% limit. The next candidate is
+    refused that session, and accepted by an identical driver without the
+    rule. An ordinary day must not be refused, which the first assertion
+    checks for both drivers.
+    """
+    from tradeit.risk.contextual import DailyLossRule
+
+    def run(armed: bool) -> list[int]:
+        driver = _driver(db_session, cash=20_000)
+        if armed:
+            engine = driver.cycle.engine
+            driver.cycle = replace(
+                driver.cycle,
+                engine=replace(
+                    engine,  # type: ignore[type-var]
+                    rule_set=(*engine.rules, DailyLossRule(config=StrategyConfig(name="x").risk)),
+                ),
+            )
+        placed = [driver.run_session(DAY1, {1: _bar()}, [_candidate()]).orders_placed]
+        placed.append(
+            driver.run_session(
+                DAY2, {1: _bar(session_date=DAY2), 2: _bar(2, DAY2)}, [_candidate(2)]
+            ).orders_placed
+        )
+        crash = {
+            1: _bar(session_date=DAY3, open_=101, close=30),
+            2: _bar(2, DAY3),
+            3: _bar(3, DAY3),
+        }
+        placed.append(driver.run_session(DAY3, crash, [_candidate(3)]).orders_placed)
+        return placed
+
+    unarmed, armed = run(False), run(True)
+
+    assert armed[:2] == unarmed[:2] == [1, 1], "an ordinary day is not refused"
+    assert armed[2] < unarmed[2], "the day after the fall, no new entry"

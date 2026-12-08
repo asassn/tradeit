@@ -396,6 +396,11 @@ def load_portfolio_state(
         equity=snapshot.equity,
         positions=positions,
         last_prices=dict(last_prices or {}),
+        # The peak survives the restart with the book, so a drawdown measured
+        # after it is measured from the real high rather than from today.
+        # Bounded by the same ``as_of``: a book read as of an earlier date must
+        # not see a high it had not reached yet.
+        peak_equity=recorded_peak_equity(session, portfolio_id, as_of=as_of),
     )
 
 

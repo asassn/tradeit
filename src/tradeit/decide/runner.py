@@ -41,11 +41,19 @@ from tradeit.portfolio.mandate import spec as mandate_spec
 from tradeit.portfolio.sizing import RiskBasedSizer
 from tradeit.portfolio.stops import AtrTracker, StopContext, StopLadder
 from tradeit.risk.base import RiskRule
-from tradeit.risk.contextual import CorrelationRule, MatrixCorrelationSource
+from tradeit.risk.contextual import CorrelationRule, DailyLossRule, MatrixCorrelationSource
 from tradeit.risk.engine import MostRestrictiveEngine
+from tradeit.risk.rules import PyramidRule
 from tradeit.strategy.config import StrategyConfig
 
-__all__ = ["BookSummary", "PlanResult", "build_cycle", "plan_declared", "resolve_universe"]
+__all__ = [
+    "BookSummary",
+    "PlanResult",
+    "armed_rules",
+    "build_cycle",
+    "plan_declared",
+    "resolve_universe",
+]
 
 #: **Resolution is per date, never per ticker** — `RESEARCH_01_DATA_DICTIONARY`
 #: §0.2, and `valid_to` is **exclusive**, so the last day a security owns a
@@ -191,13 +199,36 @@ def resolve_universe(
 #: correlations of 0.77 to 0.83 against a 0.75 limit, cutting max drawdown by
 #: 0.55 pp over 2010-2019. It is the only one of the four never-installed rules
 #: that is both installable and exercised.
-BEYOND_THE_ARCHIVE = ("correlation_cluster",)
+#:
+#: `PyramidRule` and `DailyLossRule` were added 2026-12-08 on the owner's
+#: approval, after a registered measurement (docs/ARM_RISK_RULES_RESULTS_
+#: 2026-12-08.md): on the swing baseline the first cut the worst fall 1.13 pp
+#: and the second 0.54 pp, neither at a cost in return. `DrawdownHaltRule` was
+#: measured beside them and **declined**: with no reset it cannot lift once it
+#: stops all buying, and it held the swing baseline in cash -- 4.15% to 0.42%
+#: a year.
+BEYOND_THE_ARCHIVE = ("correlation_cluster", "pyramid_entries", "daily_loss")
+
+
+def armed_rules(config: StrategyConfig, *, daily_loss: bool = True) -> tuple[RiskRule, ...]:
+    """The rules armed beyond the archive's, shared by the plan and the paper book.
+
+    ``daily_loss=False`` leaves the daily limit out, for a caller that cannot
+    say what the book was worth at the session's open. Installed anyway it
+    would refuse every entry -- it fails closed on an unknown open -- so it is
+    left out and `absent_controls` reports it, as the correlation rule is
+    without a matrix.
+    """
+    rules: tuple[RiskRule, ...] = (PyramidRule(config=config.sizing),)
+    return (*rules, DailyLossRule(config=config.risk)) if daily_loss else rules
 
 
 def build_cycle(
     config: StrategyConfig,
     sectors: dict[int, str],
     correlation: Mapping[tuple[int, int], float] | None = None,
+    *,
+    daily_loss: bool = True,
 ) -> PortfolioCycle:
     """The cycle, ranked by **score 3** rather than by score 1.
 
@@ -239,7 +270,10 @@ def build_cycle(
             max_participation=Decimal("0.02"),
             costs=config.costs,
         ),
-        engine=MostRestrictiveEngine(rule_set=(*base_rules(config), *extra), sizing=config.sizing),
+        engine=MostRestrictiveEngine(
+            rule_set=(*base_rules(config), *extra, *armed_rules(config, daily_loss=daily_loss)),
+            sizing=config.sizing,
+        ),
         ranker=OpportunityFitRanker(risk=config.risk, sizing=config.sizing, sectors=sectors),
         ladder=StopLadder(config=config.exits),
     )
@@ -604,6 +638,12 @@ def _from_book(
         equity=equity,
         positions=tuple(positions),
         last_prices={p.instrument_id: marks[p.instrument_id] for p in positions},
+        # As the driver does: the recorded close is this session's open, and
+        # the peak is the recorded one raised by today's mark if it is higher.
+        peak_equity=(
+            None if book.state.peak_equity is None else max(book.state.peak_equity, equity)
+        ),
+        session_open_equity=book.state.equity,
     )
     contexts = {
         p.instrument_id: StopContext(
@@ -656,7 +696,14 @@ def _plan(
         mandate=declared.mandate,
         timeframe=Bartimeframe.D1,
         session_date=declared.as_of,
-        cycle=build_cycle(config, sectors, correlation),
+        # A declaration states one session's book, not the close before it,
+        # so the daily limit has nothing to measure from and is left out.
+        cycle=build_cycle(
+            config,
+            sectors,
+            correlation,
+            daily_loss=portfolio.session_open_equity is not None,
+        ),
         portfolio=portfolio,
         candidates=scored,
         contexts=contexts,

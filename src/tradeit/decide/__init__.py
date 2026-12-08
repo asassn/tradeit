@@ -29,6 +29,7 @@ from tradeit.decide.plan import (
 from tradeit.decide.runner import (
     BookSummary,
     PlanResult,
+    armed_rules,
     build_cycle,
     plan_declared,
     resolve_universe,
@@ -50,6 +51,7 @@ __all__ = [
     "Refusal",
     "SessionPlan",
     "absent_controls",
+    "armed_rules",
     "build_cycle",
     "load_declaration",
     "open_record",

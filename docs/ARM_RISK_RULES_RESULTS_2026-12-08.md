@@ -66,6 +66,20 @@ proposition and registration, not a change made because this one lost.
 
 ## Status
 
-Nothing is armed by this document. The owner decides; if approved, the rules
-join `BEYOND_THE_ARCHIVE` (paper book and plan), with the paper path wired to
-supply the running peak and session-open equity.
+**Decided by the owner, 2026-12-08:** arm the two that passed, leave the
+drawdown halt off (*"Switch on the two"*, the recommended option). Done in the
+same commit as this note:
+
+* `decide.runner.armed_rules` is the one definition, used by the paper book
+  (`scripts/paper_live_shape.py`) and the plan (`build_cycle`), and both
+  names are in `BEYOND_THE_ARCHIVE`. `base_rules` is unchanged, so the
+  archive stays reproducible.
+* The paper driver states the previous close as the session's open and keeps
+  the running peak; a resumed book carries its recorded peak, bounded by the
+  date it is read as of.
+* A plan from a declared portfolio has no previous close, so the daily limit
+  is left out there and reported absent rather than installed to refuse
+  everything.
+* The drawdown halt stays reported absent, with the reason it was declined.
+
+The two rules together were not measured as a pair; each was measured alone.
