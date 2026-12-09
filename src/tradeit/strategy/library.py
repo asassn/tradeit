@@ -314,8 +314,23 @@ SWING_BASELINE = StrategyDefinition(
                 "and the return fell from 4.15% to 0.42% a year."
             ),
             caveat=(
-                "In sample, and each rule measured alone; the two together were not "
-                "run. The daily limit triggered once in seventeen years."
+                "In sample. Together, measured on 9 Dec, the two gave 4.57% a year "
+                "with a 23.4% worst fall. The daily limit triggered once in seventeen "
+                "years."
+            ),
+        ),
+        Finding(
+            source="docs/DRAWDOWN_SCALE_RESULTS_2026-12-09.md",
+            recorded=dt.date(2026, 12, 9),
+            text=(
+                "Halving new trades after a 10% fall, instead of stopping them, was "
+                "tested and not recommended. It never stranded the book in cash and "
+                "cut the worst fall every time, but in 2010-2025 it gave up slightly "
+                "more return than it saved in fall."
+            ),
+            caveat=(
+                "In sample, one setting, not re-tuned. Over 2003-2019 the trade was "
+                "favourable: 5.7 points less fall for 1.4 points less return a year."
             ),
         ),
         Finding(
