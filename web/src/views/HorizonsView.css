@@ -16,7 +16,6 @@
   margin: 0 0 var(--s-3);
   font: var(--t-micro);
   letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   color: var(--accent);
 }
 

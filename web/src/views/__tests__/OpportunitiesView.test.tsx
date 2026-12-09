@@ -119,7 +119,7 @@ describe("OpportunitiesView", () => {
 
   it("says no stock signalled rather than leaving the section blank", async () => {
     show([observed([row()])]);
-    await waitFor(() => expect(screen.getByText("Signalled at the last close · 0")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Signalled at the last close 0" })).toBeTruthy());
     expect(screen.getByText(/No stock's 50-day average crossed above its 200-day/)).toBeTruthy();
   });
 
@@ -142,7 +142,7 @@ describe("OpportunitiesView", () => {
         row({ instrument_id: 2, ticker: "PCAR", group: "not_considered", sessions_held: 139 }),
       ]),
     ]);
-    await waitFor(() => expect(screen.getByText("Not considered · 2")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Not considered 2" })).toBeTruthy());
     expect(screen.getByText(/not shown to the rule — an unexplained 17.20x move/)).toBeTruthy();
     expect(screen.getByText(/only 139 of the 200 sessions/)).toBeTruthy();
   });
@@ -202,14 +202,14 @@ describe("OpportunitiesView", () => {
           ? [observed([row({ group: "signalled", book: { kind: "bought" } })], "2026-11-25")]
           : [observed([row()])],
     );
-    await waitFor(() => expect(screen.getByText("Signalled at the last close · 0")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Signalled at the last close 0" })).toBeTruthy());
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "2026-11-25" } });
-    await waitFor(() => expect(screen.getByText("Signalled at this close · 1")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Signalled at this close 1" })).toBeTruthy());
     expect(fetch.mock.calls.at(-1)![0]).toContain("/paper/opportunities?session=2026-11-25");
     expect(screen.getByText(/An earlier close: what the book held/)).toBeTruthy();
     expect(screen.getByText("book decided to buy")).toBeTruthy();
     fireEvent.click(screen.getByText("Go to the latest close"));
-    await waitFor(() => expect(screen.getByText("Signalled at the last close · 0")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Signalled at the last close 0" })).toBeTruthy());
   });
 
   it("says a close that was not recorded is missing", async () => {

@@ -32,7 +32,6 @@
   font: var(--t-caption);
   letter-spacing: 0.04em;
   margin-bottom: var(--s-1);
-  text-transform: uppercase;
 }
 
 .strat__dim {
@@ -85,7 +84,6 @@
   letter-spacing: 0.04em;
   margin: var(--s-3) 0 0;
   padding-top: var(--s-3);
-  text-transform: uppercase;
 }
 
 .strat__ladder {
@@ -172,7 +170,6 @@
   color: var(--ink-3);
   font: var(--t-caption);
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .strat__params dl {

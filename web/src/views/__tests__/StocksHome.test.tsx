@@ -80,7 +80,7 @@ describe("StocksHome", () => {
     stub();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "carl" } });
     await waitFor(() => expect(screen.getByText("CARLISLE COMPANIES INC")).toBeTruthy());
-    expect(screen.getByText("Matches · 1")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Matches 1" })).toBeTruthy();
   });
 });
 

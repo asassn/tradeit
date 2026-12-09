@@ -22,10 +22,10 @@ import {
   type PaperOrder,
   type PaperRefusal,
 } from "@/lib/api";
-import { sessionDay } from "@/lib/dates";
+import { longDay, sessionDay } from "@/lib/dates";
 import { worstFall } from "@/lib/drawdown";
 import { reasonsText } from "@/lib/reasons";
-import { withoutRefs } from "@/lib/plain";
+import { portfolioName, withoutRefs } from "@/lib/plain";
 import { useAsync } from "@/lib/useAsync";
 import "./PaperView.css";
 
@@ -101,10 +101,7 @@ const dollars = (value: number) =>
   `$${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
 /** "swing-paper" is the record's key; a reader is shown what it is. */
-function bookTitle(book: PaperBook): string {
-  const horizon = book.name.split("-")[0] ?? book.name;
-  return `${horizon.charAt(0).toUpperCase()}${horizon.slice(1)} portfolio`;
-}
+const bookTitle = (book: PaperBook) => portfolioName(book.name);
 
 /**
  * **What this is, in two sentences.** Added 2026-12-08: the owner could not
@@ -140,10 +137,17 @@ function Scorecard({ book }: { book: PaperBook }) {
   const days = history.length;
   const fall = (f: { fall: number } | null) =>
     f === null ? "none" : formatFigure(f.fall, "percent", 1);
+  const ownReturn = book.return_since_first_session ?? null;
+  const benchReturn = bench?.available ? (bench.return ?? null) : null;
+  const ownFallValue = ownFall?.fall ?? 0;
+  const benchFallValue = bench?.available ? (benchFall?.fall ?? 0) : null;
+  // One scale per measure, shared by both rows, so the bars compare.
+  const returnScale = Math.max(Math.abs(ownReturn ?? 0), Math.abs(benchReturn ?? 0));
+  const fallScale = Math.max(Math.abs(ownFallValue), Math.abs(benchFallValue ?? 0));
   return (
     <section className="score" aria-label="Scorecard">
       <div className="score__head">
-        <h3 className="score__title">Since it started on {book.first_session}</h3>
+        <h3 className="score__title">{book.first_session ? `Since it started on ${longDay(book.first_session)}` : "Since it started"}</h3>
         <p className="score__aim">
           The aim: the market's return with smaller losses.
           {days > 0 && days < 60 && (
@@ -154,18 +158,26 @@ function Scorecard({ book }: { book: PaperBook }) {
       <table className="score__table">
         <thead>
           <tr>
-            <th scope="col" />
+            <th scope="col">
+              <span className="sr-only">Portfolio</span>
+            </th>
             <th scope="col">Return</th>
             <th scope="col">Worst fall</th>
           </tr>
         </thead>
         <tbody>
-          <tr>
+          <tr className="score__row score__row--own">
             <th scope="row">This portfolio</th>
-            <td>{signed(book.return_since_first_session)}</td>
-            <td>{fall(ownFall)}</td>
+            <td>
+              {signed(ownReturn)}
+              <ReturnBar value={ownReturn} scale={returnScale} />
+            </td>
+            <td>
+              {fall(ownFall)}
+              <FallBar value={ownFallValue} scale={fallScale} />
+            </td>
           </tr>
-          <tr>
+          <tr className="score__row score__row--held">
             <th scope="row">
               Holding every stock instead
               <span className="score__note">
@@ -174,12 +186,49 @@ function Scorecard({ book }: { book: PaperBook }) {
                   : (bench?.note ?? "not computed")}
               </span>
             </th>
-            <td>{bench?.available ? signed(bench.return) : "—"}</td>
-            <td>{bench?.available ? fall(benchFall) : "—"}</td>
+            <td>
+              {benchReturn !== null ? signed(benchReturn) : "—"}
+              <ReturnBar value={benchReturn} scale={returnScale} />
+            </td>
+            <td>
+              {benchFallValue !== null ? fall(benchFall) : "—"}
+              <FallBar value={benchFallValue} scale={fallScale} />
+            </td>
           </tr>
         </tbody>
       </table>
     </section>
+  );
+}
+
+/**
+ * **The scorecard's bars: the one drawn element on the page meant to be seen
+ * before it is read** (visual pass, 2026-12-08). A return runs left or right
+ * of a zero mark; a fall runs from zero to the right. Both rows of a measure
+ * share one scale, so the lengths compare -- which is the whole point of
+ * setting the book beside holding every stock. Decorative to a screen reader:
+ * the figure beside each bar is the reading.
+ */
+function ReturnBar({ value, scale }: { value: number | null; scale: number }) {
+  if (value === null || scale === 0) return <span className="score__bar" aria-hidden="true" />;
+  const half = (Math.abs(value) / scale) * 50;
+  const left = value >= 0 ? 50 : 50 - half;
+  return (
+    <span className="score__bar score__bar--split" aria-hidden="true">
+      <span className="score__fill" style={{ left: `${left}%`, width: `${half}%` }} />
+    </span>
+  );
+}
+
+function FallBar({ value, scale }: { value: number | null; scale: number }) {
+  if (value === null || scale === 0) return <span className="score__bar" aria-hidden="true" />;
+  return (
+    <span className="score__bar" aria-hidden="true">
+      <span
+        className="score__fill score__fill--fall"
+        style={{ left: 0, width: `${(Math.abs(value) / scale) * 100}%` }}
+      />
+    </span>
   );
 }
 
@@ -455,9 +504,9 @@ function Holdings({ holdings }: { holdings: PaperHolding[] }) {
                 </span>
               </div>
               <div className="paper__dim">
-                last {formatFigure(h.last_price, "money")} · stop{" "}
-                {formatFigure(h.stop_price, "money")} · at risk{" "}
-                {formatFigure(h.open_risk, "money")} · {h.sessions_held ?? "—"} days
+                last {formatFigure(h.last_price, "money")}, stop{" "}
+                {formatFigure(h.stop_price, "money")}, at risk{" "}
+                {formatFigure(h.open_risk, "money")}, held {h.sessions_held ?? "—"} days
               </div>
             </li>
           );
@@ -499,8 +548,8 @@ function RefusalGroups({ refusals, dated }: { refusals: PaperRefusal[]; dated?: 
               <ul>
                 {rows.map((r, i) => (
                   <li key={`${r.session}-${r.instrument_id ?? i}-${i}`}>
-                    {r.reference} · {r.session} · {r.stage ?? "unknown stage"}
-                    {r.detail ? ` · ${r.detail}` : ""}
+                    {r.reference}, {r.session}, {r.stage ?? "unknown stage"}
+                    {r.detail ? `: ${r.detail}` : ""}
                   </li>
                 ))}
               </ul>
@@ -534,7 +583,7 @@ function ClosedTrades({ book }: { book: PaperBook }) {
         summary &&
         summary.with_result > 0 && (
           <p className="paper__summary">
-            {summary.with_result} with a result · {summary.won} made money ·{" "}
+            {summary.with_result} with a result, {summary.won} made money,{" "}
             {summary.net_pnl !== null ? (
               <>
                 net <Figure value={summary.net_pnl} kind="money" /> after commissions
@@ -565,7 +614,7 @@ function ClosedTrades({ book }: { book: PaperBook }) {
                 <td className="paper__name">{c.reference}</td>
                 <td className="paper__dim">
                   {c.opened_on} → {c.closed_on ?? "—"}
-                  {c.sessions_held !== null ? ` · ${c.sessions_held} days` : ""}
+                  {c.sessions_held !== null ? `, ${c.sessions_held} days` : ""}
                 </td>
                 <td className="r"><Figure value={c.average_entry_price} kind="money" /></td>
                 <td className="r"><Figure value={c.exit_price} kind="money" /></td>
@@ -603,9 +652,9 @@ function OrderRow({ order, upcoming }: { order: PaperOrder; upcoming?: boolean }
       <Pill tone={opening ? "accent" : "warning"}>{side}</Pill>
       <span className="paper__name">{order.reference}</span>
       <span className="paper__dim">
-        {formatFigure(order.quantity, "quantity")} · decided {order.decided_on ?? "—"}
+        {formatFigure(order.quantity, "quantity")} shares, decided {order.decided_on ?? "—"}
         {order.intended_stop_price !== null &&
-          ` · stop ${formatFigure(order.intended_stop_price, "money")}`}
+          `, stop ${formatFigure(order.intended_stop_price, "money")}`}
       </span>
       {!upcoming && <Pill tone={tone}>{order.status}</Pill>}
     </div>
@@ -763,7 +812,7 @@ function Section({
   children?: ReactNode;
 }) {
   return (
-    <Card title={`${heading} · ${count}`}>
+    <Card title={heading} count={count}>
       {count === 0 ? <p className="paper__dim">{empty}</p> : children}
     </Card>
   );

@@ -53,15 +53,21 @@
   display: block;
 }
 
+/* The wordmark is set in the serif that carries the product's explanations,
+   in one colour. Tinting half of it was decoration (2026-12-08). */
 .rail__name {
-  font: 640 15px/1 var(--font);
-  letter-spacing: -0.02em;
+  font: 400 15px/1 var(--font);
   white-space: nowrap;
+}
+
+.rail__word {
+  font: 500 19px/1 var(--font-serif);
+  letter-spacing: -0.01em;
 }
 
 .rail__name em {
   font-style: normal;
-  color: var(--accent);
+  color: inherit;
 }
 
 .rail__name {
@@ -89,7 +95,6 @@
 .rail__grouplabel {
   font: var(--t-micro);
   letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   color: var(--ink-3);
   padding: 0 var(--s-4) var(--s-2);
   white-space: nowrap;
@@ -107,7 +112,7 @@
 
 .rail__link:hover {
   color: var(--ink);
-  background: var(--line);
+  background: var(--sunken);
 }
 
 .rail__link.is-on {

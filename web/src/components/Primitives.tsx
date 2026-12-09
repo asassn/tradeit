@@ -18,11 +18,14 @@ import "./Primitives.css";
 
 export function Card({
   title,
+  count,
   action,
   children,
   flush,
 }: {
   title?: string;
+  /** How many the card holds, set beside the title as a figure. */
+  count?: number | undefined;
   action?: ReactNode;
   children: ReactNode;
   /** Remove body padding — for a table that should meet the card edge. */
@@ -32,7 +35,15 @@ export function Card({
     <section className="card">
       {title && (
         <header className="card__head">
-          <h2 className="card__title">{title}</h2>
+          <h2 className="card__title">
+            {title}
+            {count !== undefined && (
+              <>
+                {" "}
+                <span className="card__count">{count}</span>
+              </>
+            )}
+          </h2>
           {action}
         </header>
       )}

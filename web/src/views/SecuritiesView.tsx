@@ -291,7 +291,7 @@ export function SecuritiesView() {
               list in words, not one warning card per figure. KMB showed four
               stacked "not computed" cards naming XBRL tags. */}
           {(data.unresolved ?? []).length > 0 && (
-            <Card title={`Not computed · ${data.unresolved!.length}`}>
+            <Card title="Not computed" count={data.unresolved!.length}>
               <ul className="val__gaps">
                 {data.unresolved!.map((u) => (
                   <li key={u.basis}>

@@ -8,7 +8,7 @@ import { forAndAgainst, gapText } from "@/lib/opportunities";
 import { reasonsText } from "@/lib/reasons";
 import { useAsync } from "@/lib/useAsync";
 import { OtherHorizons } from "@/components/Horizons";
-import { withoutRefs } from "@/lib/plain";
+import { portfolioName, withoutRefs } from "@/lib/plain";
 import "./StockContext.css";
 
 /**
@@ -106,7 +106,7 @@ function Swing({
       )}
       {book && (
         <p>
-          <span className="stockctx__label">In {book.name}</span> {describe(book)}
+          <span className="stockctx__label">In the {portfolioName(book.name).toLowerCase()}</span> {describe(book)}
         </p>
       )}
       <div className="stockctx__links">

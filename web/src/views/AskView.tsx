@@ -13,6 +13,7 @@ import {
   type AskQuestion,
 } from "@/lib/api";
 import { sessionDay } from "@/lib/dates";
+import { withoutRefs } from "@/lib/plain";
 import { useAsync } from "@/lib/useAsync";
 import "./AskView.css";
 
@@ -126,7 +127,7 @@ function Ask({ index }: { index: AskIndex }) {
   return (
     <>
       <PageHeader title="Ask" subtitle={SUBTITLE} />
-      <p className="ask__caveat">{index.caveat}</p>
+      <p className="ask__caveat">{withoutRefs(index.caveat)}</p>
       <div className="ask__layout">
         <div className="ask__answer" ref={answerRef}>
           {changesAt ? (
@@ -201,7 +202,7 @@ function Ask({ index }: { index: AskIndex }) {
 }
 
 const SUBTITLE =
-  "Why the paper book did what it did, answered from its own record, with where each sentence came from.";
+  "Pick a day and a stock to see why the portfolio bought, sold or passed on it. Every sentence links to the record it came from.";
 
 function AnyStock({
   index,

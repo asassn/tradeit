@@ -410,7 +410,7 @@ function Horizon({ horizon }: { horizon: PlanHorizon }) {
       )}
 
       {plan.not_armed.length > 0 && (
-        <Card title={`Safety rules not active · ${plan.not_armed.length}`}>
+        <Card title="Safety rules not active" count={plan.not_armed.length}>
           <p className="plan__dim plan__lede">
             Controls that exist in this system and <strong>cannot fire</strong>{" "}
             as currently wired. Listed because a screen showing only what fired
@@ -466,7 +466,7 @@ function Section({
   children?: ReactNode;
 }) {
   return (
-    <Card title={`${heading} · ${count}`}>
+    <Card title={heading} count={count}>
       {count === 0 ? <p className="plan__dim">{empty}</p> : children}
     </Card>
   );

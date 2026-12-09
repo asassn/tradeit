@@ -6,12 +6,14 @@
   overflow: hidden;
 }
 
+/* No rule under the head: the title's weight and the space below it already
+   separate it from the body, and a rule on every card was the most repeated
+   line on the page. */
 .card__head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--s-3);
-  padding: var(--s-4) var(--s-5);
-  border-bottom: 1px solid var(--line);
+  padding: var(--s-4) var(--s-5) 0;
 }
 
 .card__title {
@@ -20,43 +22,61 @@
   letter-spacing: -0.01em;
 }
 
+/* How many, beside what. Was "Holds · 4": the count is a figure, so it is
+   set as one, quieter than the words. */
+.card__count {
+  color: var(--ink-3);
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  margin-left: var(--s-1);
+}
+
 .card__head > *:nth-child(2) {
   margin-left: auto;
 }
 
 .card__body {
-  padding: var(--s-5);
+  padding: var(--s-3) var(--s-5) var(--s-5);
 }
 
-.card__body--flush {
-  padding: 0;
+.card__body:first-child {
+  padding-top: var(--s-5);
+}
+
+.card__body--flush,
+.card__body--flush:first-child {
+  padding: var(--s-2) 0 var(--s-1);
 }
 
 /* ---- stats ---- */
 
+/* A strip of figures divided by rules, not a row of identical boxes: they
+   are readings of one portfolio, and boxing each made them look like four
+   unrelated widgets (2026-12-08). */
 .stat-row {
   display: grid;
-  gap: var(--s-3);
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   margin-bottom: var(--section-gap);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .stat {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: var(--s-4) var(--s-4) var(--s-4);
+  padding: var(--s-4) var(--s-5) var(--s-4) 0;
+}
+
+.stat + .stat {
+  border-left: 1px solid var(--line);
+  padding-left: var(--s-5);
 }
 
 .stat__label {
   font: var(--t-micro);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 
 .stat__value {
-  font: 620 25px/1.15 var(--font);
+  font: 560 24px/1.15 var(--font);
   letter-spacing: var(--tracking-tight);
   margin-top: var(--s-1);
   font-variant-numeric: tabular-nums;
@@ -118,14 +138,15 @@
 
 .page-head__title {
   margin: 0;
-  font: 660 30px/1.1 var(--font);
-  letter-spacing: -0.025em;
+  font: var(--t-title);
+  letter-spacing: -0.01em;
 }
 
 .page-head__sub {
   color: var(--ink-2);
   font: var(--t-body);
   margin-top: var(--s-1);
+  max-width: 72ch;
 }
 
 .page-head__aside {
@@ -156,8 +177,6 @@ thead th {
   text-align: left;
   padding: var(--s-2) var(--cell-pad-x) var(--s-2) 0;
   font: var(--t-micro);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   color: var(--ink-3);
   white-space: nowrap;
   position: sticky;
@@ -204,7 +223,6 @@ td.r {
 .hero__cap {
   font: var(--t-micro);
   letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   color: var(--ink-3);
   margin-bottom: var(--s-2);
 }
@@ -248,7 +266,8 @@ select {
     font-size: 42px;
   }
   .page-head__title {
-    font-size: 25px;
+    font-size: 28px;
+    line-height: 34px;
   }
   .page-head__aside {
     margin-left: 0;
@@ -262,12 +281,22 @@ select {
    value on one line at half width. */
 @media (max-width: 640px) {
   .stat-row {
-    gap: var(--s-2);
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .stat {
-    padding: var(--s-3);
+  .stat,
+  .stat + .stat {
+    border-left: 0;
+    padding: var(--s-3) var(--s-3) var(--s-3) 0;
+  }
+
+  .stat:nth-child(even) {
+    border-left: 1px solid var(--line);
+    padding-left: var(--s-3);
+  }
+
+  .stat:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
   }
 
   .stat__value {

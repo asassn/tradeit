@@ -168,7 +168,7 @@ describe("PaperView", () => {
   it("lists the order waiting to fill, with its decided stop", async () => {
     show([book()]);
     await waitFor(() => expect(screen.getByText("BBB")).toBeTruthy());
-    expect(screen.getByText(/At the next open · 1/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /At the next open 1/ })).toBeTruthy();
     expect(screen.getByText("will buy")).toBeTruthy();
     expect(screen.getByText(/stop \$45/)).toBeTruthy();
   });
@@ -217,15 +217,15 @@ describe("PaperView", () => {
         ],
       }),
     ]);
-    await waitFor(() => expect(screen.getByText(/Refused at the last close · 3/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /Refused at the last close 3/ })).toBeTruthy());
     const both = screen.getByText(
       "Total risk across holdings is at its limit; Already holding the most positions allowed",
     );
     expect(both).toBeTruthy();
     expect(screen.getByText("CCC, DDD")).toBeTruthy();
     expect(screen.getByText(/Risk budget used up/)).toBeTruthy();
-    expect(screen.getByText(/CCC · 2026-12-01 · risk · portfolio_heat: over 6%/)).toBeTruthy();
-    expect(screen.getByText(/EEE · 2026-12-01 · sizing/)).toBeTruthy();
+    expect(screen.getByText(/CCC, 2026-12-01, risk: portfolio_heat: over 6%/)).toBeTruthy();
+    expect(screen.getByText(/EEE, 2026-12-01, sizing/)).toBeTruthy();
     expect(screen.queryByText(/Not recorded: what the book refused/)).toBeNull();
   });
 
@@ -252,7 +252,7 @@ describe("PaperView", () => {
         closed_summary: { closed: 1, with_result: 1, won: 1, gross_pnl: 100, net_pnl: 98 },
       }),
     ]);
-    await waitFor(() => expect(screen.getByText(/Closed · 1/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /Closed 1/ })).toBeTruthy());
     expect(screen.getByText("$110.00")).toBeTruthy();
     expect(screen.getByText("+10.0%")).toBeTruthy();
     expect(screen.getByText(/1 made money/)).toBeTruthy();
@@ -326,6 +326,13 @@ describe("PaperView", () => {
     expect(row?.textContent).toContain("2 stocks, equal amounts");
     const own = screen.getByText("This portfolio").closest("tr");
     expect(own?.textContent).toContain("+1.0%");
+    // The bars share one scale per measure, so their lengths compare: +1%
+    // beside +5% is a fifth as long, both to the right of the zero mark.
+    const ownBar = own!.querySelector<HTMLElement>(".score__fill")!;
+    const heldBar = row!.querySelector<HTMLElement>(".score__fill")!;
+    expect(heldBar.style.width).toBe("50%");
+    expect(ownBar.style.width).toBe("10%");
+    expect(ownBar.style.left).toBe("50%");
   });
 
   it("gives the equity chart its dates and names the worst fall", async () => {

@@ -163,7 +163,7 @@ function Swing({ book, rule }: { book: Observed; rule: Rule }) {
 
   return (
     <div className="opps__groups">
-      <Card title={`Signalled at ${latest ? "the last" : "this"} close · ${signalled.length}`}>
+      <Card title={`Signalled at ${latest ? "the last" : "this"} close`} count={signalled.length}>
         {signalled.length === 0 ? (
           <p className="opps__dim">
             No stock's {fast} average crossed above its {slowName} at this close. Of the{" "}
@@ -180,7 +180,7 @@ function Swing({ book, rule }: { book: Observed; rule: Rule }) {
         )}
       </Card>
 
-      <Card title={`Closest to a signal · ${below.length}`}>
+      <Card title="Closest to a signal" count={below.length}>
         <p className="opps__dim opps__lead">
           {fast} average below the {slowName}, nearest first. A close that lifts it above is the
           rule's buy signal.
@@ -193,7 +193,7 @@ function Swing({ book, rule }: { book: Observed; rule: Rule }) {
         )}
       </Card>
 
-      <Card title={`Already above · ${above.length}`}>
+      <Card title="Already above" count={above.length}>
         <details>
           <summary className="opps__dim">
             {fast} average above the {slowName}. No new signal until it falls back below and
@@ -204,7 +204,7 @@ function Swing({ book, rule }: { book: Observed; rule: Rule }) {
       </Card>
 
       {out.length > 0 && (
-        <Card title={`Not considered · ${out.length}`}>
+        <Card title="Not considered" count={out.length}>
           <ul className="opps__out">
             {out.map((r) => (
               <li key={r.instrument_id}>

@@ -11,6 +11,16 @@ export function withoutRefs(text: string): string {
   return text.replace(/\s*\((?:ADR|see ADR)-?\s?\d{4}[^)]*\)/g, "").replace(/\s+\./g, ".");
 }
 
+/**
+ * A portfolio's name as a reader says it: the record's key "swing-paper" is
+ * the "Swing portfolio". The key stays in the record and the API; it was on
+ * screen in two places until 2026-12-08.
+ */
+export function portfolioName(key: string): string {
+  const horizon = key.split("-")[0] || key;
+  return `${horizon.charAt(0).toUpperCase()}${horizon.slice(1)} portfolio`;
+}
+
 /** A horizon's reason for being idle, without repeating that it is idle. */
 export function idleReason(text: string): string {
   const plain = withoutRefs(text).replace(/^not running:\s*/i, "");

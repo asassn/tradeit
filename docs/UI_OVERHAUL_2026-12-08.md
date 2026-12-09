@@ -93,9 +93,63 @@ This pass changes what is said first and what is hidden, not what is true.
 | 8. Phone navigation | A fixed bottom bar for the five areas. The scorecard is visible without scrolling at 375 px. |
 | 9. Page intros | Today, Opportunities, Stocks and Strategies each say what they are for. |
 
-**Still open:**
+**Still open after the first pass** (the first three were closed by the
+visual pass below):
 
 * Ask's intro.
 * The stock page still labels the book "swing-paper" inside its Swing panel.
 * The System screens are unchanged inside.
 * A second look once **frontend-design** is installed, which the owner can do from the plugin card. Its visual pass, covering type, colour and spacing, was not attempted here, because this pass was about meaning.
+
+## Visual pass, same day, after frontend-design was installed
+
+The owner installed the plugin and said go ahead. Its guidance was applied
+from its own instructions file, because a plugin installed mid-session is not
+loaded as a skill until the next one.
+
+**The brief, as the plugin asks for it.** The subject is a practice portfolio
+run by fixed rules and reported against holding every stock. The reader is
+the owner, often on a phone. The page's job is to answer *is it working, what
+did it do, and why*.
+
+**What read as generated.** Measured against the plugin's list of tells:
+
+* a near-black page with one bright mint accent;
+* identical rounded cards for every block, each with a rule under its title;
+* tracked capitals above every figure and table column (VALUE, RETURN, SYSTEM);
+* counts joined with middle dots ("Holds · 4");
+* half the wordmark tinted in the accent;
+* the four tiles were the default *big number, small label* treatment.
+
+**The plan, and the one place it spends boldness.**
+
+| | Decision | Rejected, and why |
+|---|---|---|
+| Colour | Graphite planes, cool not warm. Light: page `#f2f4f3`, surface `#fbfcfc`. Dark: page `#111416`, surface `#181c1f`. The accent and every data colour are unchanged. | Re-hueing the accent: it marks *current*, and that has not changed. A cream page: the commonest generated background. |
+| Type | Two system families with two jobs. The sans carries figures and controls. The serif carries the sentences that explain: page titles, Today's opening paragraph, the scorecard's heading and the History heading. Still no webfont. | One sans for everything, which read as every other dashboard. A downloaded display face: the page must work with no network. |
+| Labels | Sentence case at caption size everywhere. Counts are a quiet figure beside the title. Meta lines use commas. | Keeping capitals "for scanning": they are slower to read, not faster. |
+| Structure | The four tiles become one strip of figures divided by rules, because they are readings of one portfolio. Cards lose the rule under their titles. | Removing all cards: tables and lists people act on still need an edge. |
+| **The bold element** | The scorecard leaves its card and sits on the page between rules. It is a head-to-head: each figure is large, with a bar beneath. Returns run either side of a zero mark, and falls run from zero. Both rows of a measure share one scale, so lengths compare. The portfolio is drawn in its chart colour (series 1) and holding every stock in grey, as in the chart, so one colour means one thing across the screen. | A verdict colour (green when ahead): the interface never prints a verdict (ADR-0035). |
+
+**Contrast, re-measured on the new planes (WCAG ratio):**
+
+* Ink levels are at least 5.2:1 on every plane in both themes.
+* Every series slot is within 0.06 of the contrast it was validated at.
+* The three light-mode slots already below 3:1 keep their documented obligation in `tokens.css`.
+
+**Closed from the list above:**
+
+* Ask now says what to do there.
+* The stock page says *In the swing portfolio*.
+* Card counts and the new type apply to the System screens too, though their content is otherwise unchanged.
+
+**Checked rendered on the real book, 8 Dec close:**
+
+* Today, Opportunities, Stocks, Strategies and Ask, at desktop width and at 375 px;
+* Today in both light and dark;
+* no console errors.
+
+**Still open:**
+
+* The System screens' content.
+* The chart card's heading repeats the scorecard's start date.

@@ -292,8 +292,8 @@ describe("the two refusal mechanisms stay apart", () => {
       ],
     });
 
-    await waitFor(() => expect(screen.getByText("Refused · 1")).toBeInTheDocument());
-    expect(screen.getByText("Declined by risk · 1")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Refused 1" })).toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Declined by risk 1" })).toBeInTheDocument();
     expect(screen.getByText("TXN")).toBeInTheDocument();
     expect(screen.getByText("AMD")).toBeInTheDocument();
   });
@@ -400,7 +400,7 @@ describe("what the portfolio holds", () => {
       ],
     });
 
-    await waitFor(() => expect(screen.getByText("Holds · 1")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Holds 1" })).toBeInTheDocument());
     expect(screen.getByText("IBM")).toBeInTheDocument();
     expect(screen.getByText("$11.4K")).toBeInTheDocument();
     expect(screen.getByText("55.4%")).toBeInTheDocument();

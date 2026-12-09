@@ -171,34 +171,39 @@
 /* What the product is, before any number. Body size and full contrast: it
    is the first thing a newcomer must be able to read. */
 .paper__intro {
-  color: var(--ink-2);
-  font: 400 15px/23px var(--font);
-  margin: 0 0 var(--s-4);
-  max-width: 72ch;
+  color: var(--ink);
+  font: var(--t-lede);
+  margin: 0 0 var(--s-5);
+  max-width: 64ch;
 }
 
-/* ---- the scorecard: the book beside holding every stock ---- */
+/* ---- the scorecard: the book beside holding every stock ----
+
+   The one bold element on the page (visual pass, 2026-12-08). Not a card: it
+   sits on the page itself, between two rules, so nothing else at its level
+   looks like it. The book is drawn in series-1, the colour its line has in
+   the chart below; holding every stock is grey, as its dashed line is. One
+   colour means one thing across the screen. */
 
 .score {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius);
+  border-top: 1px solid var(--line-strong);
   display: grid;
-  gap: var(--s-4) var(--s-6);
-  grid-template-columns: minmax(220px, 1fr) minmax(320px, 1.4fr);
-  padding: var(--s-4) var(--s-5);
+  gap: var(--s-4) var(--s-7);
+  grid-template-columns: minmax(220px, 0.8fr) minmax(360px, 1.6fr);
+  padding: var(--s-5) 0 var(--s-6);
 }
 
 .score__title {
-  font: var(--t-h2);
-  margin: 0 0 var(--s-1);
+  font: 400 24px/30px var(--font-serif);
+  letter-spacing: -0.005em;
+  margin: 0 0 var(--s-2);
 }
 
 .score__aim {
   color: var(--ink-2);
   font: var(--t-body);
   margin: 0;
+  max-width: 40ch;
 }
 
 .score__table {
@@ -209,56 +214,120 @@
 
 .score__table th,
 .score__table td {
-  padding: var(--s-2) var(--s-3);
-  text-align: right;
-  border-bottom: 1px solid var(--line);
-}
-
-.score__table tr:last-child th,
-.score__table tr:last-child td {
-  border-bottom: none;
+  border: 0;
+  padding: var(--s-2) 0 var(--s-3) var(--s-5);
+  text-align: left;
+  vertical-align: top;
 }
 
 .score__table thead th {
+  background: none;
   color: var(--ink-3);
   font: var(--t-micro);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  padding-bottom: 0;
+  position: static;
 }
 
 .score__table tbody th {
   font: var(--t-body-strong);
   padding-left: 0;
-  text-align: left;
+  padding-top: var(--s-3);
+  width: 34%;
 }
 
 .score__table td {
-  font: 600 22px/28px var(--font);
+  font: 500 34px/40px var(--font);
   letter-spacing: var(--tracking-tight);
+  width: 33%;
+}
+
+.score__row--held td {
+  color: var(--ink-2);
 }
 
 .score__note {
   color: var(--ink-3);
   display: block;
   font: var(--t-caption);
+  font-weight: 400;
 }
 
-@media (max-width: 720px) {
+/* The bar track: a hairline with a zero mark. */
+.score__bar {
+  display: block;
+  height: 6px;
+  margin-top: var(--s-2);
+  position: relative;
+}
+
+.score__bar::before {
+  border-top: 1px solid var(--line);
+  content: "";
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 50%;
+}
+
+.score__bar--split::after {
+  background: var(--line-strong);
+  content: "";
+  height: 12px;
+  left: 50%;
+  position: absolute;
+  top: -3px;
+  width: 1px;
+}
+
+.score__fill {
+  border-radius: 1px;
+  height: 100%;
+  min-width: 2px;
+  position: absolute;
+  top: 0;
+}
+
+.score__row--own .score__fill {
+  background: var(--series-1);
+}
+
+.score__row--held .score__fill {
+  background: var(--ink-3);
+}
+
+@media (max-width: 900px) {
   .score {
     grid-template-columns: 1fr;
-    padding: var(--s-4);
+  }
+}
+
+@media (max-width: 640px) {
+  .paper__intro {
+    font-size: 16px;
+    line-height: 25px;
+  }
+  .score {
+    padding: var(--s-4) 0 var(--s-5);
+  }
+  .score__title {
+    font-size: 21px;
+    line-height: 27px;
+  }
+  .score__table th,
+  .score__table td {
+    padding-left: var(--s-3);
   }
   .score__table td {
-    font: 600 18px/24px var(--font);
+    font: 500 24px/30px var(--font);
   }
 }
 
 .paper__history {
-  color: var(--ink-2);
-  font: var(--t-micro);
-  letter-spacing: var(--tracking-label);
-  margin: var(--s-3) 0 0;
-  text-transform: uppercase;
+  border-top: 1px solid var(--line-strong);
+  color: var(--ink);
+  font: 400 22px/28px var(--font-serif);
+  margin: var(--s-6) 0 0;
+  padding-top: var(--s-4);
 }
 
 /* Holdings: the table on a wide screen, two lines per holding on a phone. */

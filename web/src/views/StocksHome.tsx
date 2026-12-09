@@ -92,7 +92,7 @@ export function StocksHome() {
 
       {searchError && <p className="stocks__note">{searchError}</p>}
       {hits !== null && (
-        <Card title={hits.length ? `Matches · ${hits.length}` : "No match"}>
+        <Card title={hits.length ? "Matches" : "No match"} count={hits.length || undefined}>
           {hits.length === 0 ? (
             <p className="stocks__note">No ticker or company name matches “{query.trim()}”.</p>
           ) : (
@@ -115,7 +115,7 @@ export function StocksHome() {
 
       {hits === null && (
         <div className="stocks__grid">
-          <Card title={`In the portfolio · ${holdings.length}`}>
+          <Card title="In the portfolio" count={holdings.length}>
             {holdings.length === 0 ? (
               <p className="stocks__note">
                 {paper.loading ? "Reading the portfolio" : "The portfolio holds nothing right now."}

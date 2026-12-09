@@ -58,7 +58,6 @@
   font: var(--t-caption);
   letter-spacing: 0.04em;
   margin-bottom: var(--s-1);
-  text-transform: uppercase;
 }
 
 .opps__dim {

@@ -12,7 +12,6 @@
   color: var(--ink-3);
   font: var(--t-micro);
   letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
 }
 
 .horizons-off__item {
