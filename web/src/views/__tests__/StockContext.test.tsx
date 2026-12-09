@@ -100,13 +100,17 @@ describe("StockContext", () => {
 
   it("keeps the three horizons apart, each in the system's own words", async () => {
     show({});
-    await waitFor(() => expect(screen.getByText("Not running: needs intraday prices.")).toBeTruthy());
-    expect(screen.getByText("Not running: no strategy.")).toBeTruthy();
-    expect(screen.getAllByText(/^(Day|Swing|Retirement)$/).map((n) => n.textContent)).toEqual([
-      "Day",
-      "Swing",
-      "Retirement",
-    ]);
+    await waitFor(() => expect(screen.getByText("Needs intraday prices.")).toBeTruthy());
+    expect(screen.getByText("No strategy.")).toBeTruthy();
+    // Apart: each horizon is named once, on its own. Since 2026-12-08 the one
+    // that runs comes first and the two idle ones share a line under it, so
+    // the invariant is the set, not the left-to-right order.
+    expect(
+      screen
+        .getAllByText(/^(Day|Swing|Retirement)$/)
+        .map((n) => n.textContent)
+        .sort(),
+    ).toEqual(["Day", "Retirement", "Swing"]);
   });
 
   it("says a stock the rule does not watch is not watched, not below the line", async () => {

@@ -16,6 +16,8 @@ import { sessionDay } from "@/lib/dates";
 import { forAndAgainst, gapText, volatility } from "@/lib/opportunities";
 import { Trail } from "@/components/Trail";
 import { useAsync } from "@/lib/useAsync";
+import { OtherHorizons } from "@/components/Horizons";
+import { withoutRefs } from "@/lib/plain";
 import "./OpportunitiesView.css";
 
 /**
@@ -70,25 +72,16 @@ function Opportunities({ data }: { data: OpportunitiesPayload }) {
     <>
       <PageHeader
         title="Opportunities"
-        subtitle="What each horizon would consider at a close, and why or why not."
+        subtitle="The stocks the Swing rule watches: which signalled a buy at the last close, which are closest to one, and why the rest are not candidates."
         aside={book?.observed ? <CloseStamp book={book} onPick={pick} /> : undefined}
       />
-      <p className="opps__caveat">{data.caveat}</p>
+      <p className="opps__caveat">{withoutRefs(data.caveat)}</p>
 
-      <div className="opps__horizons" aria-label="By horizon">
-        <div className="opps__horizon">
-          <div className="opps__label">Day</div>
-          <div className="opps__dim">{data.horizons.day}</div>
-        </div>
-        <div className="opps__horizon opps__horizon--on">
-          <div className="opps__label">Swing</div>
-          <div>{data.rule.text}</div>
-        </div>
-        <div className="opps__horizon">
-          <div className="opps__label">Retirement</div>
-          <div className="opps__dim">{data.horizons.retirement}</div>
-        </div>
+      <div className="opps__rule" aria-label="By horizon">
+        <div className="opps__label">Swing</div>
+        <div className="opps__ruletext">{data.rule.text}</div>
       </div>
+      <OtherHorizons day={data.horizons.day} retirement={data.horizons.retirement} />
 
       {data.portfolios.length === 0 && (
         <Unresolved what="Swing" reason="The paper record holds no portfolio." />

@@ -10,9 +10,22 @@
 }
 
 .opps__caveat {
-  color: var(--serious-ink);
+  color: var(--ink-3);
   font: var(--t-caption);
   margin: 0 0 var(--s-4);
+}
+
+.opps__rule {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  padding: var(--s-3) var(--s-4);
+}
+
+.opps__ruletext {
+  font: var(--t-body-strong);
+  margin-top: var(--s-1);
 }
 
 .opps__horizons {

@@ -1,0 +1,26 @@
+.horizons-off {
+  align-items: baseline;
+  color: var(--ink-3);
+  display: flex;
+  flex-wrap: wrap;
+  font: var(--t-caption);
+  gap: var(--s-1) var(--s-4);
+  margin: var(--s-2) 0 var(--s-5);
+}
+
+.horizons-off__lead {
+  color: var(--ink-3);
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.horizons-off__item {
+  display: inline-flex;
+  gap: var(--s-2);
+}
+
+.horizons-off__name {
+  color: var(--ink-2);
+  font-weight: 600;
+}

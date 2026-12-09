@@ -10,6 +10,7 @@ import {
   type TrialCost,
 } from "@/lib/api";
 import { useAsync } from "@/lib/useAsync";
+import { OtherHorizons } from "@/components/Horizons";
 import "./StrategiesView.css";
 
 /**
@@ -45,24 +46,13 @@ export function StrategiesView() {
     <>
       <PageHeader
         title="Strategies"
-        subtitle="Each strategy: what it does, where it stands on the way to real money, and the evidence."
+        subtitle="A strategy is the set of rules a portfolio trades by. Each one here says what it does, how far it is from trading real money, and the evidence for and against it."
       />
 
-      <div className="strat__horizons" aria-label="By horizon">
-        {(["day", "swing", "retirement"] as const).map((mandate) => {
-          const s = byMandate.get(mandate);
-          return (
-            <div className={`strat__horizon${s ? " strat__horizon--on" : ""}`} key={mandate}>
-              <div className="strat__label">{mandate}</div>
-              {s ? (
-                <a href={`#strategy-${s.name}`}>{s.title}</a>
-              ) : (
-                <div className="strat__dim">{data.unserved[mandate] ?? "No strategy."}</div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      <OtherHorizons
+        day={byMandate.has("day") ? undefined : data.unserved.day}
+        retirement={byMandate.has("retirement") ? undefined : data.unserved.retirement}
+      />
 
       {data.store.problems.length > 0 && (
         <Caution title={`${data.store.problems.length} strategy file${data.store.problems.length === 1 ? "" : "s"} could not be read`}>

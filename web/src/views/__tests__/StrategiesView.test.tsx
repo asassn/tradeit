@@ -154,7 +154,7 @@ describe("StrategiesView", () => {
 
   it("keeps every horizon, and lists what the builder cannot do yet", async () => {
     show([strategy()]);
-    await waitFor(() => expect(screen.getByText("Not running: needs intraday prices.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Needs intraday prices.")).toBeTruthy());
     expect(screen.getByText("No strategy defined.")).toBeTruthy();
     expect(screen.getByText(/Testing a version from this screen/)).toBeTruthy();
   });

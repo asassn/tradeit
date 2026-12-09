@@ -64,6 +64,18 @@
   color: var(--accent);
 }
 
+.rail__name {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rail__tagline {
+  font: var(--t-caption);
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
 .rail__nav {
   flex: 1;
   overflow-y: auto;
@@ -103,6 +115,59 @@
   font: var(--t-body-strong);
   border-left-color: var(--accent);
   background: var(--surface);
+}
+
+/* The five areas carry what each is for, under the name. */
+.rail__link--primary {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--s-2) var(--s-4) calc(var(--s-2) + 1px);
+}
+
+.rail__label {
+  font: inherit;
+}
+
+.rail__link--primary .rail__label {
+  font: var(--t-body-strong);
+  color: var(--ink);
+}
+
+.rail__hint {
+  font: var(--t-caption);
+  color: var(--ink-3);
+}
+
+.rail__link.is-on .rail__hint {
+  color: var(--ink-2);
+}
+
+.rail__fold {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rail__fold:hover {
+  color: var(--ink-2);
+}
+
+.rail__count {
+  margin-left: auto;
+  font: var(--t-caption);
+  color: var(--ink-3);
+}
+
+/* ---- phone tab bar ---- */
+
+.tabbar {
+  display: none;
 }
 
 /* Collapsed: the rail keeps only its mark. Labels are hidden rather than
@@ -304,52 +369,64 @@
   .shell--narrow {
     grid-template-columns: 1fr;
   }
+  /* The rail shrinks to the brand line; the five areas move to the tab bar
+     at the bottom, and the System screens stay one search away. */
   .rail {
     position: static;
     height: auto;
-    flex-direction: row;
-    align-items: center;
-    overflow-x: auto;
     border-right: none;
     border-bottom: 1px solid var(--line);
   }
   .rail__brand {
     border-bottom: none;
-    border-right: 1px solid var(--line);
+    height: auto;
+    padding: var(--s-3) var(--s-4);
+  }
+  .rail__name {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--s-2);
   }
   .rail__nav {
-    display: flex;
-    padding: 0;
-    align-items: center;
+    display: none;
   }
-  .rail__group + .rail__group {
-    margin-top: 0;
-  }
-  .rail__grouplabel,
-  .rail__group {
-    display: flex;
-  }
-  .rail__link {
-    border-left: none;
-    border-bottom: 2px solid transparent;
-  }
-  .rail__link.is-on {
-    border-left: none;
-    border-bottom-color: var(--accent);
-    background: none;
-  }
-  .shell--narrow .rail__link,
   .shell--narrow .rail__name {
     opacity: 1;
     pointer-events: auto;
   }
-  .shell--narrow .rail__nav {
-    visibility: visible;
+  .tabbar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabbar__link {
+    display: grid;
+    place-items: center;
+    min-height: 52px;
+    padding: 0 2px;
+    font: var(--t-caption);
+    font-weight: 550;
+    color: var(--ink-3);
+    text-decoration: none;
+    border-top: 2px solid transparent;
+    text-align: center;
+  }
+  .tabbar__link.is-on {
+    color: var(--ink);
+    border-top-color: var(--accent);
   }
   .topbar__sources {
     gap: var(--s-2);
   }
   .content {
-    padding: var(--s-5) var(--s-4) var(--s-7);
+    padding: var(--s-5) var(--s-4) calc(var(--s-7) + 56px);
   }
 }

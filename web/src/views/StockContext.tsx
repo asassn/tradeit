@@ -7,6 +7,8 @@ import { sessionDay } from "@/lib/dates";
 import { forAndAgainst, gapText } from "@/lib/opportunities";
 import { reasonsText } from "@/lib/reasons";
 import { useAsync } from "@/lib/useAsync";
+import { OtherHorizons } from "@/components/Horizons";
+import { withoutRefs } from "@/lib/plain";
 import "./StockContext.css";
 
 /**
@@ -46,7 +48,6 @@ export function StockContext({ securityId }: { securityId: string }) {
   return (
     <section className="stockctx" aria-label="By horizon">
       <div className="stockctx__horizons">
-        <Unserved name="Day" why={horizons.horizons.day} />
         <div className="stockctx__cell stockctx__cell--on">
           <div className="stockctx__label">Swing</div>
           {horizons.portfolios.length === 0 && (
@@ -61,22 +62,14 @@ export function StockContext({ securityId }: { securityId: string }) {
               securityId={securityId}
             />
           ))}
-          <p className="stockctx__caveat">{horizons.caveat}</p>
+          <p className="stockctx__caveat">{withoutRefs(horizons.caveat)}</p>
         </div>
-        <Unserved name="Retirement" why={horizons.horizons.retirement} />
       </div>
+      <OtherHorizons day={horizons.horizons.day} retirement={horizons.horizons.retirement} />
     </section>
   );
 }
 
-function Unserved({ name, why }: { name: string; why: string | undefined }) {
-  return (
-    <div className="stockctx__cell">
-      <div className="stockctx__label">{name}</div>
-      <div className="stockctx__dim">{why ?? "No strategy serves this horizon."}</div>
-    </div>
-  );
-}
 
 type Reading = StockHorizons["portfolios"][number];
 type Rule = StockHorizons["rule"];

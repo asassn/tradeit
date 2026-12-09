@@ -11,7 +11,7 @@
   align-items: start;
   display: grid;
   gap: var(--s-2);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (max-width: 900px) {
@@ -50,7 +50,7 @@
 }
 
 .stockctx__caveat {
-  color: var(--serious-ink);
+  color: var(--ink-3);
   margin-top: var(--s-3);
 }
 

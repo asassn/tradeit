@@ -25,6 +25,7 @@ import {
 import { sessionDay } from "@/lib/dates";
 import { worstFall } from "@/lib/drawdown";
 import { reasonsText } from "@/lib/reasons";
+import { withoutRefs } from "@/lib/plain";
 import { useAsync } from "@/lib/useAsync";
 import "./PaperView.css";
 
@@ -56,7 +57,7 @@ export function PaperView() {
   const header = (
     <PageHeader
       title="Today"
-      subtitle="What the paper portfolio holds, will do at the next open, and refused. Paper money; nothing here places an order."
+      subtitle="How the practice portfolio is doing, what changed at the last close, and what it will do next."
     />
   );
 
@@ -96,6 +97,92 @@ export function PaperView() {
   );
 }
 
+const dollars = (value: number) =>
+  `$${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+
+/** "swing-paper" is the record's key; a reader is shown what it is. */
+function bookTitle(book: PaperBook): string {
+  const horizon = book.name.split("-")[0] ?? book.name;
+  return `${horizon.charAt(0).toUpperCase()}${horizon.slice(1)} portfolio`;
+}
+
+/**
+ * **What this is, in two sentences.** Added 2026-12-08: the owner could not
+ * tell what the application did after ten seconds in it, and no screen said.
+ * Every figure here is the book's own (its starting capital, the stocks it
+ * chooses from); none is a description of the code.
+ */
+function Intro({ book }: { book: PaperBook }) {
+  const stocks = book.benchmark?.stocks;
+  return (
+    <p className="paper__intro">
+      TradeIt manages this {dollars(book.initial_capital)} portfolio with practice
+      money, by fixed rules. After each US market close it checks{" "}
+      {stocks ? `${stocks} stocks` : "the stocks it watches"} for its buy signal, sizes each
+      purchase so a stop-loss limits what it can lose, and raises the stops as prices rise.
+      Nothing here places a real order.
+    </p>
+  );
+}
+
+/**
+ * **The scorecard the owner set (ADR-0042): the market's return with
+ * smaller losses.** So the first figures are return and worst fall, for the
+ * book and for holding every stock it could pick, over the same days -- a
+ * comparison, never a verdict, and never worded as beating anything.
+ */
+function Scorecard({ book }: { book: PaperBook }) {
+  const bench = book.benchmark;
+  const history = book.equity_history ?? [];
+  const ownFall = worstFall(history.map((h) => h.equity));
+  const levels = (bench?.history ?? []).map((h) => h.level);
+  const benchFall = worstFall(levels);
+  const days = history.length;
+  const fall = (f: { fall: number } | null) =>
+    f === null ? "none" : formatFigure(f.fall, "percent", 1);
+  return (
+    <section className="score" aria-label="Scorecard">
+      <div className="score__head">
+        <h3 className="score__title">Since it started on {book.first_session}</h3>
+        <p className="score__aim">
+          The aim: the market's return with smaller losses.
+          {days > 0 && days < 60 && (
+            <> {days} trading days is far too few to judge either.</>
+          )}
+        </p>
+      </div>
+      <table className="score__table">
+        <thead>
+          <tr>
+            <th scope="col" />
+            <th scope="col">Return</th>
+            <th scope="col">Worst fall</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">This portfolio</th>
+            <td>{signed(book.return_since_first_session)}</td>
+            <td>{fall(ownFall)}</td>
+          </tr>
+          <tr>
+            <th scope="row">
+              Holding every stock instead
+              <span className="score__note">
+                {bench?.available
+                  ? `${bench.stocks} stocks, equal amounts`
+                  : (bench?.note ?? "not computed")}
+              </span>
+            </th>
+            <td>{bench?.available ? signed(bench.return) : "—"}</td>
+            <td>{bench?.available ? fall(benchFall) : "—"}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 const signed = (value: number | null | undefined) =>
   value === null || value === undefined
     ? formatFigure(value, "percent")
@@ -112,16 +199,23 @@ function Book({
 }) {
   const heading = (
     <div className="paper__head">
+      <Intro book={book} />
       <h2 className="paper__title">
-        {book.name} <Pill tone="neutral">{book.mode}</Pill>
+        {bookTitle(book)} <Pill tone="neutral">{book.mode === "paper" ? "practice money" : book.mode}</Pill>
         {book.last_session && (
           <span className="paper__dim">prices to {book.last_session}</span>
         )}
         <Age sessions={book.sessions_behind} />
       </h2>
       {/* At the top, beside the name, because the return below is the first
-          thing anybody reads. */}
-      {caveat && <p className="paper__caveat">{caveat}</p>}
+          thing anybody reads. A note, not a warning: orange is kept for a
+          limit actually broken, and a caveat shown in it on every page
+          stopped meaning anything (docs/UI_OVERHAUL_2026-12-08.md). */}
+      {caveat && (
+        <p className="paper__caveat">
+          {withoutRefs(caveat)} <Link to="/strategies">The strategy and its evidence</Link>
+        </p>
+      )}
     </div>
   );
   if (!book.recorded) {
@@ -158,42 +252,35 @@ function Book({
         </Caution>
       )}
 
+      <Scorecard book={book} />
+
       <StatRow>
         <Stat
-          label="Equity"
+          label="Value"
           value={<Figure value={book.equity} kind="money" />}
-          context={`${signed(book.return_since_first_session)} since ${book.first_session}`}
-        />
-        <Stat
-          label="Holding every stock instead"
-          value={bench?.available ? signed(bench.return) : "—"}
-          context={
-            bench?.available
-              ? `${bench.stocks} stocks, equal amounts, since ${bench.from_session}`
-              : (bench?.note ?? "not computed")
-          }
+          context={`${signed(book.return_since_first_session)} since ${book.first_session}, from ${dollars(book.initial_capital)}`}
         />
         <Stat
           label="Cash"
           value={<Figure value={book.cash} kind="money" />}
           context={
             book.equity
-              ? `${formatFigure((book.cash ?? 0) / book.equity, "percent", 1)} of equity`
+              ? `${formatFigure((book.cash ?? 0) / book.equity, "percent", 1)} not invested`
               : undefined
           }
         />
         <Stat
-          label="Drawdown"
+          label="At risk if every stop is hit"
+          value={formatFigure(book.risk?.heat_pct, "percent", 2)}
+          tone={(book.risk?.heat_pct ?? 0) > 0.06 ? "warning" : "neutral"}
+          context={`of the portfolio, across ${holdings.length} holding${holdings.length === 1 ? "" : "s"}`}
+        />
+        <Stat
+          label="Fall from its peak"
           // Null is "no peak recorded", not "at the peak".
           value={formatFigure(drawdown, "percent", 2)}
           tone={drawdown !== null && drawdown > 0.1 ? "warning" : "neutral"}
           context={`peak ${formatFigure(book.peak_equity, "money")}`}
-        />
-        <Stat
-          label="Heat"
-          value={formatFigure(book.risk?.heat_pct, "percent", 2)}
-          tone={(book.risk?.heat_pct ?? 0) > 0.06 ? "warning" : "neutral"}
-          context="lost if every stop were hit"
         />
       </StatRow>
 

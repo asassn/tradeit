@@ -16,11 +16,11 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { getForwardHealth, getHealth, type ForwardHealth, type Health } from "@/lib/api";
 import { CommandPalette } from "./CommandPalette";
 import { DisplayMenu } from "./DisplayMenu";
-import { NAV } from "./nav";
+import { NAV, TAGLINE, type NavGroup } from "./nav";
 import "./Shell.css";
 
 type Theme = "system" | "light" | "dark";
@@ -129,29 +129,18 @@ export function Shell() {
             <span className="rail__mark" aria-hidden="true" />
           </button>
           <span className="rail__name">
-            Trade<em>It</em>
+            <span className="rail__word">
+              Trade<em>It</em>
+            </span>
+            <span className="rail__tagline">{TAGLINE}</span>
           </span>
         </div>
 
-        <nav className="rail__nav">
+        <nav className="rail__nav" aria-label="Main">
           {NAV.map((group) => (
-            <div className="rail__group" key={group.label}>
-              {group.label && <div className="rail__grouplabel">{group.label}</div>}
-              {group.items.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    `rail__link${isActive ? " is-on" : ""}`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </div>
+            <RailGroup group={group} key={group.label || "primary"} />
           ))}
         </nav>
-
       </aside>
 
       <div className="main">
@@ -203,7 +192,62 @@ export function Shell() {
         </main>
       </div>
 
+      {/* The phone's navigation: the five areas, always in reach at the
+          bottom, as phone apps put them. Until 2026-12-08 the desktop rail
+          became a strip of tabs scrolling sideways at the top, which hid
+          three of the five off the edge. */}
+      <nav className="tabbar" aria-label="Main, phone">
+        {(NAV[0]?.items ?? []).map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            className={({ isActive }) => `tabbar__link${isActive ? " is-on" : ""}`}
+          >
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
+
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+    </div>
+  );
+}
+
+/** One group of the rail. A collapsible group opens itself on one of its pages. */
+function RailGroup({ group }: { group: NavGroup }) {
+  const { pathname } = useLocation();
+  const inside = group.items.some((item) => pathname.startsWith(item.to));
+  const [open, setOpen] = useState(inside);
+  useEffect(() => {
+    if (inside) setOpen(true);
+  }, [inside]);
+
+  const links = group.items.map((item) => (
+    <NavLink
+      key={item.to}
+      to={item.to}
+      className={({ isActive }) =>
+        `rail__link${item.hint ? " rail__link--primary" : ""}${isActive ? " is-on" : ""}`
+      }
+    >
+      <span className="rail__label">{item.label}</span>
+      {item.hint && <span className="rail__hint">{item.hint}</span>}
+    </NavLink>
+  ));
+
+  if (!group.collapsible) return <div className="rail__group">{links}</div>;
+  return (
+    <div className="rail__group rail__group--folded">
+      <button
+        type="button"
+        className="rail__grouplabel rail__fold"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span aria-hidden="true">{open ? "▾" : "▸"}</span> {group.label}
+        <span className="rail__count">{group.items.length}</span>
+      </button>
+      {open && links}
     </div>
   );
 }

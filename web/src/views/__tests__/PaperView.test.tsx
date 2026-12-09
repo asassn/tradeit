@@ -317,12 +317,15 @@ describe("PaperView", () => {
         },
       }),
     ]);
-    await waitFor(() => expect(screen.getByText("Holding every stock instead")).toBeTruthy());
-    // Read from the stat itself: the chart's axis also names its top, +5.0%.
-    const stat = screen.getByText("Holding every stock instead").closest(".stat");
-    expect(stat?.textContent).toContain("+5.0%");
-    expect(screen.getByText(/2 stocks, equal amounts, since 2026-11-27/)).toBeTruthy();
-    expect(screen.getByText(/\+1\.0% since 2026-11-27/)).toBeTruthy();
+    // Since 2026-12-08 the comparison is the scorecard's second row, beside
+    // the book's own, rather than a tile of its own. Read from that row: the
+    // chart's axis also names its top, +5.0%.
+    await waitFor(() => expect(screen.getByText(/^Holding every stock instead/)).toBeTruthy());
+    const row = screen.getByText(/^Holding every stock instead/).closest("tr");
+    expect(row?.textContent).toContain("+5.0%");
+    expect(row?.textContent).toContain("2 stocks, equal amounts");
+    const own = screen.getByText("This portfolio").closest("tr");
+    expect(own?.textContent).toContain("+1.0%");
   });
 
   it("gives the equity chart its dates and names the worst fall", async () => {

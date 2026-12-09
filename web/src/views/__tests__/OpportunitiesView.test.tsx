@@ -80,8 +80,11 @@ describe("OpportunitiesView", () => {
   it("says the rule is unproven before anything else, and keeps every horizon", async () => {
     show([observed([row()])]);
     await waitFor(() => expect(screen.getByText(/No strategy here has a proven edge/)).toBeTruthy());
-    expect(screen.getByText("Not running: needs intraday prices.")).toBeTruthy();
-    expect(screen.getByText("Not running: no strategy.")).toBeTruthy();
+    // Each idle horizon is still named, with the system's reason, under one
+    // "Not running yet" heading rather than repeating it in each reason.
+    expect(screen.getByText("Not running yet")).toBeTruthy();
+    expect(screen.getByText("Needs intraday prices.")).toBeTruthy();
+    expect(screen.getByText("No strategy.")).toBeTruthy();
     expect(screen.getByText("at the close of")).toBeTruthy();
     expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("2026-11-27");
   });

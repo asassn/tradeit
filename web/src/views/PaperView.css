@@ -159,9 +159,98 @@
 }
 
 .paper__caveat {
-  color: var(--serious-ink);
+  color: var(--ink-3);
   font: var(--t-caption);
   margin: 0;
+}
+
+.paper__caveat a {
+  color: var(--ink-2);
+}
+
+/* What the product is, before any number. Body size and full contrast: it
+   is the first thing a newcomer must be able to read. */
+.paper__intro {
+  color: var(--ink-2);
+  font: 400 15px/23px var(--font);
+  margin: 0 0 var(--s-4);
+  max-width: 72ch;
+}
+
+/* ---- the scorecard: the book beside holding every stock ---- */
+
+.score {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  display: grid;
+  gap: var(--s-4) var(--s-6);
+  grid-template-columns: minmax(220px, 1fr) minmax(320px, 1.4fr);
+  padding: var(--s-4) var(--s-5);
+}
+
+.score__title {
+  font: var(--t-h2);
+  margin: 0 0 var(--s-1);
+}
+
+.score__aim {
+  color: var(--ink-2);
+  font: var(--t-body);
+  margin: 0;
+}
+
+.score__table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+
+.score__table th,
+.score__table td {
+  padding: var(--s-2) var(--s-3);
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+
+.score__table tr:last-child th,
+.score__table tr:last-child td {
+  border-bottom: none;
+}
+
+.score__table thead th {
+  color: var(--ink-3);
+  font: var(--t-micro);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.score__table tbody th {
+  font: var(--t-body-strong);
+  padding-left: 0;
+  text-align: left;
+}
+
+.score__table td {
+  font: 600 22px/28px var(--font);
+  letter-spacing: var(--tracking-tight);
+}
+
+.score__note {
+  color: var(--ink-3);
+  display: block;
+  font: var(--t-caption);
+}
+
+@media (max-width: 720px) {
+  .score {
+    grid-template-columns: 1fr;
+    padding: var(--s-4);
+  }
+  .score__table td {
+    font: 600 18px/24px var(--font);
+  }
 }
 
 .paper__history {

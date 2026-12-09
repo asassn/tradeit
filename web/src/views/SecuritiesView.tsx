@@ -23,6 +23,7 @@ import { FilingsTab } from "./FilingsTab";
 import { FundamentalsTab } from "./FundamentalsTab";
 import { OverviewTab } from "./OverviewTab";
 import { StockContext } from "./StockContext";
+import { StocksHome } from "./StocksHome";
 import { ProvenanceTab } from "./ProvenanceTab";
 import "./SecuritiesView.css";
 import { useAsync } from "@/lib/useAsync";
@@ -71,19 +72,7 @@ export function SecuritiesView() {
     [securityId],
   );
 
-  if (!securityId) {
-    return (
-      <>
-        <PageHeader
-          title="Securities"
-          subtitle="41,698 securities, 20,124 ticker intervals, prices to 2026"
-        />
-        <Empty>
-          Press <kbd>⌘K</kbd> and type a ticker or a company name.
-        </Empty>
-      </>
-    );
-  }
+  if (!securityId) return <StocksHome />;
 
   if (loading) return <Spinner />;
   if (error) {

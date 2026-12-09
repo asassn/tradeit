@@ -1,0 +1,89 @@
+.stocks__search {
+  display: block;
+  margin-bottom: var(--s-5);
+  max-width: 640px;
+}
+
+.stocks__search input {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font: 400 16px/24px var(--font);
+  padding: var(--s-3) var(--s-4);
+  width: 100%;
+}
+
+.stocks__search input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--ring);
+}
+
+.stocks__grid {
+  display: grid;
+  gap: var(--s-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+  .stocks__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stocks__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stocks__row {
+  align-items: baseline;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  display: flex;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+  text-decoration: none;
+}
+
+.stocks__list li:last-child .stocks__row {
+  border-bottom: none;
+}
+
+.stocks__row:hover .stocks__ticker {
+  color: var(--accent-ink);
+}
+
+.stocks__ticker {
+  font: var(--t-body-strong);
+  min-width: 6ch;
+}
+
+.stocks__name {
+  color: var(--ink-2);
+  flex: 1;
+  font: var(--t-body);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stocks__meta {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.stocks__note {
+  color: var(--ink-3);
+  font: var(--t-body);
+  margin: 0;
+}
+
+.stocks__more {
+  color: var(--accent-ink);
+  font: var(--t-caption);
+}
