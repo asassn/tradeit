@@ -39,6 +39,7 @@ __all__ = [
     "CorrelationSource",
     "DailyLossRule",
     "DrawdownHaltRule",
+    "DrawdownScaleRule",
     "MatrixCorrelationSource",
     "SectorExposureRule",
 ]
@@ -278,6 +279,110 @@ class DrawdownHaltRule:
             reason="within limit",
             measured=float(drawdown),
             limit=float(limit),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DrawdownScaleRule:
+    """Makes new positions *smaller*, not impossible, as the account falls.
+
+    Proposed 2026-12-09 after the on/off `DrawdownHaltRule` failed its
+    measurement (``ARM_RISK_RULES_RESULTS_2026-12-08.md``): a book that stops
+    buying cannot recover to within the halt, so the halt rarely lifts. The
+    practice it imitates is the one professional risk desks are reported to
+    use -- cut a manager's size after a loss, restore it as they recover --
+    and the drawdown-constrained portfolios of the academic literature, which
+    scale exposure smoothly rather than switching it off.
+
+    Full size until ``start_pct`` below the running peak; then size falls in a
+    straight line to ``floor`` of the proposal at ``full_cut_pct`` and stays
+    there however deep the fall. Because the floor is above zero the rule
+    **cannot lock the book in cash**, which is the defect it exists to avoid,
+    and because the multiplier is read from today's drawdown, full size
+    returns by itself as the account recovers -- no reset to remember.
+
+    The values are fixed in ``docs/prereg/DRAWDOWN_SCALE_2026-12-09.md`` and
+    are **not** tuned: a different value is a separate proposition.
+
+    **Why a risk rule may shrink a trade here.** ``risk.base`` warns that a
+    limit breach must not *quietly* become a smaller position. This one is not
+    quiet: it returns ``ALLOW_REDUCED`` with the drawdown and the multiplier in
+    its reason, and the verdict names it as the binding rule. The rejected
+    alternative -- putting the multiplier in the sizer -- would have hidden it
+    from every verdict and every refusal record.
+
+    Fails closed like the halt: no known peak is a refusal, not full size.
+    """
+
+    config: RiskConfig
+    peak_equity: Decimal | None = None
+    start_pct: Decimal = Decimal("0.05")
+    full_cut_pct: Decimal = Decimal("0.10")
+    floor: Decimal = Decimal("0.5")
+    name: str = "drawdown_scale"
+    limit_type: RiskLimitType = RiskLimitType.MAX_DRAWDOWN
+
+    def __post_init__(self) -> None:
+        if not Decimal(0) <= self.start_pct < self.full_cut_pct:
+            raise ValueError("drawdown_scale needs 0 <= start_pct < full_cut_pct")
+        if not Decimal(0) < self.floor <= Decimal(1):
+            # A floor of zero is the halt this rule replaces.
+            raise ValueError("drawdown_scale needs 0 < floor <= 1")
+
+    @property
+    def parameters(self) -> dict[str, object]:
+        return {
+            "start_pct": str(self.start_pct),
+            "full_cut_pct": str(self.full_cut_pct),
+            "floor": str(self.floor),
+            "peak_equity": "running" if self.peak_equity is None else str(self.peak_equity),
+        }
+
+    def multiplier(self, drawdown: Decimal) -> Decimal:
+        """The fraction of the proposal allowed at ``drawdown`` below the peak."""
+        if drawdown <= self.start_pct:
+            return Decimal(1)
+        if drawdown >= self.full_cut_pct:
+            return self.floor
+        through = (drawdown - self.start_pct) / (self.full_cut_pct - self.start_pct)
+        return Decimal(1) - through * (Decimal(1) - self.floor)
+
+    def evaluate(self, proposal: SizingDecision, portfolio: PortfolioState) -> RiskAssessment:
+        known = [p for p in (self.peak_equity, portfolio.peak_equity) if p is not None]
+        peak = max(known) if known else None
+        if peak is None or peak <= 0:
+            return RiskAssessment(
+                rule_name=self.name,
+                limit_type=self.limit_type,
+                decision=RiskDecision.REJECT,
+                reason="peak equity is unknown or not positive; drawdown is undefined",
+                limit=float(self.full_cut_pct),
+            )
+        drawdown = max((peak - portfolio.equity) / peak, Decimal(0))
+        scale = self.multiplier(drawdown)
+        if scale >= 1:
+            # Answered here, not by the shared tail: it floors to whole shares,
+            # which would "reduce" a fractional proposal the account is not
+            # even below its peak to make.
+            return RiskAssessment(
+                rule_name=self.name,
+                limit_type=self.limit_type,
+                decision=RiskDecision.ALLOW,
+                reason="within limit",
+                measured=float(drawdown),
+                limit=float(self.full_cut_pct),
+            )
+        return verdict_for_headroom(
+            rule_name=self.name,
+            limit_type=self.limit_type,
+            allowed=proposal.quantity * scale,
+            proposal=proposal,
+            reason=(
+                f"drawdown {drawdown:.2%} from the {peak} peak: new positions at "
+                f"{scale:.0%} of size until the account recovers"
+            ),
+            measured=float(drawdown),
+            limit=float(self.full_cut_pct),
         )
 
 

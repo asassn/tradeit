@@ -11,6 +11,8 @@ import dataclasses
 import datetime as dt
 from decimal import Decimal
 
+import pytest
+
 from tradeit.core.enums import RiskDecision
 from tradeit.portfolio.base import (
     PortfolioState,
@@ -24,6 +26,7 @@ from tradeit.risk.contextual import (
     CorrelationRule,
     DailyLossRule,
     DrawdownHaltRule,
+    DrawdownScaleRule,
     MatrixCorrelationSource,
     SectorExposureRule,
 )
@@ -206,6 +209,73 @@ class TestDailyLossRule:
         assessment = rule.evaluate(_proposal(), _portfolio())
         assert assessment.decision is RiskDecision.REJECT
         assert "undefined" in assessment.reason
+
+
+class TestDrawdownScaleRule:
+    """Size falls with the drawdown instead of stopping (proposed 2026-12-09).
+
+    Full size to 5% below the running peak, a straight line to half size at
+    10%, half size beyond -- never zero, so the book cannot be stranded.
+    """
+
+    @staticmethod
+    def _at(equity: str, quantity: str = "100") -> tuple[RiskDecision, Decimal | None]:
+        rule = DrawdownScaleRule(config=RiskConfig())
+        state = _tracked(equity, peak="100000", opened=None)
+        assessment = rule.evaluate(_proposal(quantity=quantity), state)
+        return assessment.decision, assessment.max_allowed_quantity
+
+    def test_full_size_down_to_the_start(self) -> None:
+        """Mutant: start the cut at 0%. Caught."""
+        assert self._at("95000") == (RiskDecision.ALLOW, None)
+
+    def test_size_falls_in_a_straight_line(self) -> None:
+        """Halfway between 5% and 10% is 75% of size. Mutant: step to the floor."""
+        assert self._at("92500") == (RiskDecision.ALLOW_REDUCED, Decimal(75))
+
+    def test_half_size_at_and_beyond_the_full_cut(self) -> None:
+        assert self._at("90000") == (RiskDecision.ALLOW_REDUCED, Decimal(50))
+        assert self._at("60000") == (RiskDecision.ALLOW_REDUCED, Decimal(50))
+
+    def test_never_refuses_for_drawdown_alone(self) -> None:
+        """The defect it replaces: the halt stranded the book in cash.
+
+        Mutant: floor at 0. Caught -- a 40% fall refuses instead of halving.
+        """
+        decision, _ = self._at("60000")
+        assert decision is not RiskDecision.REJECT
+
+    def test_a_new_high_is_full_size(self) -> None:
+        assert self._at("130000") == (RiskDecision.ALLOW, None)
+
+    def test_a_fractional_proposal_at_full_size_is_not_floored(self) -> None:
+        """Mutant: route full size through the whole-share tail. Caught."""
+        assert self._at("100000", quantity="10.5") == (RiskDecision.ALLOW, None)
+
+    def test_the_reason_names_the_size(self) -> None:
+        rule = DrawdownScaleRule(config=RiskConfig())
+        assessment = rule.evaluate(_proposal(), _tracked("90000", peak="100000", opened=None))
+        assert "50% of size" in assessment.reason
+
+    def test_an_unknown_peak_is_refused_not_full_size(self) -> None:
+        """Mutant: ALLOW when no peak is known. Caught."""
+        assessment = DrawdownScaleRule(config=RiskConfig()).evaluate(_proposal(), _portfolio())
+        assert assessment.decision is RiskDecision.REJECT
+        assert "unknown" in assessment.reason
+
+    def test_the_higher_of_a_known_and_a_running_peak_is_the_peak(self) -> None:
+        rule = DrawdownScaleRule(config=RiskConfig(), peak_equity=Decimal(200000))
+        assessment = rule.evaluate(_proposal(), _tracked("100000", peak="100000", opened=None))
+        assert assessment.max_allowed_quantity == Decimal(50)
+
+    def test_a_zero_floor_is_refused_at_construction(self) -> None:
+        """A floor of zero is the halt this rule replaces."""
+        with pytest.raises(ValueError, match="floor"):
+            DrawdownScaleRule(config=RiskConfig(), floor=Decimal(0))
+        with pytest.raises(ValueError, match="start_pct"):
+            DrawdownScaleRule(
+                config=RiskConfig(), start_pct=Decimal("0.1"), full_cut_pct=Decimal("0.1")
+            )
 
 
 def _tracked(equity: str, *, peak: str | None, opened: str | None) -> PortfolioState:

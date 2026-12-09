@@ -27,6 +27,15 @@ Sets, each reproducing a published control before any arm is read:
   1.0, on 2010-2019 / 2020-2025. Controls: the ``trail`` rows of L1 and L2.
   The HOLD arm runs once per sample, unarmed: it is the plain holding every
   result is set beside (ADR-0042).
+
+**Extended 2026-12-09** for ``docs/prereg/DRAWDOWN_SCALE_2026-12-09.md``:
+`DrawdownScaleRule` (smaller new positions as the account falls, never none)
+and three arms -- ``armed`` (the two rules the owner switched on 2026-12-08,
+the configuration it is measured against), ``armed_scale`` (those plus the
+scale) and ``drawdown_scale`` alone. Runs under ``--tag 2026-12-09``; the
+2026-12-08 files were written before this and are untouched. A rule that
+*shrinks* a trade is now counted too (``_reduced``), since this one never
+refuses for drawdown alone.
 """
 
 from __future__ import annotations
@@ -81,7 +90,12 @@ from tradeit.portfolio.cycle import PortfolioCycle
 from tradeit.portfolio.sizing import RiskBasedSizer
 from tradeit.portfolio.stops import StopLadder
 from tradeit.risk.base import RiskAssessment, RiskRule
-from tradeit.risk.contextual import DailyLossRule, DrawdownHaltRule, SectorExposureRule
+from tradeit.risk.contextual import (
+    DailyLossRule,
+    DrawdownHaltRule,
+    DrawdownScaleRule,
+    SectorExposureRule,
+)
 from tradeit.risk.engine import MostRestrictiveEngine
 from tradeit.risk.rules import (
     GrossExposureRule,
@@ -97,13 +111,17 @@ from tradeit.strategy.config import StrategyConfig
 OUT = Path("/Users/ericsasson/Documents/TradeItData/out")
 TAG = "2026-12-08"
 UNIVERSE_195 = Path("scripts/universes/sic_coverage_195.txt")
-RULES = ("pyramid", "drawdown_halt", "daily_loss")
+RULES = ("pyramid", "drawdown_halt", "daily_loss", "drawdown_scale")
 ARMS: dict[str, tuple[str, ...]] = {
     "control": (),
     "pyramid": ("pyramid",),
     "drawdown_halt": ("drawdown_halt",),
     "daily_loss": ("daily_loss",),
-    "all_three": RULES,
+    "all_three": ("pyramid", "drawdown_halt", "daily_loss"),
+    # 2026-12-09 -- DRAWDOWN_SCALE_2026-12-09.md
+    "armed": ("pyramid", "daily_loss"),
+    "armed_scale": ("pyramid", "daily_loss", "drawdown_scale"),
+    "drawdown_scale": ("drawdown_scale",),
 }
 #: A halt still engaged at the end of a run, having engaged continuously for
 #: at least this many sessions, is reported as a LOCK-UP (registered).
@@ -117,6 +135,7 @@ class Counted:
     inner: RiskRule
     consulted: int = 0
     rejected: int = 0
+    reduced: int = 0
     sessions: set[dt.date] = dataclasses.field(default_factory=set)
 
     @property
@@ -137,6 +156,8 @@ class Counted:
         if verdict.decision is RiskDecision.REJECT:
             self.rejected += 1
             self.sessions.add(portfolio.as_of.date())
+        elif verdict.decision is RiskDecision.ALLOW_REDUCED:
+            self.reduced += 1
         return verdict
 
 
@@ -145,6 +166,7 @@ def arm_rules(config: StrategyConfig, names: tuple[str, ...]) -> list[Counted]:
         "pyramid": PyramidRule(config=config.sizing),
         "drawdown_halt": DrawdownHaltRule(config=config.risk),
         "daily_loss": DailyLossRule(config=config.risk),
+        "drawdown_scale": DrawdownScaleRule(config=config.risk),
     }
     return [Counted(made[n]) for n in names]
 
@@ -184,6 +206,7 @@ def row(
         found = next((c for c in counted if _key(c) == name), None)
         out[f"{name}_consulted"] = found.consulted if found else ""
         out[f"{name}_rejected"] = found.rejected if found else ""
+        out[f"{name}_reduced"] = found.reduced if found else ""
         out[f"{name}_sessions"] = len(found.sessions) if found else ""
         out[f"{name}_lockup"] = lockup(found, sessions) if found else ""
     return out
@@ -194,6 +217,7 @@ def _key(counted: Counted) -> str:
         PyramidRule: "pyramid",
         DrawdownHaltRule: "drawdown_halt",
         DailyLossRule: "daily_loss",
+        DrawdownScaleRule: "drawdown_scale",
     }[type(counted.inner)]
 
 
@@ -347,10 +371,11 @@ def main() -> int:
     ap.add_argument("--arms", default=",".join(ARMS))
     ap.add_argument("--samples", default="0,1,2,3")
     ap.add_argument("--out", default="", help="elsewhere than the registered file (checks)")
+    ap.add_argument("--tag", default=TAG, help="the registration the run belongs to")
     args = ap.parse_args()
     arms = [a for a in args.arms.split(",") if a]
     part = "" if args.set == "S" else "_s" + args.samples.replace(",", "")
-    out = Path(args.out) if args.out else OUT / f"armed_rules_{args.set}{part}_{TAG}.csv"
+    out = Path(args.out) if args.out else OUT / f"armed_rules_{args.set}{part}_{args.tag}.csv"
     if out.exists():
         print(f"{out} exists; refusing to overwrite a registered run")
         return 2
@@ -379,6 +404,7 @@ def main() -> int:
         rows.append(r)
         refusals = "  ".join(
             f"{n} {r[f'{n}_rejected']}/{r[f'{n}_consulted']} on {r[f'{n}_sessions']} sessions"
+            + (f" reduced {r[f'{n}_reduced']}" if r[f"{n}_reduced"] else "")
             + (f" LOCKUP {r[f'{n}_lockup']}" if r[f"{n}_lockup"] else "")
             for n in RULES
             if r[f"{n}_consulted"] != ""
