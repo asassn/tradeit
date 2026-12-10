@@ -80,7 +80,12 @@ new evidence, not these windows.
 
 ## Status
 
-Awaiting the owner's decision. Recommendation: **do not arm it**. The paper
+**Declined by the owner on 2026-12-10** (*"ok proceed to recommended next
+steps"*, the first of which was to leave it off). `DrawdownScaleRule` stays in
+`risk/contextual.py`, tested and not installed, and the plan reports it among
+the controls that are not armed, with this record as the reason.
+
+The recommendation, as written before the decision: **do not arm it**. The paper
 book runs as it did on 2026-12-08 (pyramid and daily loss armed, no drawdown
 control). If the owner arms it anyway, the wiring is the one the registration
 names: `armed_rules` in `decide/runner.py`.

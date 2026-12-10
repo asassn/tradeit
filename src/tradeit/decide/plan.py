@@ -344,6 +344,12 @@ def absent_controls(
             "owner: with no reset it held the book in cash for years "
             "(ARM_RISK_RULES_RESULTS_2026-12-08)",
         ),
+        (
+            "DrawdownScaleRule",
+            "new trades are not made smaller after a fall. Measured 2026-12-09 and "
+            "declined by the owner: it gave up slightly more return than it saved "
+            "in fall (DRAWDOWN_SCALE_RESULTS_2026-12-09)",
+        ),
         ("DailyLossRule", "a session's losses do not stop further entries"),
         ("PositionSizeRule", "a single position's share of equity is not capped by the engine"),
         (

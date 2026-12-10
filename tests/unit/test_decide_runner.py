@@ -552,3 +552,4 @@ def test_the_daily_limit_is_left_out_and_reported_when_the_open_is_unknown() -> 
     assert "DailyLossRule" in absent
     assert "DailyLossRule" not in {c.name for c in absent_controls(with_open, {})}
     assert "DrawdownHaltRule" in absent, "measured and declined, so still reported absent"
+    assert "DrawdownScaleRule" in absent, "measured 2026-12-09 and declined"
