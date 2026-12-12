@@ -96,7 +96,7 @@ from tradeit.execution.base import (
 from tradeit.observability.base import DecisionRecorder, NullRecorder, RecordedDecision
 from tradeit.portfolio.base import PortfolioState, PositionState, entry_side
 from tradeit.portfolio.cycle import CyclePlan, EntryCandidate, PortfolioCycle
-from tradeit.portfolio.stops import AtrTracker, ExitSignal, StopContext
+from tradeit.portfolio.stops import AtrTracker, ExitSignal, StopContext, exit_quantity
 from tradeit.reproducibility.versioning import RunManifest
 
 __all__ = ["EventDrivenEngine", "SessionData"]
@@ -622,11 +622,7 @@ class EventDrivenEngine:
         session_date: dt.date,
     ) -> _Pending:
         lot = state.lots[signal.instrument_id]
-        quantity = (lot.quantity * signal.fraction).quantize(Decimal(1))
-        if signal.fraction >= 1 or quantity > lot.quantity:
-            quantity = lot.quantity
-        if quantity <= 0:
-            quantity = lot.quantity
+        quantity = exit_quantity(lot.quantity, signal.fraction)
         if signal.reason is ExitReason.PARTIAL_PROFIT:
             lot.partial_profit_taken = True
         return _Pending(

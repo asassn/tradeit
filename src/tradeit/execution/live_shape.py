@@ -60,7 +60,7 @@ from tradeit.execution.base import Fill, OrderRequest
 from tradeit.execution.service import BrokerExecutionService
 from tradeit.portfolio.base import PortfolioState, PositionState, entry_side
 from tradeit.portfolio.cycle import EntryCandidate, PortfolioCycle
-from tradeit.portfolio.stops import AtrTracker, StopContext, stop_rung
+from tradeit.portfolio.stops import AtrTracker, StopContext, exit_quantity, stop_rung
 from tradeit.risk.engine import SIZER_RULE_NAME
 
 __all__ = [
@@ -729,12 +729,11 @@ class LiveShapedSession:
             holding = self._lots.get(signal.instrument_id)
             if holding is None or signal.instrument_id not in bars:
                 continue
-            quantity = holding.quantity * signal.fraction
-            if quantity <= 0:
+            if holding.quantity <= 0 or signal.fraction <= 0:
                 continue
-            quantity = quantity.to_integral_value(rounding="ROUND_DOWN")
-            if quantity <= 0:
-                continue
+            # The backtester's rule, shared (`exit_quantity`): rounding down
+            # here sold 72 shares where every published result sold 73.
+            quantity = exit_quantity(holding.quantity, signal.fraction)
             sent = self._submit(
                 session_date,
                 signal.instrument_id,

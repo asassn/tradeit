@@ -71,6 +71,7 @@ from backtest_research01 import _universe
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from tradeit.backtesting.baselines import base_rules
 from tradeit.backtesting.corpus import CorpusSessionData
 from tradeit.config import Settings, TradingMode
 from tradeit.decide import armed_rules, resolve_universe
@@ -116,6 +117,12 @@ from tradeit.storage.session import install_sqlite_busy_timeout
 from tradeit.storage.sqlite_record import add_missing_nullable_columns
 from tradeit.storage.tables import Base
 from tradeit.strategy.library import SWING_BASELINE
+from tradeit.strategy.retirement import RetirementArm, engine_config, selector
+
+#: Which book a run drives. ``swing`` is the nightly book since 2026-11-28;
+#: the two Retirement books (``docs/prereg/RETIREMENT_PAPER_2026-12-12.md``)
+#: share one set of random picks and differ only in the stop ladder.
+STRATEGIES = ("swing", "retirement-ladder", "retirement-hold")
 
 
 def _read_only(path: str) -> Session:
@@ -195,7 +202,17 @@ def main() -> int:
             "it was set up"
         ),
     )
+    ap.add_argument(
+        "--strategy",
+        choices=STRATEGIES,
+        default="swing",
+        help="which book: the swing baseline, or one of the two Retirement books",
+    )
     args = ap.parse_args()
+    if args.strategy != "swing" and not args.decide_from:
+        # The Retirement grid counts from the first decision session, so a run
+        # without one has no rebalance dates -- it would hold cash for ever.
+        ap.error("a Retirement book needs --decide-from: its rebalances count from it")
     if args.resume and not args.record:
         ap.error("--resume needs --record: there is nothing to resume from without one")
 
@@ -233,13 +250,17 @@ def main() -> int:
     # Opportunities and Strategies screens read too. Until 2026-11-28 the
     # windows and the stop were literals here and restated on the screen.
     strategy = SWING_BASELINE
-    config = strategy.engine_config()
+    arm = None if args.strategy == "swing" else RetirementArm(args.strategy.split("-")[1])
+    config = strategy.engine_config() if arm is None else engine_config(arm)
     universe_ids = set(resolved.values())
     rows = session.execute(SECTORS_AS_OF, {"as_of": start.isoformat()}).all()
     sectors = {int(i): str(s) for i, s in rows if int(i) in universe_ids}
     print(f"universe: {len(resolved)} of {len(tickers)} resolved, {len(sectors)} classified")
 
+    # The swing rule is built here whatever the book: the Opportunities rows
+    # are its observations, and only the swing book writes them (below).
     rule = strategy.rule()
+    source = rule if arm is None else (lambda day, bars: [])
     data: CorpusSessionData | SplicedSessionData
     if forwards:
         data = SplicedSessionData(
@@ -248,7 +269,7 @@ def main() -> int:
             universe=tuple(sorted(resolved.values())),
             start=start,
             end=end,
-            candidate_source=rule,
+            candidate_source=source,
         )
         print(
             f"spliced : corpus to {data.corpus_end}, records to {data.last_session}; "
@@ -263,9 +284,15 @@ def main() -> int:
             universe=tuple(sorted(resolved.values())),
             start=start,
             end=end,
-            candidate_source=rule,
+            candidate_source=source,
         )
     rule.splits_on = data.splits_on
+    if arm is not None:
+        # Built after the data, whose split dates it reads, then installed as
+        # its candidate source -- the order `backtest_stop_ladder.py` uses.
+        assert decide_from is not None
+        data.candidate_source = selector(decide_from, data.splits_on)
+        print(f"book   : Retirement, {arm.value} arm, picks every 63 sessions from {decide_from}")
 
     record: Session | None = None
     portfolio_id = 1
@@ -438,8 +465,32 @@ def main() -> int:
         price_tolerance=Decimal("0.01"),
         cash_tolerance=Decimal("1.00"),
     )
+    # The Retirement books run what §38 measured -- `build_engine`'s sizer
+    # (with costs) and `base_rules` -- plus the two rules the owner armed on
+    # 2026-12-08, which never bound in §38's sets. The swing book's set is
+    # unchanged.
+    retirement_cycle = (
+        None
+        if arm is None
+        else PortfolioCycle(
+            sizer=RiskBasedSizer(
+                sizing=config.sizing,
+                risk=config.risk,
+                max_participation=Decimal("0.02"),
+                costs=config.costs,
+            ),
+            engine=MostRestrictiveEngine(
+                rule_set=(*base_rules(config), *armed_rules(config)), sizing=config.sizing
+            ),
+            ranker=DiversityAwareRanker(
+                correlation_weight=0.0, sector_penalty_per_holding=0.0, held_sectors={}
+            ),
+            ladder=StopLadder(config=config.exits),
+        )
+    )
     driver = LiveShapedSession(
-        cycle=PortfolioCycle(
+        cycle=retirement_cycle
+        or PortfolioCycle(
             sizer=RiskBasedSizer(
                 sizing=config.sizing, risk=config.risk, max_participation=Decimal("0.02")
             ),
@@ -580,20 +631,21 @@ def main() -> int:
             # raised: the Opportunities screen's rows. Read from the rule that
             # decided, after this session, never re-derived (see
             # `tradeit.opportunity.screen`).
-            observed += record_rule_observations(
-                record,
-                portfolio_id,
-                observe_crossover(
-                    rule,
-                    session_date,
-                    universe_ids,
-                    printed=bars.keys(),
-                    crossed_up={c.score.instrument_id for c in candidates},
-                    # Only the splice refuses securities; a corpus-only run
-                    # shows the rule every one it loaded.
-                    excluded=data.refused if isinstance(data, SplicedSessionData) else {},
-                ),
-            )
+            if arm is None:  # the swing rule's rows; a Retirement book has none
+                observed += record_rule_observations(
+                    record,
+                    portfolio_id,
+                    observe_crossover(
+                        rule,
+                        session_date,
+                        universe_ids,
+                        printed=bars.keys(),
+                        crossed_up={c.score.instrument_id for c in candidates},
+                        # Only the splice refuses securities; a corpus-only run
+                        # shows the rule every one it loaded.
+                        excluded=data.refused if isinstance(data, SplicedSessionData) else {},
+                    ),
+                )
             record_portfolio_snapshot(record, state, session_date=session_date, peak_equity=peak)
             record_risk_snapshot(
                 record,

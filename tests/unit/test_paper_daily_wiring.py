@@ -103,3 +103,47 @@ def test_without_the_backfill_the_book_is_not_run(
 
     assert not (tmp_path / "argv.json").exists()
     assert "no backfill" in capsys.readouterr().out
+
+
+def _every_call(tmp_path: Path, daily: ModuleType, behaviour: str) -> list[dict[str, str]]:
+    """Run the night's paper step with a stub that appends each argv."""
+    _wire(daily, tmp_path, "return 0")
+    calls = tmp_path / "calls.jsonl"
+    (daily.REPO / "scripts" / "paper_live_shape.py").write_text(
+        "import json, sys\n"
+        "def main():\n"
+        f"    open({str(calls)!r}, 'a').write(json.dumps(sys.argv) + '\\n')\n"
+        f"    {behaviour}\n"
+    )
+    daily.run_paper_sessions()
+    out = []
+    for line in calls.read_text().splitlines():
+        argv = json.loads(line)
+        out.append(
+            {argv[i]: argv[i + 1] for i in range(1, len(argv) - 1) if argv[i].startswith("--")}
+        )
+    return out
+
+
+def test_three_books_each_in_its_own_record(tmp_path: Path) -> None:
+    """Swing, and since 2026-12-12 the two Retirement books (RETIREMENT_PAPER)."""
+    daily = _daily()
+    calls = _every_call(tmp_path, daily, "return 0")
+    assert [c["--strategy"] for c in calls] == ["swing", "retirement-ladder", "retirement-hold"]
+    records = [c["--record"] for c in calls]
+    assert len(set(records)) == 3, "a refusal in one must not touch another's file"
+    assert records[0] == str(daily.PAPER_BOOK)
+    assert len({c["--name"] for c in calls}) == 3
+    assert [c["--decide-from"] for c in calls[1:]] == ["2026-12-14", "2026-12-14"], (
+        "the first session no record held when the Retirement books were registered"
+    )
+    assert calls[0]["--decide-from"] == "2026-11-27", "the swing book is unchanged"
+
+
+def test_one_book_failing_does_not_stop_the_next(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    daily = _daily()
+    calls = _every_call(tmp_path, daily, "raise RuntimeError('boom')")
+    assert len(calls) == 3
+    assert capsys.readouterr().err.count("the capture stands") == 3

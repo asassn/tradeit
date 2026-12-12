@@ -215,7 +215,10 @@ RUNG_NEEDS: dict[StrategyState, str] = {
 #: Horizons no strategy serves, and why. Statements about the system.
 UNSERVED_HORIZONS: dict[Mandate, str] = {
     Mandate.DAY: "Not running: it needs intraday prices the system does not have (ADR-0030).",
-    Mandate.RETIREMENT: "Not running: no strategy has been defined for it.",
+    Mandate.RETIREMENT: (
+        "Running on paper from 14 Dec 2026 (the stop ladder, beside plain holding of "
+        "the same picks), but not shown here yet."
+    ),
 }
 
 SWING_BASELINE = StrategyDefinition(

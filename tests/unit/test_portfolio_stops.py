@@ -371,3 +371,34 @@ class TestTheShortIsTheMirroredLong:
         assert LADDER.evaluate_exit(short, _context("86")) is None
         hit = LADDER.evaluate_exit(short, _context("85"))
         assert hit is not None and hit.reason is ExitReason.TARGET_REACHED
+
+
+class TestOneExitQuantityRule:
+    """The backtest and the paper book sell the same shares (2026-12-12).
+
+    The paper loop rounded a partial exit down while the backtester rounded to
+    the nearest share, so a third of 220 sold 72 on paper and 73 in every
+    published result. Both now call ``exit_quantity``.
+    """
+
+    def test_a_third_rounds_to_the_nearest_share(self) -> None:
+        """Mutant: round down. Caught -- 72."""
+        from tradeit.portfolio.stops import exit_quantity
+
+        assert exit_quantity(Decimal(220), Decimal("0.33")) == Decimal(73)
+
+    def test_a_whole_exit_sells_the_holding(self) -> None:
+        from tradeit.portfolio.stops import exit_quantity
+
+        assert exit_quantity(Decimal(220), Decimal(1)) == Decimal(220)
+
+    def test_a_sale_that_rounds_to_nothing_sells_the_holding(self) -> None:
+        """A third of one share: the backtester sells it, so the book does."""
+        from tradeit.portfolio.stops import exit_quantity
+
+        assert exit_quantity(Decimal(1), Decimal("0.33")) == Decimal(1)
+
+    def test_never_more_than_is_held(self) -> None:
+        from tradeit.portfolio.stops import exit_quantity
+
+        assert exit_quantity(Decimal(3), Decimal("0.99")) == Decimal(3)

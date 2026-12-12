@@ -58,6 +58,7 @@ import shutil
 import sqlite3
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = Path("/Users/ericsasson/Documents/TradeItData/out")
@@ -339,8 +340,55 @@ PAPER_WARMUP_FROM = "2025-06-02"
 PAPER_DECIDE_FROM = "2026-11-27"
 
 
-def run_paper_session() -> None:
-    """Advance the swing paper book through whatever tonight's capture brought.
+class PaperBook(NamedTuple):
+    """One paper book the night advances: which strategy, where it is kept.
+
+    A ``NamedTuple`` rather than a dataclass: this file is loaded from its
+    path without a ``sys.modules`` entry, and a dataclass resolving its
+    annotations then finds no module and raises.
+    """
+
+    strategy: str
+    filename: str
+    name: str
+    decide_from: str
+    label: str
+
+
+#: The swing book, and since 2026-12-12 the two Retirement books
+#: (`docs/prereg/RETIREMENT_PAPER_2026-12-12.md`): the stop ladder and its
+#: plain-holding yardstick, on the same random picks. **Separate files**, so a
+#: refusal or a crash in one leaves the others' records untouched. The
+#: Retirement books decide from the first session no record held when they
+#: were registered -- 2026-12-11 was the last captured.
+SWING_BOOK = PaperBook("swing", "paper_swing.sqlite", PAPER_NAME, PAPER_DECIDE_FROM, "swing")
+PAPER_BOOKS = (
+    SWING_BOOK,
+    PaperBook(
+        "retirement-ladder",
+        "paper_retirement_ladder.sqlite",
+        "retirement-ladder-paper",
+        "2026-12-14",
+        "retirement (stop ladder)",
+    ),
+    PaperBook(
+        "retirement-hold",
+        "paper_retirement_hold.sqlite",
+        "retirement-hold-paper",
+        "2026-12-14",
+        "retirement (plain holding, the yardstick)",
+    ),
+)
+
+
+def run_paper_sessions() -> None:
+    """Advance every paper book, each on its own; one failing stops none."""
+    for book in PAPER_BOOKS:
+        run_paper_session(book)
+
+
+def run_paper_session(book: PaperBook = SWING_BOOK) -> None:
+    """Advance one paper book through whatever tonight's capture brought.
 
     **After the captures, in this job, rather than a second scheduled job.**
     The rejected alternative was a separate agent at a later time; its order
@@ -370,9 +418,11 @@ def run_paper_session() -> None:
             return
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        print("\n--- paper: swing", flush=True)
+        print(f"\n--- paper: {book.label}", flush=True)
         sys.argv = [
             "paper_live_shape.py",
+            "--strategy",
+            book.strategy,
             "--tickers",
             tickers,
             "--start",
@@ -384,11 +434,13 @@ def run_paper_session() -> None:
             "--forward",
             str(OUT / "forward.sqlite"),
             "--decide-from",
-            PAPER_DECIDE_FROM,
+            book.decide_from,
             "--record",
-            str(PAPER_BOOK),
+            # The swing book's path is read from the module constant, which
+            # the tests repoint; the others live beside it.
+            str(PAPER_BOOK if book is SWING_BOOK else OUT / book.filename),
             "--name",
-            PAPER_NAME,
+            book.name,
             # Every night continues the book; the first night finds nothing
             # recorded and starts flat, which `--resume` reports as such.
             "--resume",
@@ -474,7 +526,7 @@ def main(argv: list[str] | None = None) -> int:
     report_discontinuities()
     report_silences()
     if not dry_run:
-        run_paper_session()
+        run_paper_sessions()
     return worst
 
 

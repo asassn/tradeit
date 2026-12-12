@@ -84,9 +84,33 @@ __all__ = [
     "StopLadder",
     "StopStage",
     "StopUpdate",
+    "exit_quantity",
     "ratchet",
     "stop_rung",
 ]
+
+
+def exit_quantity(held: Decimal, fraction: Decimal) -> Decimal:
+    """How many shares an exit of ``fraction`` of ``held`` sells.
+
+    **One rule for the backtest and the paper book.** Until 2026-12-12 they
+    disagreed: the backtester rounded to the nearest share (``quantize``,
+    half-even) and the paper loop rounded down, so a third of 220 shares sold
+    73 in every published result and 72 on paper. Found by running the
+    Retirement book both ways over 2022-2026; the books drifted apart from
+    that one sale. The backtester's rule is the one kept, because the
+    published results were measured with it -- changing it would move the
+    archive.
+
+    Its two edges, kept as they were: a fraction of 1 or more, or a rounded
+    quantity above the holding, sells the holding; and a quantity that rounds
+    to nothing also sells the holding, rather than leave a sale that cannot be
+    placed (a third of one share).
+    """
+    quantity = (held * fraction).quantize(Decimal(1))
+    if fraction >= 1 or quantity > held or quantity <= 0:
+        return held
+    return quantity
 
 
 class StopStage:
