@@ -45,7 +45,7 @@ written against a substrate this thin.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -370,6 +370,7 @@ def create_app(
     strategies: Path | None = DEFAULT_STRATEGIES,
     strategies_writable: bool = False,
     ledger: Path | None = DEFAULT_LEDGER,
+    more_paper_dsns: Sequence[str] = (),
 ) -> FastAPI:
     """Build the service over one decision record.
 
@@ -435,6 +436,13 @@ def create_app(
     if paper_dsn is not None:
         paper_factory = sessionmaker(bind=create_engine(paper_dsn, future=True), future=True)
     app.state.paper_factory = paper_factory
+    # Further paper books -- the Retirement ones, each in its own file -- shown
+    # on Today beside the first. Every other paper route (Opportunities, Ask,
+    # a holding) reads the first book only, which is the swing book.
+    more_paper = tuple(
+        sessionmaker(bind=create_engine(extra, future=True), future=True)
+        for extra in more_paper_dsns
+    )
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def index() -> HTMLResponse:
@@ -1267,12 +1275,13 @@ def create_app(
                 ),
             )
         book = paper_factory()
+        others = tuple(factory() for factory in more_paper)
         corpus = corpus_factory() if corpus_factory is not None else None
         forward = forward_factory() if forward_factory is not None else None
         try:
-            return paper_payload(book, corpus=corpus, forward=forward)
+            return paper_payload(book, corpus=corpus, forward=forward, more=others)
         finally:
-            for open_session in (book, corpus, forward):
+            for open_session in (book, *others, corpus, forward):
                 if open_session is not None:
                     open_session.rollback()
                     open_session.close()

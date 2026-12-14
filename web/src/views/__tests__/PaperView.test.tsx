@@ -125,6 +125,49 @@ const CHANGES: NonNullable<PaperBook["since_last_close"]> = {
 };
 
 describe("PaperView", () => {
+  it("shows Retirement apart from Swing, the yardstick named as one", async () => {
+    show([
+      book({ horizon: "swing", title: "Swing portfolio", role: "strategy" }),
+      book({
+        name: "retirement-ladder-paper",
+        horizon: "retirement",
+        title: "Retirement portfolio",
+        role: "strategy",
+        recorded: false,
+        note: "no session recorded yet",
+        about: "Every three months TradeIt picks a random fifth of the stocks it watches.",
+        caveat: "Random picks, on purpose.",
+      }),
+      book({
+        name: "retirement-hold-paper",
+        horizon: "retirement",
+        title: "Retirement yardstick",
+        role: "yardstick",
+        recorded: false,
+        note: "no session recorded yet",
+        caveat: "A yardstick, not a strategy.",
+      }),
+    ]);
+    await waitFor(() => expect(screen.getByLabelText("Retirement · years")).toBeTruthy());
+    const swing = screen.getByLabelText("Swing · days to weeks");
+    const retirement = screen.getByLabelText("Retirement · years");
+    expect(swing.textContent).toContain("Swing portfolio");
+    expect(swing.textContent).not.toContain("Retirement");
+    expect(retirement.textContent).toContain("Retirement portfolio");
+    expect(retirement.textContent).toContain("Retirement yardstick");
+    // Each book's own words, not the swing book's description of itself.
+    expect(retirement.textContent).toContain("random fifth");
+    expect(retirement.textContent).not.toContain("buy signal");
+    expect(retirement.textContent).toContain("A yardstick, not a strategy.");
+    expect(retirement.textContent).not.toContain("Unproven strategy");
+  });
+
+  it("does not label a horizon when only one is shown", async () => {
+    show([book({ horizon: "swing" })]);
+    await waitFor(() => expect(screen.getByText(/^Unproven strategy/)).toBeTruthy());
+    expect(screen.queryByText("Swing · days to weeks")).toBeNull();
+  });
+
   it("says what changed since the close before, a quiet close included", async () => {
     show([book({ since_last_close: CHANGES })]);
     expect(await screen.findByText("Since the Mon 30 Nov close")).toBeTruthy();
@@ -152,7 +195,7 @@ describe("PaperView", () => {
     const unrecorded: PaperBook = book({ recorded: false, note: "no session recorded yet" });
     delete unrecorded.equity;
     show([unrecorded]);
-    await waitFor(() => expect(screen.getByText(/no session recorded yet/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/no session recorded yet/i)).toBeTruthy());
     expect(screen.queryByText("Equity")).toBeNull();
   });
 

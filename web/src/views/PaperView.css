@@ -8,6 +8,22 @@
   gap: var(--s-5);
 }
 
+/* One block per horizon, a rule between them: two horizons are two
+   questions, and nothing on the page totals them. */
+.paper__horizon + .paper__horizon {
+  border-top: 1px solid var(--line-strong);
+  margin-top: var(--s-6);
+  padding-top: var(--s-5);
+}
+
+.paper__horizon-label {
+  color: var(--ink-3);
+  font: var(--t-caption);
+  letter-spacing: 0.06em;
+  margin: 0 0 var(--s-3);
+  text-transform: uppercase;
+}
+
 .paper__book {
   display: flex;
   flex-direction: column;

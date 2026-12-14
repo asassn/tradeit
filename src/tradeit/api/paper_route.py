@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, NamedTuple
 
@@ -67,9 +68,10 @@ RECENT_SESSIONS = 10
 CAVEATS = (
     "Paper, not money: a simulated venue with the same costs and fills the "
     "backtests use. Nothing here can place a real order.",
-    "The strategy is the unvalidated moving-average baseline. No signal in this "
-    "system has a validated edge (ADR-0040), so the book is evidence that the "
-    "machinery operates, not that it profits.",
+    "The swing book runs the unvalidated moving-average baseline, and the "
+    "Retirement books random picks. No signal in this system has a validated edge "
+    "(ADR-0040), so each book is evidence that the machinery operates, not that "
+    "it profits.",
 )
 
 #: The one caveat shown at the top of the page, next to the book's name.
@@ -77,6 +79,62 @@ CAVEATS = (
 #: the sentence saying the strategy is unproven sat in a collapsed section at
 #: the foot of the page, where nobody reading the figure would find it.
 HEADLINE_CAVEAT = "Unproven strategy: this book shows the machinery works, not that it makes money."
+
+
+@dataclass(frozen=True)
+class BookIdentity:
+    """What a reader is told a recorded portfolio is, keyed by its record name.
+
+    The record knows a portfolio by a key ("retirement-ladder-paper"); the
+    screen must say which horizon it serves and what it does, and the two
+    Retirement books must read as a strategy and its yardstick rather than as
+    two portfolios with one name. Stated here, beside the payload, so the
+    screen restates nothing about a strategy it does not run.
+    """
+
+    horizon: str
+    title: str
+    role: str
+    about: str | None = None
+    caveat: str | None = None
+
+
+#: The books the nightly run keeps (`ops/forward_daily.py`). The swing book's
+#: description stays on the screen, which has carried it since 2026-12-08.
+BOOKS: dict[str, BookIdentity] = {
+    "swing-paper": BookIdentity(horizon="swing", title="Swing portfolio", role="strategy"),
+    "retirement-ladder-paper": BookIdentity(
+        horizon="retirement",
+        title="Retirement portfolio",
+        role="strategy",
+        about=(
+            "Every three months TradeIt picks a random fifth of the stocks it watches, "
+            "holds each for up to three months, and protects each with a stop-loss that "
+            "rises with the price. The aim is the market's return with smaller falls."
+        ),
+        caveat=(
+            "Random picks, on purpose: no stock-picking signal has passed its tests, so "
+            "what this book tests is the stop-loss ladder, not skill at choosing."
+        ),
+    ),
+    "retirement-hold-paper": BookIdentity(
+        horizon="retirement",
+        title="Retirement yardstick",
+        role="yardstick",
+        about=(
+            "The same stocks the Retirement portfolio picks, on the same days, held for "
+            "three months with no stop-loss. It is the measure the portfolio is read "
+            "against: what the stop-losses add or cost."
+        ),
+        caveat="A yardstick, not a strategy: it exists to be compared with.",
+    ),
+}
+
+
+def book_identity(name: str) -> BookIdentity | None:
+    """How the screen names a portfolio, or None for one it does not know."""
+    return BOOKS.get(name)
+
 
 _TICKERS = text(
     "select security_id, alias_value from symbol_aliases where alias_kind = 'ticker' "
@@ -349,11 +407,19 @@ def _portfolio(
         .scalars()
         .all()
     )
+    identity = book_identity(str(row.name))
     base: dict[str, Any] = {
         "name": row.name,
         "mode": row.mode,
         "initial_capital": _f(row.initial_capital),
         "inception_date": str(row.inception_date),
+        # Null for a book the screen does not know: shown under its key and
+        # grouped under no horizon, never guessed into one.
+        "horizon": identity.horizon if identity else None,
+        "title": identity.title if identity else None,
+        "role": identity.role if identity else None,
+        "about": identity.about if identity else None,
+        "caveat": identity.caveat if identity else None,
     }
     if not snapshots:
         # **Never recorded, which is not the same as holding nothing.** A book
@@ -363,8 +429,9 @@ def _portfolio(
             **base,
             "recorded": False,
             "note": (
-                f"no session recorded yet. The book decides from {row.inception_date}; "
-                "the first close appears after the nightly run that captures it"
+                f"no session recorded yet. It starts on "
+                f"{row.inception_date:%-d %B %Y}; its first results appear after "
+                "that evening's run"
             ),
         }
     last = snapshots[-1]
@@ -584,14 +651,28 @@ def _portfolio(
 
 
 def paper_payload(
-    book: Session, *, corpus: Session | None = None, forward: Session | None = None
+    book: Session,
+    *,
+    corpus: Session | None = None,
+    forward: Session | None = None,
+    more: Sequence[Session] = (),
 ) -> dict[str, Any]:
-    """Every portfolio in the book, with what it holds and what it has done."""
-    rows = book.execute(select(Portfolio).order_by(Portfolio.id)).scalars().all()
+    """Every portfolio in the book, with what it holds and what it has done.
+
+    ``more`` are further book files -- the Retirement books, kept apart from
+    the swing book's so one night's refusal cannot touch another's record.
+    Their portfolios are listed after the first book's, each carrying its own
+    horizon, and **never summed**: three horizons are three questions.
+    """
+    portfolios = [
+        _portfolio(each, row, corpus, forward)
+        for each in (book, *more)
+        for row in each.execute(select(Portfolio).order_by(Portfolio.id)).scalars().all()
+    ]
     return {
         "available": True,
         "generated_at": dt.datetime.now(dt.UTC).isoformat(),
-        "portfolios": [_portfolio(book, row, corpus, forward) for row in rows],
+        "portfolios": portfolios,
         "not_recorded": NOT_RECORDED,
         "headline_caveat": HEADLINE_CAVEAT,
         "caveats": list(CAVEATS),

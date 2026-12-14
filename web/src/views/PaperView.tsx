@@ -79,29 +79,55 @@ export function PaperView() {
     );
   }
 
+  // **One section per horizon, never merged** (ADR-0035): Swing and
+  // Retirement answer different questions, so nothing here totals them, and
+  // the Retirement yardstick sits beside the portfolio it measures.
+  const groups = HORIZONS.map((horizon) => ({
+    ...horizon,
+    books: data.portfolios.filter((b) => (b.horizon ?? null) === horizon.key),
+  })).filter((group) => group.books.length > 0);
   return (
     <>
       {header}
-      <div className="paper__books">
-        {data.portfolios.map((book) => (
-          <Book
-            key={book.name}
-            book={book}
-            notRecorded={data.not_recorded}
-            caveat={data.headline_caveat}
-          />
-        ))}
-      </div>
+      {groups.map((group) => (
+        <section
+          key={group.key ?? "other"}
+          className="paper__horizon"
+          aria-label={group.label}
+        >
+          {groups.length > 1 && <p className="paper__horizon-label">{group.label}</p>}
+          <div className="paper__books">
+            {group.books.map((book) => (
+              <Book
+                key={book.name}
+                book={book}
+                notRecorded={data.not_recorded}
+                caveat={book.caveat ?? data.headline_caveat}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
       <Provenance lines={data.caveats} summary="What this book is worth" />
     </>
   );
 }
 
+/** The API's lower-case note, as a sentence on screen. */
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1) + ".";
+
 const dollars = (value: number) =>
   `$${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
+/** The horizons Today shows, in order; a book of no known horizon last. */
+const HORIZONS: { key: PaperBook["horizon"] | null; label: string }[] = [
+  { key: "swing", label: "Swing · days to weeks" },
+  { key: "retirement", label: "Retirement · years" },
+  { key: null, label: "Other paper books" },
+];
+
 /** "swing-paper" is the record's key; a reader is shown what it is. */
-const bookTitle = (book: PaperBook) => portfolioName(book.name);
+const bookTitle = (book: PaperBook) => book.title ?? portfolioName(book.name);
 
 /**
  * **What this is, in two sentences.** Added 2026-12-08: the owner could not
@@ -111,6 +137,19 @@ const bookTitle = (book: PaperBook) => portfolioName(book.name);
  */
 function Intro({ book }: { book: PaperBook }) {
   const stocks = book.benchmark?.stocks;
+  if (book.about) {
+    // A book the API describes says what it does in its own words; the
+    // sentence below is the swing book's and would misdescribe any other.
+    return (
+      <p className="paper__intro">
+        {book.about} It uses {dollars(book.initial_capital)} of practice money; nothing
+        here places a real order.
+      </p>
+    );
+  }
+  // The sentence below describes the swing book's rule. Any other horizon
+  // without its own description gets none rather than the wrong one.
+  if (book.horizon && book.horizon !== "swing") return null;
   return (
     <p className="paper__intro">
       TradeIt manages this {dollars(book.initial_capital)} portfolio with practice
@@ -262,7 +301,12 @@ function Book({
           stopped meaning anything (docs/UI_OVERHAUL_2026-12-08.md). */}
       {caveat && (
         <p className="paper__caveat">
-          {withoutRefs(caveat)} <Link to="/strategies">The strategy and its evidence</Link>
+          {withoutRefs(caveat)}{" "}
+          {/* Strategies lists the swing definition only; a link from a
+              Retirement book would show it the wrong strategy's evidence. */}
+          {(!book.horizon || book.horizon === "swing") && (
+            <Link to="/strategies">The strategy and its evidence</Link>
+          )}
         </p>
       )}
     </div>
@@ -271,7 +315,9 @@ function Book({
     return (
       <div className="paper__book">
         {heading}
-        <Unresolved what="No close recorded yet" reason={book.note ?? "Nothing recorded."} />
+        {/* Not "unresolved": a book that has not reached its first session
+            is waiting, which is a different fact from one that failed. */}
+        <Empty>{sentence(book.note ?? "Nothing recorded yet.")}</Empty>
       </div>
     );
   }

@@ -140,9 +140,11 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
             return 2
         horizons = ", ".join(str(portfolio.mandate) for portfolio in declared)
 
-    paper_dsn: str | None = None
-    if args.paper is not None:
-        paper = Path(args.paper).expanduser().resolve()
+    # Repeatable since 2026-12-13: the first is the swing book, and any after
+    # it (the Retirement books) appear on Today beside it.
+    paper_dsns: list[str] = []
+    for given in args.paper or ():
+        paper = Path(given).expanduser().resolve()
         if not paper.is_file():
             # Checked first, as for every other input: SQLite would create an
             # empty book on connect, and an empty book reads as one that holds
@@ -152,7 +154,9 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
         # Read-only at the driver, not by convention. The nightly run is the
         # book's only writer; a dashboard that could write to it could make the
         # next night resume from something the run never decided.
-        paper_dsn = f"sqlite:///file:{paper}?mode=ro&uri=true"
+        paper_dsns.append(f"sqlite:///file:{paper}?mode=ro&uri=true")
+    paper_dsn = paper_dsns[0] if paper_dsns else None
+    more_paper = tuple(paper_dsns[1:])
 
     # The one directory this service may write, and only on loopback: a draft
     # saved from another machine would be a write nobody at this one decided.
@@ -169,7 +173,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
             )
             store = None
     app = (
-        create_app(dsn, corpus_dsn, forward_dsn, declaration, paper_dsn)
+        create_app(dsn, corpus_dsn, forward_dsn, declaration, paper_dsn, more_paper_dsns=more_paper)
         if store is None
         else create_app(
             dsn,
@@ -179,6 +183,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
             paper_dsn,
             strategies=store,
             strategies_writable=True,
+            more_paper_dsns=more_paper,
         )
     )
     print(f"reading  : {dsn}")
@@ -186,7 +191,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     print(f"forward  : {forward_dsn or 'none -- capture health is disabled'}")
     stated = f"{declaration} ({horizons})" if declaration else "none -- the plan is disabled"
     print(f"portfolio: {stated}")
-    print(f"paper    : {args.paper or 'none -- the home screen says so'}")
+    print(f"paper    : {', '.join(args.paper or []) or 'none -- the home screen says so'}")
     print(f"serving  : http://{args.host}:{args.port}/")
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
     return 0
@@ -238,10 +243,13 @@ def add_dashboard_commands(sub: argparse._SubParsersAction) -> None:  # type: ig
     )
     parser.add_argument(
         "--paper",
+        action="append",
         default=None,
         help=(
-            "optional: the paper book the nightly run records "
-            "(TradeItData/out/paper_swing.sqlite), opened read-only. The home screen. "
+            "optional, repeatable: a paper book the nightly run records, opened "
+            "read-only. The first is the swing book (TradeItData/out/paper_swing.sqlite); "
+            "the Retirement books (paper_retirement_ladder.sqlite, "
+            "paper_retirement_hold.sqlite) may follow and appear beside it on Today. "
             "Pass --corpus for tickers and --forward for the prices holdings are marked at"
         ),
     )

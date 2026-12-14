@@ -11,12 +11,15 @@ a thin alias for ``uvicorn``.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 
 from tradeit.cli_dashboard import LOOPBACK, _sqlite_url, add_dashboard_commands, cmd_dashboard
 from tradeit.storage.tables import Base
@@ -265,7 +268,7 @@ def test_a_missing_paper_book_is_refused_rather_than_created(
     """An empty book would read as one that holds nothing."""
     missing = tmp_path / "paper_swing.sqlite"
 
-    assert cmd_dashboard(_args(record=str(a_record), paper=str(missing))) == 2
+    assert cmd_dashboard(_args(record=str(a_record), paper=[str(missing)])) == 2
     assert not missing.exists()
     assert served == []
 
@@ -277,10 +280,52 @@ def test_the_paper_book_is_opened_read_only(
     book = tmp_path / "paper_swing.sqlite"
     Base.metadata.create_all(create_engine(f"sqlite:///{book}", future=True))
 
-    assert cmd_dashboard(_args(record=str(a_record), paper=str(book))) == 0
+    # A list: `--paper` is repeatable (2026-12-13), so argparse hands one over.
+    assert cmd_dashboard(_args(record=str(a_record), paper=[str(book)])) == 0
     factory = served[0]["app"].state.paper_factory
     with factory() as session, pytest.raises(Exception, match="readonly"):
         session.execute(text("create table intruder (x int)"))
+
+
+def test_every_paper_book_is_attached_read_only_and_shown(
+    a_record: Path, tmp_path: Path, served: list[dict[str, Any]]
+) -> None:
+    """The Retirement books follow the swing book; Today lists all three apart."""
+    from fastapi.testclient import TestClient
+
+    from tradeit.core.enums import TradingMode
+    from tradeit.observability.portfolio_record import record_portfolio
+
+    paths = []
+    for filename, name in (
+        ("paper_swing.sqlite", "swing-paper"),
+        ("paper_retirement_ladder.sqlite", "retirement-ladder-paper"),
+        ("paper_retirement_hold.sqlite", "retirement-hold-paper"),
+    ):
+        path = tmp_path / filename
+        engine = create_engine(f"sqlite:///{path}", future=True)
+        Base.metadata.create_all(engine)
+        with Session(engine) as session:
+            record_portfolio(
+                session,
+                name=name,
+                mode=TradingMode.PAPER,
+                initial_capital=Decimal(100000),
+                inception_date=dt.date(2026, 12, 14),
+                broker_account_ref="live-shape",
+                strategy_id=None,
+            )
+            session.commit()
+        paths.append(str(path))
+
+    assert cmd_dashboard(_args(record=str(a_record), paper=paths)) == 0
+    books = TestClient(served[0]["app"]).get("/paper").json()["portfolios"]
+    assert [(b["name"], b["horizon"], b["role"]) for b in books] == [
+        ("swing-paper", "swing", "strategy"),
+        ("retirement-ladder-paper", "retirement", "strategy"),
+        ("retirement-hold-paper", "retirement", "yardstick"),
+    ]
+    assert all(b["recorded"] is False for b in books), "none has closed a session yet"
 
 
 def _writable(app: Any) -> bool:

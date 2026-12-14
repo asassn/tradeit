@@ -1044,6 +1044,16 @@ export interface PaperBook {
   mode: string;
   initial_capital: number;
   inception_date: string;
+  /** Which horizon the book serves; null for a book the API does not know. */
+  horizon?: "swing" | "retirement" | null;
+  /** How a reader names it ("Retirement yardstick"); null to fall back on the key. */
+  title?: string | null;
+  /** "strategy", or "yardstick" for a book that exists to be compared with. */
+  role?: "strategy" | "yardstick" | null;
+  /** What the book does, in two sentences, when the API states it. */
+  about?: string | null;
+  /** This book's own caveat, in place of the page-wide one. */
+  caveat?: string | null;
   recorded: boolean;
   /** Set when nothing is recorded yet. */
   note?: string;
