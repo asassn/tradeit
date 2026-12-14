@@ -444,3 +444,33 @@ def test_a_restored_book_carries_its_peak_as_of_the_date_read(db_session: Sessio
 
     assert then is not None and then.peak_equity == Decimal(110_000)
     assert now is not None and now.peak_equity == Decimal(130_000)
+
+
+def test_a_holding_sold_and_bought_back_in_one_session_gets_its_own_row(
+    db_session: Session,
+) -> None:
+    """A Retirement rebalance can sell a name and buy it back the same day.
+
+    Updating the old row would carry its entry date and initial stop -- the R
+    the new trade is measured in -- into the new holding (found 2026-12-13).
+    Mutant: ignore ``opened_on`` when matching. Caught.
+    """
+    from sqlalchemy import select
+
+    from tradeit.execution.live_shape import LadderState
+    from tradeit.observability.portfolio_record import sync_positions
+    from tradeit.storage.tables import Position
+
+    pid = _portfolio(db_session)
+    ladder = {7: LadderState(highest=Decimal(100), sessions_held=1, partial_profit_taken=False)}
+    sync_positions(db_session, pid, [_position(pid)], ladder, closed_on=dt.date(2026, 7, 1))
+    again = replace(_position(pid, stop="80"), opened_on=dt.date(2026, 9, 30))
+    change = sync_positions(db_session, pid, [again], ladder, closed_on=dt.date(2026, 9, 30))
+
+    rows = db_session.execute(select(Position).order_by(Position.id)).scalars().all()
+    assert [(r.status, str(r.opened_on)) for r in rows] == [
+        ("closed", "2026-07-01"),
+        ("open", "2026-09-30"),
+    ]
+    assert rows[1].initial_stop_price == Decimal(80), "the new trade's own R"
+    assert (change.opened, change.closed) == (1, 1)

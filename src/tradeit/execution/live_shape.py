@@ -632,11 +632,14 @@ class LiveShapedSession:
                 low_since_entry=lot.lowest,
             )
 
-        eligible = [
-            candidate
-            for candidate in candidates
-            if candidate.instrument_id in bars and candidate.instrument_id not in self._lots
-        ]
+        # **Held names are candidates too**, as they are in the backtester
+        # (`engine._decide`). Until 2026-12-13 they were dropped here, so the
+        # paper book could never add to a holding -- the armed `PyramidRule`
+        # never saw an add to judge -- and never re-bought a name the same
+        # session sold, which the Retirement books do every rebalance a name
+        # is picked again. Found by running a Retirement book both ways:
+        # 224 of 228 entries agreed and the rest were all this.
+        eligible = [candidate for candidate in candidates if candidate.instrument_id in bars]
         plan = self.cycle.plan(state, eligible, contexts)
 
         exiting = {signal.instrument_id: str(signal.reason) for signal in plan.exits}
@@ -733,7 +736,17 @@ class LiveShapedSession:
                 continue
             # The backtester's rule, shared (`exit_quantity`): rounding down
             # here sold 72 shares where every published result sold 73.
+            # **Whole shares, except to close a fractional holding whole**: a
+            # split can leave one fractional (163 x 1.5 = 244.5). The
+            # backtester then sells 244.5, and so does this -- the venue takes
+            # a fractional order only when it closes the holding exactly, as a
+            # broker pays out a fraction. Any other fraction is floored, since
+            # the venue would refuse it.
             quantity = exit_quantity(holding.quantity, signal.fraction)
+            if quantity != holding.quantity:
+                quantity = quantity.to_integral_value(rounding="ROUND_DOWN")
+            if quantity <= 0:
+                continue
             sent = self._submit(
                 session_date,
                 signal.instrument_id,
@@ -914,6 +927,11 @@ class LiveShapedSession:
                     lowest=fill.price if side is Side.SHORT else None,
                 )
             else:
+                # An add to a holding keeps the holding's stop, as the
+                # backtester's `open_lot` does, so the add's intended stop is
+                # discarded here -- left behind, it would be handed to the next
+                # fresh entry in this instrument (see the pop above).
+                self._pending_stops.pop(fill.instrument_id, None)
                 total = lot.quantity + fill.quantity
                 lot.entry_price = (
                     lot.entry_price * lot.quantity + fill.price * fill.quantity

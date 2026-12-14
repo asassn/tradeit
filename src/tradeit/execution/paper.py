@@ -407,9 +407,22 @@ class PaperBroker:
                 )
             return resting.as_status()
 
+        held = self._holdings.get(order.instrument_id)
+        # **One fractional order is accepted: closing a whole fractional
+        # holding.** A split leaves fractions (163 shares x 1.5 = 244.5), and
+        # a real broker pays the fraction out rather than leave it held for
+        # ever. Refusing the sale left 0.125 of a share open in a 2003-2019
+        # swing run for thirteen years, holding one of its twelve position
+        # slots (found 2026-12-13). The order must close the holding exactly:
+        # a fractional *entry*, or a part of a fractional holding, is still
+        # refused, because no real broker would take it.
+        closes_a_fraction = (
+            not order.is_entry and held is not None and abs(held.quantity) == order.quantity
+        )
         if (
             not self.supports_fractional_shares
             and order.quantity != order.quantity.to_integral_value()
+            and not closes_a_fraction
         ):
             raise ValueError(
                 f"fractional quantity {order.quantity} rejected: this venue does not support "

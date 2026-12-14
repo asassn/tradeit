@@ -481,9 +481,10 @@ def test_a_re_entry_gets_its_own_stop_not_the_first_entrys(db_session: Session) 
 def test_an_unfilled_entrys_stop_is_not_handed_to_a_later_one(db_session: Session) -> None:
     """Two decisions pending in one instrument: the later one is in force.
 
-    An entry is only submitted for an instrument we do not hold, so a second
-    submission means the first did not fill -- and a stop decided against a
-    price we have since moved away from is stale, not a spare.
+    A second submission for an instrument not yet filled means the first did
+    not fill -- and a stop decided against a price we have since moved away
+    from is stale, not a spare. (Since 2026-12-13 an entry may also be an add
+    to a holding; its stop is discarded on the fill, tested below.)
     """
     driver = _driver(db_session)
     driver._submit(DAY1, 1, OrderSide.BUY, Decimal(10), candidate=_candidate(stop="93"))
@@ -722,3 +723,95 @@ def test_after_a_bad_day_the_daily_loss_limit_stops_new_entries(db_session: Sess
 
     assert armed[:2] == unarmed[:2] == [1, 1], "an ordinary day is not refused"
     assert armed[2] < unarmed[2], "the day after the fall, no new entry"
+
+
+# -- held names reach the rules, as in the backtester (2026-12-13) ----------
+
+
+def test_a_held_name_is_considered_not_dropped(db_session: Session) -> None:
+    """The backtester hands a held name to the cycle; so does this now.
+
+    Dropped before deciding, the armed `PyramidRule` never saw an add and a
+    Retirement book could not re-buy a name its rebalance picked again.
+    Mutant: restore the filter. Caught -- nothing is considered.
+    """
+    driver = _driver(db_session)
+    driver.run_session(DAY1, {1: _bar()}, [_candidate()])
+    driver.run_session(DAY2, {1: _bar(session_date=DAY2)}, [])
+    assert 1 in driver._lots
+
+    driver.run_session(DAY3, {1: _bar(session_date=DAY3)}, [_candidate()])
+    decision = driver.last_decision()
+    assert decision is not None and decision.considered == 1
+
+
+def test_an_add_keeps_the_holdings_stop(db_session: Session) -> None:
+    """The backtester's `open_lot` merges an add and keeps the lot's stop.
+
+    The add's intended stop is discarded on the fill: left pending, it would
+    be handed to the next fresh entry in the instrument. Mutant: do not pop
+    it on a merge. Caught.
+    """
+    driver = _driver(db_session)
+    driver._submit(DAY1, 1, OrderSide.BUY, Decimal(10), candidate=_candidate(stop="93"))
+    fill = Fill(
+        order_id=1,
+        instrument_id=1,
+        side=OrderSide.BUY,
+        quantity=Decimal(10),
+        price=Decimal(100),
+        filled_at=dt.datetime.combine(DAY2, dt.time(20), tzinfo=dt.UTC),
+    )
+    driver._apply_fill(fill, DAY2)
+    driver._submit(DAY2, 1, OrderSide.BUY, Decimal(5), candidate=_candidate(stop="70"))
+    driver._apply_fill(replace(fill, order_id=2, quantity=Decimal(5), price=Decimal(106)), DAY3)
+
+    lot = driver._lots[1]
+    assert lot.quantity == Decimal(15)
+    assert lot.initial_stop == lot.current_stop == Decimal(93)
+    assert driver._pending_stops == {}, "the add's stop outlived its fill"
+
+
+def test_sold_and_bought_back_in_one_session_is_a_new_holding(db_session: Session) -> None:
+    """Exits are placed before entries, so the sale fills first and the
+    purchase opens a fresh lot -- its own stop, its own date, a fresh ladder."""
+    driver = _driver(db_session)
+    driver._submit(DAY1, 1, OrderSide.BUY, Decimal(10), candidate=_candidate(stop="93"))
+    buy = Fill(
+        order_id=1,
+        instrument_id=1,
+        side=OrderSide.BUY,
+        quantity=Decimal(10),
+        price=Decimal(100),
+        filled_at=dt.datetime.combine(DAY2, dt.time(20), tzinfo=dt.UTC),
+    )
+    driver._apply_fill(buy, DAY2)
+    driver._lots[1].partial_profit_taken = True
+
+    driver._submit(DAY3, 1, OrderSide.BUY, Decimal(8), candidate=_candidate(stop="88"))
+    driver._apply_fill(replace(buy, order_id=2, side=OrderSide.SELL, price=Decimal(95)), DAY4)
+    driver._apply_fill(replace(buy, order_id=3, quantity=Decimal(8), price=Decimal(96)), DAY4)
+
+    lot = driver._lots[1]
+    assert (lot.quantity, lot.initial_stop, lot.opened_on) == (Decimal(8), Decimal(88), DAY4)
+    assert lot.partial_profit_taken is False, "the old holding's ladder carried over"
+
+
+def test_a_fractional_holding_is_sold_whole(db_session: Session) -> None:
+    """A split leaves a fraction; the stop's exit sells all of it.
+
+    Floored, 0.125 of a share stayed open for thirteen years in a swing run,
+    holding one of twelve position slots (2026-12-13).
+    """
+    driver = _driver(db_session)
+    driver.run_session(DAY1, {1: _bar()}, [_candidate()])
+    driver.run_session(DAY2, {1: _bar(session_date=DAY2)}, [])
+    driver.run_session(DAY3, {1: _bar(session_date=DAY3)}, [], {1: Decimal("1.001")})
+    held = driver._lots[1].quantity
+    assert held != held.to_integral_value(), "no fraction, so nothing is under test"
+
+    driver.run_session(DAY4, {1: _bar(session_date=DAY4, open_=80, close=80)}, [])
+    driver.run_session(DAY5, {1: _bar(session_date=DAY5, open_=80, close=80)}, [])
+
+    assert 1 not in driver._lots, "a fraction was left held"
+    assert driver.broker.list_positions() == ()  # type: ignore[attr-defined]

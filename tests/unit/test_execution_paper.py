@@ -576,3 +576,32 @@ def test_the_venue_charges_market_impact_and_it_scales_with_size() -> None:
         "zeroing the impact coefficient did not change the venue's buy fill price, "
         "so the venue is still not passing a dollar volume to the cost model"
     )
+
+
+def test_closing_a_whole_fractional_holding_is_accepted() -> None:
+    """A split leaves fractions; the holder can sell what they hold.
+
+    Refusing it left 0.125 of a share open for thirteen years in a 2003-2019
+    swing run, holding a position slot (2026-12-13). Only the exact holding:
+    part of a fraction, or a fractional entry, is still refused.
+    """
+    broker = _broker()
+    broker.submit_order(_order(client_order_id="b"), "b")
+    broker.advance(NEXT, {1: _bar(session_date=NEXT)})
+    broker.apply_splits({1: Decimal("1.5")})
+    (held,) = broker.list_positions()
+    assert held.quantity == Decimal(150)
+    broker.apply_splits({1: Decimal("1.001")})
+    (held,) = broker.list_positions()
+    fractional = held.quantity
+    assert fractional != fractional.to_integral_value()
+
+    with pytest.raises(ValueError, match="fractional"):
+        broker.submit_order(
+            _order(client_order_id="p", side=OrderSide.SELL, quantity=str(fractional - 1)), "p"
+        )
+    broker.submit_order(
+        _order(client_order_id="x", side=OrderSide.SELL, quantity=str(fractional)), "x"
+    )
+    broker.advance(SESSION_3, {1: _bar(session_date=SESSION_3)})
+    assert broker.list_positions() == ()

@@ -91,3 +91,27 @@ book would be a separate proposition, registered before that reading.
 It does not put the books on screen: the dashboard shows the swing book only,
 and showing Retirement beside it, never merged, is separate work. It does not
 re-grade a trial, change the swing book, or authorise live trading.
+
+## Addendum, 2026-12-13 — the second difference fixed, before either book decided
+
+Added after registration and before 2026-12-14, the books' first decision
+session; nothing above is changed. Finished as the registration said it would
+be, in its own commit:
+
+* **Held names now reach the rules**, as in the backtester: the paper loop no
+  longer drops a candidate it holds. A name sold on a rebalance and picked
+  again is bought back as a **new** holding, with its own stop, date and
+  ladder, and recorded as a new `positions` row rather than an update of the
+  old one. An add to a holding keeps the holding's stop, as the backtester's
+  does.
+* Re-run both ways over 2022-01-03 to 2026-09-04: **228 of 228 entries
+  identical, every size identical, final values equal to the cent** — ladder
+  $118,846.33, hold $128,258.87 on both paths.
+* **It reached the swing book too.** Its armed `PyramidRule` now sees adds:
+  over 2003-2019 on paper it refused 25, the count the 2026-12-08 measurement
+  recorded. That run also found a split leaving 0.125 of a share held for
+  thirteen years in one of twelve position slots; the paper venue now accepts
+  an order that closes a whole fractional holding, as a broker pays out a
+  fraction. The one remaining swing difference is the documented one: an
+  entry that fills through its own stop is refused by the backtester and kept
+  on paper, because live shares cannot be un-bought.

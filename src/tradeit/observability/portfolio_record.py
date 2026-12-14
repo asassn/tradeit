@@ -459,7 +459,7 @@ def sync_positions(
             )
         ).scalars()
     }
-    opened = updated = 0
+    opened = updated = closed_again = 0
     for position in positions:
         if position.status is not PositionStatus.OPEN:
             continue
@@ -472,6 +472,17 @@ def sync_positions(
                 "one that cannot be resumed"
             )
         row = rows.pop(position.instrument_id, None)
+        if row is not None and row.opened_on != position.opened_on:
+            # **A different holding of the same security**: sold and bought
+            # back within one session, as a Retirement book does when a
+            # rebalance picks a name whose 63 sessions are up. Updating the
+            # old row would carry its initial stop -- the R the new trade is
+            # measured in -- and its entry date into the new one. Closed, and
+            # the new holding gets its own row.
+            row.status = str(PositionStatus.CLOSED)
+            row.closed_on = closed_on
+            closed_again += 1
+            row = None
         if row is None:
             record_position(
                 session,
@@ -503,7 +514,7 @@ def sync_positions(
         row.status = str(PositionStatus.CLOSED)
         row.closed_on = closed_on
     session.flush()
-    return PositionSync(opened=opened, updated=updated, closed=len(rows))
+    return PositionSync(opened=opened, updated=updated, closed=len(rows) + closed_again)
 
 
 # -- what resume needs to ask the record ------------------------------------
