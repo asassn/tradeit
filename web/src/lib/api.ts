@@ -61,6 +61,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export interface Health {
   reachable: boolean;
   record: string;
+  /** The yearly tests' own file; null when they are read from `record`. */
+  walkforward?: string | null;
   corpus_attached: boolean;
   forward_attached: boolean;
   paper_attached?: boolean;
@@ -324,7 +326,9 @@ export interface SessionSummary {
 }
 
 export const getSessions = () =>
-  get<{ returned: number; sessions: SessionSummary[] }>("/sessions");
+  // Every day, not the route's default 200: the record runs 2003 to 2019 and
+  // the newest 200 days stopped in late 2017.
+  get<{ returned: number; sessions: SessionSummary[] }>("/sessions?limit=2000");
 
 export interface SessionDetail {
   session_date: string;
@@ -333,6 +337,7 @@ export interface SessionDetail {
   missing: string[];
   scores: {
     instrument_id: number;
+    ticker: string | null;
     direction: string;
     total: number;
     components: Record<string, number>;
@@ -341,12 +346,17 @@ export interface SessionDetail {
   orders: {
     client_order_id: string;
     instrument_id: number;
+    ticker: string | null;
     side: string;
     quantity: string;
     status: string;
     intent: string | null;
     submitted_at: string | null;
+    /** What became of it: normally one fill, on the next session. */
+    fills: { session_date: string; quantity: string; price: string }[];
   }[];
+  /** Who was refused and by which rule, read out of the journal. */
+  refused: { instrument_id: number; ticker: string | null; reason: string }[];
   executions: {
     order_id: number;
     instrument_id: number;
@@ -406,7 +416,7 @@ export interface HorizonPanel {
 }
 
 export const getPanel = (id: number | string) =>
-  get<HorizonPanel>(`/instruments/${id}/panel`);
+  get<HorizonPanel>(`/instruments/${id}/panel?per_horizon=100`);
 
 /* ---- the nightly capture ----------------------------------------------- */
 

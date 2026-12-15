@@ -21,6 +21,13 @@ export function portfolioName(key: string): string {
   return `${horizon.charAt(0).toUpperCase()}${horizon.slice(1)} portfolio`;
 }
 
+/** A backtest's recorded strategy name, as the Strategies screen titles it. */
+export function strategyName(key: string): string {
+  if (key === "ma_cross_baseline") return "Moving-average baseline";
+  const words = key.replace(/_/g, " ");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
 /** A horizon's reason for being idle, without repeating that it is idle. */
 export function idleReason(text: string): string {
   const plain = withoutRefs(text).replace(/^not running:\s*/i, "");

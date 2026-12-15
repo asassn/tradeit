@@ -81,6 +81,21 @@ export function Stat({
   );
 }
 
+/**
+ * **The page's answer, in one sentence, before any figure.** The System
+ * screens each exist to answer one question somebody checking the system asks;
+ * until 2026-12-15 they opened on a table and left the reader to work the
+ * answer out. `children` qualifies it, in the quieter face.
+ */
+export function Finding({ says, children }: { says: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="finding">
+      <p className="finding__says">{says}</p>
+      {children && <div className="finding__more">{children}</div>}
+    </div>
+  );
+}
+
 export function StatRow({ children }: { children: ReactNode }) {
   return <div className="stat-row">{children}</div>;
 }

@@ -160,7 +160,7 @@ describe("a refusal names every limit that bound it", () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByText(/would have ranked 1/)).toBeInTheDocument(),
+      expect(screen.getByText(/Would have ranked number 1/)).toBeInTheDocument(),
     );
   });
 
@@ -169,13 +169,13 @@ describe("a refusal names every limit that bound it", () => {
     serve({});
 
     await waitFor(() =>
-      expect(screen.getByText(/No candidate hit an absolute limit/)).toBeInTheDocument(),
+      expect(screen.getByText(/no stock with a buy signal hit a limit/)).toBeInTheDocument(),
     );
   });
 });
 
 describe("absence is rendered", () => {
-  it("lists the controls that cannot fire, and says why that is shown", async () => {
+  it("lists the controls that cannot fire, keeping their names in the code", async () => {
     serve({
       portfolios: [
         horizon({
@@ -189,12 +189,12 @@ describe("absence is rendered", () => {
       ],
     });
 
-    // Named by what it does, with the code name kept beside it; a control
-    // with no plain name yet is shown by its code name rather than dropped.
+    // Named by what it does, with the code names kept in the folded notes; a
+    // control with no plain name yet is shown by its code name, not dropped.
     await waitFor(() => expect(screen.getByText("Trailing stop")).toBeInTheDocument());
-    expect(screen.getByText("trailing_stop")).toBeInTheDocument();
+    expect(screen.getByText(/trailing_stop, CorrelationRule/)).toBeInTheDocument();
     expect(screen.getByText("CorrelationRule")).toBeInTheDocument();
-    expect(screen.getByText(/cannot fire/)).toBeInTheDocument();
+    expect(screen.getByText(/These rules exist but cannot fire/)).toBeInTheDocument();
   });
 
   it("keeps a horizon that cannot be planned, carrying its reason", async () => {
@@ -239,7 +239,7 @@ describe("absence is rendered", () => {
       portfolios: [horizon({ plan: plan({ candidates_considered: 0 }) })],
     });
     await waitFor(() =>
-      expect(screen.getByText(/No candidate signalled/)).toBeInTheDocument(),
+      expect(screen.getByText(/No stock gave a buy signal/)).toBeInTheDocument(),
     );
     unmount();
     vi.unstubAllGlobals();
@@ -401,7 +401,8 @@ describe("what the portfolio holds", () => {
     });
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Holds 1" })).toBeInTheDocument());
-    expect(screen.getByText("IBM")).toBeInTheDocument();
+    // Rendered twice, as a table and as the phone's list; the stylesheet shows one.
+    expect(screen.getAllByText("IBM")).toHaveLength(2);
     expect(screen.getByText("$11.4K")).toBeInTheDocument();
     expect(screen.getByText("55.4%")).toBeInTheDocument();
   });
@@ -409,7 +410,7 @@ describe("what the portfolio holds", () => {
   it("says the portfolio is flat rather than leaving the section blank", async () => {
     serve({ portfolios: [horizon({ plan: plan({ holdings: [] }) })] });
 
-    await waitFor(() => expect(screen.getByText(/Flat — no open position/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/No holdings/)).toBeInTheDocument());
   });
 
   it("renders an absent stop as not-recorded, never as zero", async () => {
@@ -437,7 +438,7 @@ describe("what the portfolio holds", () => {
       ],
     });
 
-    await waitFor(() => expect(screen.getByText("IBM")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("IBM").length).toBeGreaterThan(0));
     expect(screen.getAllByLabelText("not recorded").length).toBeGreaterThan(0);
   });
 });
@@ -472,7 +473,7 @@ describe("a holding that did not print is carried, not refused", () => {
     );
     expect(screen.getByText(/NVDA \(2026-08-12\)/)).toBeInTheDocument();
     // The consequence, not just the fact: heat is measured against that mark.
-    expect(screen.getByText(/heat, is measured against it/)).toBeInTheDocument();
+    expect(screen.getByText(/amount at risk is measured against it/)).toBeInTheDocument();
   });
 
   it("says nothing when every holding printed", async () => {
@@ -484,11 +485,47 @@ describe("a holding that did not print is carried, not refused", () => {
 });
 
 describe("the plan says when it is from", () => {
-  it("names the close it was planned on, and a computation time with its date", async () => {
+  it("names the close it was planned on, with its year", async () => {
     serve({});
-    await waitFor(() => expect(screen.getByText(/planned on the 2015-11-27 close/)).toBeTruthy());
-    // Never a bare clock time: the year is in the stamp.
-    expect(screen.getByText(/worked out .*2026/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/planned on the 27 Nov 2015 close/)).toBeTruthy());
   });
 });
 
+describe("the outcome is the first sentence", () => {
+  it("names what it would buy, sell and turn down", async () => {
+    serve({
+      portfolios: [
+        horizon({
+          plan: plan({
+            would_sell: [
+              { instrument_id: 1, reference: "NVDA", reason: "stop_loss", fraction: 1, detail: "" },
+            ],
+            refused: ["MA", "PG"].map((reference, i) => ({
+              instrument_id: 9 + i,
+              reference,
+              reasons: ["heat_limit_exceeded"],
+              ranker: "opportunity_fit",
+              standing: i + 1,
+              detail: "",
+            })),
+          }),
+        }),
+      ],
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByText("It would buy nothing, sell NVDA, and turn down MA and PG."),
+      ).toBeInTheDocument(),
+    );
+  });
+
+  it("says when the holdings are the example file's, not the reader's", async () => {
+    const { unmount } = serve({ declaration: "/x/docs/examples/portfolios.example.json" });
+    await waitFor(() => expect(screen.getByText(/not yours/)).toBeInTheDocument());
+    unmount();
+    vi.unstubAllGlobals();
+    serve({ declaration: "/x/mine.json" });
+    await waitFor(() => expect(screen.getByText("mine.json")).toBeInTheDocument());
+    expect(screen.queryByText(/not yours/)).toBeNull();
+  });
+});

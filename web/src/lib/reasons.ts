@@ -34,12 +34,32 @@ const REASONS: Record<string, string> = {
   // the ranker
   heat_limit_exceeded: "Total risk across holdings is at its limit",
   sector_limit_reached: "Too much already in this sector",
+  // a backtest's journal names the step rather than the limit that bound
+  sizer: "The position size worked out to nothing",
   // rounding
   under_one_share: "Too small to buy a whole share",
 };
 
 export function reasonText(token: string): string {
   return REASONS[token] ?? token.replace(/_/g, " ");
+}
+
+/**
+ * Why a position was sold, keyed by the order's recorded intent. The same
+ * events Ask explains at length (EXIT_WORDS in src/tradeit/api/ask_route.py);
+ * these are the short form a list needs.
+ */
+const SALES: Record<string, string> = {
+  stop_loss: "Stop-loss hit",
+  breakeven_stop: "Fell back to its purchase price",
+  trailing_stop: "Fell to its raised stop",
+  time_stop: "Held for the time limit",
+  partial_profit: "Took part of the profit",
+};
+
+export function saleText(intent: string | null): string {
+  if (!intent) return "No reason recorded";
+  return SALES[intent] ?? intent.replace(/_/g, " ");
 }
 
 /** One sentence for a refusal that hit several limits at once. */

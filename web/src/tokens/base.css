@@ -41,6 +41,13 @@ input[type="number"] {
   font-family: var(--font-mono);
 }
 
+/* A link is told by its underline. Without this one that no component styled
+   fell back to the browser's own blue and purple, in either theme. */
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
 button,
 input,
 select,

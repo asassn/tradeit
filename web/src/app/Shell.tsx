@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { getForwardHealth, getHealth, type ForwardHealth, type Health } from "@/lib/api";
 import { CommandPalette } from "./CommandPalette";
 import { DisplayMenu } from "./DisplayMenu";
@@ -57,6 +57,16 @@ export function Shell() {
   const [capture, setCapture] = useState<ForwardHealth | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(true);
+
+  // A new screen opens at its top. The page scrolls as one document, so
+  // without this each screen opened wherever the last one had been left --
+  // most of all on a phone, where the tab bar is always in reach. Going back
+  // is left alone, because there the old position is the wanted one.
+  const { pathname } = useLocation();
+  const arrivedBy = useNavigationType();
+  useEffect(() => {
+    if (arrivedBy !== "POP") window.scrollTo(0, 0);
+  }, [pathname, arrivedBy]);
 
   const [theme, setTheme] = usePreference<Theme>(
     "tradeit.theme",
@@ -134,6 +144,12 @@ export function Shell() {
             </span>
             <span className="rail__tagline">{TAGLINE}</span>
           </span>
+          {/* Phone only: the tab bar holds the five daily areas, and until
+              2026-12-15 nothing on a phone led to the System screens except
+              knowing to search for one by name. */}
+          <Link className="rail__system" to="/system">
+            System
+          </Link>
         </div>
 
         <nav className="rail__nav" aria-label="Main">

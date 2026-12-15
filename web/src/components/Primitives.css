@@ -154,6 +154,39 @@
   text-align: right;
 }
 
+/* ---- finding: the page's answer, in the voice that explains ---- */
+
+.finding {
+  border-top: 1px solid var(--line-strong);
+  padding: var(--s-5) 0 var(--s-5);
+}
+
+.finding__says {
+  font: 400 24px/32px var(--font-serif);
+  letter-spacing: -0.005em;
+  margin: 0;
+  max-width: 38em;
+  text-wrap: pretty;
+}
+
+.finding__more {
+  color: var(--ink-2);
+  font: var(--t-body);
+  margin-top: var(--s-2);
+  max-width: 72ch;
+}
+
+.finding__more p {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .finding__says {
+    font-size: 20px;
+    line-height: 28px;
+  }
+}
+
 /* ---- misc ---- */
 
 .empty {

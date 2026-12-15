@@ -160,6 +160,7 @@ The question the system is for, and the screen it opens on:
 .venv/bin/pip install -e ".[api]"
 PYTHONPATH=src .venv/bin/python -m tradeit.cli dashboard \
   --record ~/Documents/TradeItData/out/decision_record_2003_2019_trail_2026-12-05.sqlite \
+  --walkforward ~/Documents/TradeItData/out/robustness_record_trail_2026-12-05.sqlite \
   --corpus research01.sqlite \
   --declaration docs/examples/portfolios.example.json
 ```

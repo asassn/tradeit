@@ -41,7 +41,7 @@ export interface NavGroup {
   items: NavItem[];
   /**
    * Folded until opened. The audit screens are for checking the system, not
-   * for using it, and seven of them took seven of the rail's twelve lines.
+   * for using it, and on 2026-12-08 they took seven of the rail's twelve lines.
    * Rejected: deleting them -- every one answers a question somebody checking
    * the system asks, and several are where a defect was first seen.
    */
@@ -67,17 +67,39 @@ export const NAV: NavGroup[] = [
     label: "System",
     collapsible: true,
     items: [
+      // **Five, from seven, on 2026-12-15.** "Strategy runs" and
+      // "Walk-forward" were two halves of one question (how did it do on past
+      // prices?), and "Decisions" and "Horizons" were one record read by day
+      // and by stock. Each pair is one screen; every old address still lands.
+      {
+        label: "Backtests",
+        to: "/system/backtests",
+        hint: "How the rules did on past prices",
+        source: "record",
+      },
+      {
+        label: "Past decisions",
+        to: "/decisions",
+        hint: "What a backtest bought",
+        source: "record",
+      },
       // Not "Today's plan": it plans a portfolio typed into a file, as of the
       // session that file names, and on 2026-11-28 that was 14 August.
-      { label: "What-if plan", to: "/plan", source: "corpus" },
-      { label: "Strategy runs", to: "/evidence/runs", source: "record" },
-      { label: "Walk-forward", to: "/evidence/walkforward", source: "record" },
-      { label: "Horizons", to: "/evidence/horizons", source: "record" },
-      { label: "Decisions", to: "/decisions", source: "record" },
-      { label: "Data and capture", to: "/system/capture", source: "forward" },
+      {
+        label: "What-if plan",
+        to: "/plan",
+        hint: "Try the rules on holdings",
+        source: "corpus",
+      },
+      {
+        label: "Data health",
+        to: "/system/capture",
+        hint: "Whether prices are up to date",
+        source: "forward",
+      },
       // "Not yet produced" until 2026-12-08: a menu item named for an
       // absence reads as a broken product. It is what is planned.
-      { label: "Roadmap", to: "/not-yet" },
+      { label: "Roadmap", to: "/not-yet", hint: "Built but waiting, and why" },
     ],
   },
 ];

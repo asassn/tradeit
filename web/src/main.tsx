@@ -5,16 +5,15 @@ import { Shell } from "@/app/Shell";
 import { DecisionsView } from "@/views/DecisionsView";
 import { PaperView } from "@/views/PaperView";
 import { PlanView } from "@/views/PlanView";
-import { HorizonsView } from "@/views/HorizonsView";
 import { CaptureHealthView } from "@/views/CaptureHealthView";
-import { NotYetView } from "@/views/NotYetView";
+import { RoadmapView } from "@/views/RoadmapView";
 import { AskView } from "@/views/AskView";
 import { OpportunitiesView } from "@/views/OpportunitiesView";
 import { StrategiesView } from "@/views/StrategiesView";
 import { StrategyCompareView } from "@/views/StrategyCompareView";
 import { StrategyEditView } from "@/views/StrategyEditView";
-import { RunsView } from "@/views/RunsView";
-import { WalkForwardView } from "@/views/WalkForwardView";
+import { BacktestsView } from "@/views/BacktestsView";
+import { SystemView } from "@/views/SystemView";
 import { SecuritiesView } from "@/views/SecuritiesView";
 import "@/tokens/tokens.css";
 import "@/tokens/base.css";
@@ -48,12 +47,15 @@ const router = createHashRouter([
       { path: "ask", element: <AskView /> },
       { path: "securities", element: <SecuritiesView /> },
       { path: "securities/:securityId", element: <SecuritiesView /> },
-      { path: "evidence/runs", element: <RunsView /> },
-      { path: "evidence/walkforward", element: <WalkForwardView /> },
-      { path: "evidence/horizons", element: <HorizonsView /> },
+      { path: "system", element: <SystemView /> },
+      { path: "system/backtests", element: <BacktestsView /> },
+      // The addresses these had until 2026-12-15, kept for saved links.
+      { path: "evidence/runs", element: <Navigate to="/system/backtests" replace /> },
+      { path: "evidence/walkforward", element: <Navigate to="/system/backtests" replace /> },
+      { path: "evidence/horizons", element: <Navigate to="/decisions?by=stock" replace /> },
       { path: "decisions", element: <DecisionsView /> },
       { path: "system/capture", element: <CaptureHealthView /> },
-      { path: "not-yet", element: <NotYetView /> },
+      { path: "not-yet", element: <RoadmapView /> },
       { path: "*", element: <Navigate to="/today" replace /> },
     ],
   },

@@ -151,5 +151,66 @@ did it do, and why*.
 
 **Still open:**
 
-* The System screens' content.
+* The System screens' content. *(Closed 2026-12-15, below.)*
 * The chart card's heading repeats the scorecard's start date.
+
+## The System screens, 2026-12-15
+
+The owner asked for the System screens to be overhauled too. Looking at them on
+real data, the layout was the smaller problem.
+
+**What was wrong with what they said:**
+
+* **The preview was reading a superseded file.** It served
+  `decision_record.sqlite`, the October 2015-2016 run, rather than the
+  2003-2019 re-run with the trailing stop working, which the runbook had named
+  since 6 December. Data and capture printed the file's path and nothing said
+  it was the wrong one.
+* **Walk-forward was empty by construction.** The yearly tests and the
+  decisions are in different files and the dashboard opened one. Whichever it
+  was given, the other half read as never run. `--walkforward` now attaches the
+  yearly tests beside `--record`, and the runbook passes both.
+* **Decisions called every day unrecorded.** A red box on all of them said no
+  executions had been written. An order decided at one close fills at the next
+  open, and the screen looked for fills on the day of the decision. Each order
+  now carries its own fills. `reconstruct` still reports `executions` missing
+  for that reason; it was left alone, because it answers for one session and
+  other callers read it.
+* **Horizons was always one column of "unrecorded"** for the same reason as the
+  first: that file predates the horizon column.
+* **The Roadmap had gone stale**: it said no strategy had ever been stored,
+  beside a Strategies screen showing one.
+
+**Seven screens became five.**
+
+| Now | Was | Answers |
+|---|---|---|
+| Backtests | Strategy runs, Walk-forward | How did the rules do on past prices? |
+| Past decisions | Decisions, Horizons | What did a backtest do, by day or by stock? |
+| What-if plan | What-if plan | What would the rules do with holdings I write down? |
+| Data health | Data and capture | Are the prices up to date? |
+| Roadmap | Roadmap | What is built but waiting, and on what? |
+
+Old addresses still land on the screen that took their content.
+
+**The design.** Each screen opens on its answer: one serif sentence, worked out
+from the data, before any figure. The one drawn element is on Backtests, a pair
+of bars for each year from 2006 to 2018 either side of a zero line, opening on
+the worst year. It replaces a table of ratios that hid which years lost money.
+
+| Decision | Rejected, and why |
+|---|---|
+| Both bars in the portfolio's blue, at two strengths | Green and red: which side of the line a bar falls on already says it, and colour would read as a verdict (ADR-0035). |
+| "13 of 23 tests", followed by "13 separate years, each tested twice" | The count alone, which reads as 23 independent tests. |
+| The mean kept in the folded notes beside its explanation | On the page: it reads 38.69 on this record (ADR-0038). |
+| A day as a list of stocks, each with what became of it | Four tables joined by an id such as `#3341`. |
+| A stock with no order and no refusal says the reason is unknown | Leaving it out, or a page-wide warning: the silence belongs to that stock. |
+| What-if plan says when it is planning the shipped example | Showing six holdings the owner does not own with no word that they are examples. |
+
+**Two faults found on the way, in every screen:** a new screen opened wherever
+the last one had been scrolled to, and phones had no link to System at all.
+Each screen now opens at its top, and the phone's brand line links to a System
+page listing the five.
+
+**Still open:** days on which a backtest only sold are not in Past decisions'
+list, because the list is built from buy signals.

@@ -76,6 +76,10 @@
   gap: 3px;
 }
 
+.rail__system {
+  display: none;
+}
+
 .rail__tagline {
   font: var(--t-caption);
   letter-spacing: 0;
@@ -373,9 +377,12 @@
   .shell,
   .shell--narrow {
     grid-template-columns: 1fr;
+    /* The brand line keeps its own height; on a short page the two rows used
+       to share the spare space and left a gap under it. */
+    grid-template-rows: auto 1fr;
   }
   /* The rail shrinks to the brand line; the five areas move to the tab bar
-     at the bottom, and the System screens stay one search away. */
+     at the bottom, and the System screens are one link away, in this line. */
   .rail {
     position: static;
     height: auto;
@@ -384,6 +391,7 @@
   }
   .rail__brand {
     border-bottom: none;
+    gap: var(--s-2);
     height: auto;
     padding: var(--s-3) var(--s-4);
   }
@@ -391,6 +399,19 @@
     flex-direction: row;
     align-items: baseline;
     gap: var(--s-2);
+    min-width: 0;
+  }
+  .rail__tagline {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rail__system {
+    color: var(--ink-2);
+    display: block;
+    font: var(--t-body);
+    margin-left: auto;
+    padding: var(--s-2) 0;
+    text-underline-offset: 3px;
   }
   .rail__nav {
     display: none;

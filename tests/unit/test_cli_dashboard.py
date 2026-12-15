@@ -35,6 +35,8 @@ def _args(**overrides: object) -> argparse.Namespace:
         # never actually receive.
         "declaration": None,
         "paper": None,
+        # None reads the yearly tests from the decision record itself.
+        "walkforward": None,
         # The builder's store. None, the real default, shows it read-only.
         "strategies": None,
         "host": LOOPBACK,
@@ -353,3 +355,32 @@ def test_a_store_makes_drafts_saveable_on_loopback_only(
     assert "--strategies ignored off loopback" in capsys.readouterr().err
     assert _writable(served[-1]["app"]) is False
     assert cmd_dashboard(_args(record=str(a_record), strategies=str(tmp_path / "nope"))) == 2
+
+
+def test_the_yearly_tests_are_read_from_their_own_record(
+    a_record: Path, tmp_path: Path, served: list[dict[str, Any]]
+) -> None:
+    """The decisions and the yearly tests live in different files.
+
+    With one connection for both, whichever file was served, the other half
+    read as never run.
+    """
+    from fastapi.testclient import TestClient
+
+    tests = tmp_path / "robustness.sqlite"
+    Base.metadata.create_all(create_engine(f"sqlite:///{tests}", future=True))
+
+    assert cmd_dashboard(_args(record=str(a_record), walkforward=str(tests))) == 0
+    health = TestClient(served[0]["app"]).get("/health").json()
+    assert health["record"].endswith("record.sqlite")
+    assert health["walkforward"].endswith("robustness.sqlite")
+
+
+def test_a_missing_walkforward_record_is_refused_rather_than_created(
+    a_record: Path, tmp_path: Path, served: list[dict[str, Any]]
+) -> None:
+    missing = tmp_path / "robustness.sqlite"
+
+    assert cmd_dashboard(_args(record=str(a_record), walkforward=str(missing))) == 2
+    assert not missing.exists()
+    assert served == []

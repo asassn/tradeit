@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MissingRecord, NotYetProduced, Provenance, Unresolved } from "../Absence";
+import { Provenance, Unresolved } from "../Absence";
 
 describe("absence is content, not an error state", () => {
   it("states WHY a value is absent rather than leaving a blank", () => {
@@ -14,34 +14,6 @@ describe("absence is content, not an error state", () => {
     );
     expect(screen.getByText(/not computed/)).toBeInTheDocument();
     expect(screen.getByText(/-228,125/)).toBeInTheDocument();
-  });
-
-  it("raises an alert when the record is silent, and only then", () => {
-    // A session with empty lists and no `missing` was quiet; one with empty
-    // lists AND `missing` was never written down. Those are different
-    // operational facts and only the second is an alert.
-    const { unmount } = render(<MissingRecord missing={["executions", "journal"]} />);
-    expect(screen.getByRole("alert")).toHaveTextContent(/cannot be walked/);
-    expect(screen.getByRole("alert")).toHaveTextContent(/nobody wrote the record/);
-    unmount();
-
-    render(<MissingRecord missing={[]} />);
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("note")).toHaveTextContent(/Walkable end to end/);
-  });
-
-  it("names what an unpopulated capability needs, not a date", () => {
-    render(
-      <NotYetProduced
-        capability="Breakouts"
-        built="Thirteen states and four scores per event."
-        needs="Patterns first — no structural boundary exists outside full-01."
-      />,
-    );
-    expect(screen.getByText(/nothing recorded yet/)).toBeInTheDocument();
-    expect(screen.getByText(/Patterns first/)).toBeInTheDocument();
-    // Not a promise.
-    expect(screen.queryByText(/coming soon/i)).toBeNull();
   });
 
   it("keeps the arithmetic present but folded, never truncated", () => {

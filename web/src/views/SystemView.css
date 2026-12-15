@@ -1,0 +1,32 @@
+.system {
+  border-top: 1px solid var(--line-strong);
+  list-style: none;
+  margin: 0;
+  max-width: 640px;
+  padding: 0;
+}
+
+.system li {
+  border-bottom: 1px solid var(--line);
+}
+
+.system a {
+  color: inherit;
+  display: block;
+  padding: var(--s-4) 0;
+  text-decoration: none;
+}
+
+.system a:hover .system__name {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.system__name {
+  display: block;
+  font: 400 20px/26px var(--font-serif);
+}
+
+.system__hint {
+  color: var(--ink-2);
+}

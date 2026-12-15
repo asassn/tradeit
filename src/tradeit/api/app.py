@@ -88,6 +88,7 @@ from tradeit.observability.record import reconstruct
 from tradeit.storage.tables import (
     BacktestRun,
     BacktestTrade,
+    Execution,
     JournalEntry,
     OpportunityScore,
     Portfolio,
@@ -333,6 +334,37 @@ def _with_price_age(
     return payload
 
 
+def _fills_for(session: Session, order_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+    """Each order's executions, whichever session they landed on."""
+    if not order_ids:
+        return {}
+    rows = session.execute(
+        select(Execution.order_id, Execution.session_date, Execution.quantity, Execution.price)
+        .where(Execution.order_id.in_(order_ids))
+        .order_by(Execution.session_date, Execution.id)
+    ).all()
+    out: dict[int, list[dict[str, Any]]] = {}
+    for order_id, day, quantity, price in rows:
+        out.setdefault(int(order_id), []).append(
+            {"session_date": day.isoformat(), "quantity": str(quantity), "price": str(price)}
+        )
+    return out
+
+
+def _refusals_in(context: Any) -> list[dict[str, Any]]:
+    """The refusals a journal entry lists, skipping anything not shaped as one."""
+    if not isinstance(context, dict):
+        return []
+    rejected = context.get("rejected")
+    if not isinstance(rejected, list):
+        return []
+    return [
+        {"instrument_id": int(item["instrument_id"]), "reason": str(item.get("reason") or "")}
+        for item in rejected
+        if isinstance(item, dict) and item.get("instrument_id") is not None
+    ]
+
+
 def _horizons_for(session: Session, ids: list[int]) -> dict[int, list[str]]:
     """Which horizons each instrument has a recorded conclusion at.
 
@@ -371,6 +403,7 @@ def create_app(
     strategies_writable: bool = False,
     ledger: Path | None = DEFAULT_LEDGER,
     more_paper_dsns: Sequence[str] = (),
+    walkforward_dsn: str | None = None,
 ) -> FastAPI:
     """Build the service over one decision record.
 
@@ -380,6 +413,13 @@ def create_app(
     so a service built in a test or a script cannot write the repository's
     store by accident.
 
+    ``walkforward_dsn`` is the record holding the year-by-year tests, when it
+    is not the one in ``dsn``. They are written by different scripts into
+    different files: the whole-period record holds the decisions and one run,
+    the robustness record holds 53 runs and no decisions. With one connection
+    for both, the dashboard could show either the decisions or the yearly
+    tests and reported the other as never run (found 2026-12-15).
+
     ``dsn`` is required and has no default. The record and the corpus are
     different databases, and a service that defaulted to the configured DSN
     would read whichever one happened to be configured — the confusion
@@ -388,6 +428,10 @@ def create_app(
     """
     engine = create_engine(dsn, future=True)
     factory = sessionmaker(bind=engine, future=True)
+    walkforward_engine = (
+        engine if walkforward_dsn is None else create_engine(walkforward_dsn, future=True)
+    )
+    walkforward_factory = sessionmaker(bind=walkforward_engine, future=True)
     # The corpus is a **second, optional** connection, and separate from the
     # record on purpose. The record holds what the system decided; the corpus
     # holds what the world did. Measured 2026-11-17: the decision record has
@@ -494,6 +538,12 @@ def create_app(
             # reading would let a reader attribute one record's results to
             # another. Password-redacted at construction.
             "record": record_label,
+            # Null when the yearly tests are read from `record` itself.
+            "walkforward": (
+                None
+                if walkforward_dsn is None
+                else walkforward_engine.url.render_as_string(hide_password=True)
+            ),
             "corpus_attached": corpus_factory is not None,
             "forward_attached": forward_factory is not None,
             "paper_attached": paper_factory is not None,
@@ -688,10 +738,11 @@ def create_app(
         }
 
     @app.get("/walkforward")
-    def walkforward(session: SessionDep) -> dict[str, Any]:
+    def walkforward() -> dict[str, Any]:
         """Every in-sample window paired with its own out-of-sample test.
 
-        Reads whichever record is attached. The robustness record holds 53
+        Reads the walk-forward record when one is attached, otherwise the
+        decision record. The robustness record holds 53
         runs in 26 pairs; a record holding a single run returns no windows,
         which is the correct answer rather than an error.
 
@@ -699,7 +750,12 @@ def create_app(
         column joining a window to its own out-of-sample test — which is why
         `/runs` could list all 53 and show none of the structure.
         """
-        return walkforward_payload(session)
+        session = walkforward_factory()
+        try:
+            return walkforward_payload(session)
+        finally:
+            session.rollback()
+            session.close()
 
     @app.get("/runs/{run_id}/trades")
     def run_trades(
@@ -760,6 +816,20 @@ def create_app(
         operational facts and this endpoint refuses to conflate them.
         """
         chain = reconstruct(session, portfolio_id=portfolio_id, session_date=session_date)
+        fills = _fills_for(session, [row.id for row in chain.orders])
+        refusals = [
+            refusal
+            for entry in chain.journal
+            if isinstance(entry, JournalEntry)
+            for refusal in _refusals_in(entry.context)
+        ]
+        ids = {int(row.instrument_id) for row in chain.scores}
+        ids |= {int(row.instrument_id) for row in chain.orders}
+        ids |= {int(refusal["instrument_id"]) for refusal in refusals}
+        names = _tickers_for(session, sorted(ids))
+        names |= _corpus_names(
+            session, corpus_factory, {key: session_date for key in ids if key not in names}
+        )
         return {
             "session_date": session_date.isoformat(),
             "portfolio_id": portfolio_id,
@@ -768,6 +838,7 @@ def create_app(
             "scores": [
                 {
                     "instrument_id": row.instrument_id,
+                    "ticker": names.get(int(row.instrument_id)),
                     "direction": row.direction,
                     "total": row.total,
                     # The breakdown, always. A score without it is the
@@ -782,13 +853,26 @@ def create_app(
                 {
                     "client_order_id": row.client_order_id,
                     "instrument_id": row.instrument_id,
+                    "ticker": names.get(int(row.instrument_id)),
                     "side": row.side,
                     "quantity": str(row.quantity),
                     "status": row.status,
                     "intent": row.intent,
                     "submitted_at": row.submitted_at.isoformat() if row.submitted_at else None,
+                    # An order decided at one close fills at the *next* open,
+                    # so `executions` below, which is this session's own, is
+                    # empty for every session of every backtest. What became
+                    # of the order is here, with the session it filled on.
+                    "fills": fills.get(row.id, []),
                 }
                 for row in chain.orders
+            ],
+            # Who was refused and by what, read out of the journal's context.
+            # The journal's sentence counts them ("2 candidate(s) refused by
+            # risk") and names nobody.
+            "refused": [
+                {**refusal, "ticker": names.get(int(refusal["instrument_id"]))}
+                for refusal in refusals
             ],
             "executions": [
                 {

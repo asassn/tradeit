@@ -31,26 +31,10 @@
   color: var(--ink-2);
 }
 
-.absence--ok {
-  background: var(--surface);
-  border-color: var(--line);
-  color: var(--ink-2);
-}
-
 .absence--warning {
   background: var(--warning-wash);
   border-color: color-mix(in srgb, var(--warning) 40%, transparent);
   color: var(--ink);
-}
-
-.absence--critical {
-  background: var(--critical-wash);
-  border-color: color-mix(in srgb, var(--critical) 40%, transparent);
-  color: var(--ink);
-}
-
-.absence--block {
-  padding: var(--s-5);
 }
 
 /* ---- provenance disclosure ---- */

@@ -1,159 +1,135 @@
-import { Caution, Unresolved } from "@/components/Absence";
-import { Figure } from "@/components/Figure";
-import {
-  Card,
-  Empty,
-  PageHeader,
-  Spinner,
-  Stat,
-  StatRow,
-  TableScroller,
-} from "@/components/Primitives";
 import { useOutletContext } from "react-router-dom";
-import { ApiError, getForwardHealth, type Health } from "@/lib/api";
+import { Caution, Provenance, Unresolved } from "@/components/Absence";
+import { Figure } from "@/components/Figure";
+import { Card, Finding, PageHeader, Spinner, Stat, StatRow, TableScroller } from "@/components/Primitives";
+import { ApiError, getForwardHealth, type ForwardHealth, type Health } from "@/lib/api";
+import { plainDay, sessionDay } from "@/lib/dates";
 import { useAsync } from "@/lib/useAsync";
 import "./CaptureHealthView.css";
 
 /**
- * The nightly capture agent — the only live-updating data in the system.
+ * **Whether the prices are up to date, answered first.**
  *
- * **Liveness leads, and the totals follow.** A scheduled job does not crash;
- * it stops, and the record simply ceases to grow. A screen showing 5,176
- * observations and a healthy tick while the agent has been dead a week is
- * worse than no screen, so the age of the most recent ask is the headline and
- * everything else is context.
+ * A scheduled job does not crash; it stops, and the record simply ceases to
+ * grow. A screen of healthy-looking totals while the nightly run has been dead
+ * a week is worse than no screen, so the finding is the last session captured
+ * and what is missing, and every total is below it.
+ *
+ * "Data and capture" until 2026-12-15, opening on database names and counting
+ * "symbol-sessions observed" and "silent symbol-sessions". Those are the same
+ * figures here, in words.
  */
+const header = (
+  <PageHeader
+    title="Data health"
+    subtitle="Whether the nightly price run is working, and which files this dashboard is reading."
+  />
+);
+
 export function CaptureHealthView() {
   const { data, error, loading } = useAsync(getForwardHealth, []);
   const health = useOutletContext<Health | null>();
 
-  if (loading) return <Spinner />;
-  if (error) {
-    return (
-      <Unresolved
-        what="Capture health"
-        reason={
-          error instanceof ApiError && error.status === 501
-            ? "The nightly capture writes a different database from the decision record. Start the dashboard with --forward to enable this view."
-            : error.message
-        }
-      />
-    );
-  }
-  if (!data) return <Empty>Nothing to show.</Empty>;
-  if (data.asks === 0) {
-    return (
-      <>
-        <PageHeader title="Capture health" />
-        <Unresolved what="Capture" reason={data.note ?? "No capture has run."} />
-      </>
-    );
-  }
+  if (loading) return <Spinner label="Checking the nightly price run" />;
+  return (
+    <>
+      {header}
+      {error ? (
+        <Unresolved
+          what="Price freshness"
+          reason={
+            error instanceof ApiError && error.status === 501
+              ? "The nightly prices are in a file of their own, and it is not attached. Start the dashboard with --forward and the path to it."
+              : error.message
+          }
+        />
+      ) : !data || data.asks === 0 ? (
+        <Unresolved
+          what="Price freshness"
+          reason={data?.note ?? "The nightly price run has recorded nothing yet."}
+        />
+      ) : (
+        <Capture data={data} />
+      )}
+      <Sources health={health} />
+    </>
+  );
+}
 
-  const age = data.age_days ?? 0;
+function Capture({ data }: { data: ForwardHealth }) {
   const missed = data.missed_count ?? 0;
-  // **Behind means a session was missed, on the exchange calendar.** The
-  // four-day age rule alone read "within the window, the agent working" on
-  // 2026-11-28 while Friday 27 November had never been asked for. The age
-  // rule still catches a record nobody can date against the calendar.
-  const stale = missed > 0 || data.stale === true;
+  const names = data.missed_sessions ?? [];
+  const age = data.age_days ?? 0;
+  const ran = age < 1 ? `${Math.max(1, Math.round(age * 24))} hours ago` : `${age.toFixed(1)} days ago`;
+  const last = data.last_session ? sessionDay(data.last_session) : "an unknown date";
+  // **Behind means a session was missed, on the exchange calendar.** A
+  // four-day age rule alone read as working on 2026-11-28 while Friday the
+  // 27th had never been asked for. The age rule still catches a record
+  // nobody can date against the calendar.
+  const stopped = missed === 0 && data.stale === true;
 
   return (
     <>
-      <PageHeader
-        title="Data and capture"
-        subtitle="What this dashboard is reading, and the unattended nightly agent that keeps the prices current"
-      />
+      <Finding
+        says={
+          missed > 0
+            ? `Prices are behind: ${missed} trading day${missed === 1 ? " is" : "s are"} missing since ${last}.`
+            : stopped
+              ? `The nightly price run appears to have stopped. It last recorded ${last}.`
+              : `Prices are up to date, to the close of ${last}.`
+        }
+      >
+        <p>The nightly run last asked for prices {ran}.</p>
+      </Finding>
 
-      <Sources health={health} />
-
-      <Card>
-        <div className="hero">
-          <div>
-            <div className="hero__cap">Sessions missed</div>
-            <div
-              className="hero__big num"
-              style={stale ? { color: "var(--critical-ink)" } : undefined}
-            >
-              {missed === 0 ? "None" : missed}
-            </div>
-            <p className="hero__ctx">
-              Last session captured: {data.last_session ?? "—"}. Most recent ask{" "}
-              {age < 1 ? `${Math.round(age * 24)} hours` : `${age.toFixed(1)} days`} ago.
-            </p>
-          </div>
-          <div>
-            {/* Status never rests on colour alone: the verdict is a sentence
-                as well, because a red number read at a glance by somebody who
-                does not know the threshold means nothing. */}
-            {missed > 0 ? (
-              <Caution
-                title={
-                  data.missed_sessions && data.missed_sessions.length > 0
-                    ? `Not captured: ${data.missed_sessions.join(", ")}`
-                    : `${missed} sessions not captured`
-                }
-              >
-                Trading sessions have closed since {data.last_session} and the
-                nightly capture has not asked about them. It asks at 22:10 and a
-                Mac asleep then misses the run; the next run that happens asks
-                for the missed sessions again, so nothing is lost if it runs
-                soon. The paper book does not advance until it does.
-              </Caution>
-            ) : stale ? (
-              <Caution title="The agent appears to have stopped">
-                Nothing has been asked for longer than {data.stale_after_days} days.
-              </Caution>
-            ) : (
-              <p className="hero__ctx">
-                Up to date: every session that has closed has been asked
-                about. Weekends and market holidays are not counted.
-              </p>
-            )}
-          </div>
-        </div>
-      </Card>
+      {missed > 0 && (
+        <Caution
+          title={names.length > 0 ? `Missing: ${names.map((d) => plainDay(d)).join(", ")}` : "Missing days"}
+        >
+          The run starts at 22:10, and a Mac asleep at that time misses it. The next run asks for
+          the missing days again, so nothing is lost if it happens soon. The practice portfolio
+          makes no decisions until it does.
+        </Caution>
+      )}
+      {stopped && (
+        <Caution title="Nothing asked for recently">
+          More than {data.stale_after_days} days have passed since the last request.
+        </Caution>
+      )}
 
       <StatRow>
         <Stat
-          label="Symbol-sessions observed"
-          value={<Figure value={data.interpretable_asks} kind="count" />}
-          context="The evidence count — asks whose rows_returned describes the session"
-        />
-        <Stat
-          label="Symbols"
+          label="Stocks followed"
           value={<Figure value={data.symbols} kind="count" />}
-          context={`across ${data.sessions} sessions`}
+          context={`over ${data.sessions} trading days`}
         />
         <Stat
-          label="Silent symbol-sessions"
+          label="Price checks recorded"
+          value={<Figure value={data.interpretable_asks} kind="count" />}
+          context="one stock on one day"
+        />
+        <Stat
+          label="Checks with no price"
           value={<Figure value={data.silent_observations} kind="count" />}
-          context="Evidence, not failures — what a delisting is made of"
-        />
-        <Stat
-          label="Earlier asks"
-          value={<Figure value={data.earlier_asks} kind="count" />}
-          context="Counted the fetch window, not the session — not comparable"
+          context="kept on purpose: a stock that stops trading shows up here first"
         />
       </StatRow>
 
-      <Card title="Recent sessions" flush>
-        {!data.recent_sessions?.length ? (
-          <Empty>No sessions recorded.</Empty>
-        ) : (
+      {!!data.recent_sessions?.length && (
+        <Card title="Recent trading days" flush>
           <TableScroller>
             <table>
               <thead>
                 <tr>
-                  <th>Session</th>
-                  <th className="r">Asks</th>
-                  <th className="r">Silent</th>
+                  <th>Trading day</th>
+                  <th className="r">Price checks</th>
+                  <th className="r">With no price</th>
                 </tr>
               </thead>
               <tbody>
                 {data.recent_sessions.map((s) => (
                   <tr key={s.session_date}>
-                    <td className="mono">{s.session_date}</td>
+                    <td className="num">{sessionDay(s.session_date)}</td>
                     <td className="r">
                       <Figure value={s.asks} kind="count" />
                     </td>
@@ -165,38 +141,68 @@ export function CaptureHealthView() {
               </tbody>
             </table>
           </TableScroller>
-        )}
-      </Card>
+        </Card>
+      )}
 
-      <p className="foot" style={{ color: "var(--ink-3)", font: "var(--t-caption)" }}>
-        {data.silent_note} {data.earlier_note}
-      </p>
+      <Provenance
+        summary="How these are counted"
+        lines={[
+          "A day checked by more than one run counts each time, so some days show two or three times the usual number.",
+          ...(data.silent_note ? [data.silent_note] : []),
+          ...(data.earlier_asks && data.earlier_note
+            ? [`${data.earlier_asks} ${data.earlier_note}`]
+            : []),
+        ]}
+      />
     </>
   );
 }
 
 /**
- * Which databases this dashboard is reading. It used to sit in the header of
- * every screen; it lives here now, where somebody checking looks for it.
- * Reading one database while meaning another is this project's commonest
- * confusion, so it is stated in full rather than summarised.
+ * Which files this dashboard is reading, each with what it is for. Reading one
+ * while meaning another is this project's commonest confusion: until
+ * 2026-12-15 the preview served a backtest file from October that had since
+ * been corrected, and only this list could have said so.
  */
 function Sources({ health }: { health: Health | null }) {
   if (!health) return null;
-  const record = health.record.replace(/^sqlite:\/+/, "/");
-  const rows: [string, string][] = [
-    ["Decision record", record],
-    ["Research corpus", health.corpus_attached ? "attached" : "not attached"],
-    ["Nightly price capture", health.forward_attached ? "attached" : "not attached"],
-    ["Paper book", health.paper_attached ? "attached" : "not attached"],
+  const file = (url: string) => url.split(/[/\\]/).pop() ?? url;
+  const on = (attached: boolean | undefined) => (attached ? "Attached" : "Not attached");
+  const rows: { name: string; use: string; value: string; title?: string }[] = [
+    {
+      name: "Backtest decisions",
+      use: "Past decisions, and the whole-period backtest",
+      value: file(health.record),
+      title: health.record,
+    },
+    {
+      name: "Yearly tests",
+      use: "Backtests, year by year",
+      value: health.walkforward ? file(health.walkforward) : "Read from the file above",
+      ...(health.walkforward ? { title: health.walkforward } : {}),
+    },
+    {
+      name: "Research data",
+      use: "Company names, filings and price history",
+      value: on(health.corpus_attached),
+    },
+    { name: "Nightly prices", use: "The latest closes", value: on(health.forward_attached) },
+    {
+      name: "Practice portfolio",
+      use: "Today, Opportunities and Ask",
+      value: on(health.paper_attached),
+    },
   ];
   return (
     <Card title="What this dashboard is reading">
       <dl className="sources">
-        {rows.map(([name, value]) => (
-          <div key={name} className="sources__row">
-            <dt>{name}</dt>
-            <dd className="mono">{value}</dd>
+        {rows.map((r) => (
+          <div key={r.name} className="sources__row">
+            <dt>
+              {r.name}
+              <span className="sources__use">{r.use}</span>
+            </dt>
+            <dd title={r.title}>{r.value}</dd>
           </div>
         ))}
       </dl>

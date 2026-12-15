@@ -20,7 +20,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, insert, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from tradeit.api import create_app
@@ -32,6 +32,7 @@ from tradeit.storage.tables import (
     ArtifactVersion,
     BacktestRun,
     Base,
+    Execution,
     RunManifest,
     SymbolMapping,
 )
@@ -980,3 +981,62 @@ def test_a_record_that_does_not_name_its_corpus_is_not_named_from_one(
     row = TestClient(create_app(record, corpus)).get("/instruments").json()["instruments"][0]
     assert row["ticker"] is None
     assert "unrecorded, not absent" in row["ticker_note"]
+
+
+def _fill_next_session(dsn: str) -> None:
+    """Fill the fixture's one order on the session after it was decided."""
+    with create_engine(dsn, future=True).begin() as connection:
+        order_id, instrument_id = connection.execute(
+            text("select id, instrument_id from orders")
+        ).one()
+        connection.execute(
+            insert(Execution).values(
+                order_id=order_id,
+                instrument_id=instrument_id,
+                portfolio_id=1,
+                session_date=SESSION + dt.timedelta(days=1),
+                filled_at=STAMP + dt.timedelta(days=1),
+                side="buy",
+                quantity=Decimal(100),
+                price=Decimal("41.5"),
+                commission=Decimal(1),
+                slippage=Decimal(0),
+                venue="backtest",
+            )
+        )
+
+
+def test_an_order_carries_the_fill_it_got_at_the_next_open(record: str) -> None:
+    """Orders decided at a close fill on the next session.
+
+    `executions` is the decided session's own, so it is empty for every
+    session of every backtest and the Decisions screen said nobody had
+    recorded a fill on any of them. The order carries its fill instead.
+    """
+    _populate(record)
+    _fill_next_session(record)
+    body = TestClient(create_app(record)).get(f"/sessions/{SESSION}").json()
+    assert body["executions"] == [], "this session's own executions are unchanged"
+    (fill,) = body["orders"][0]["fills"]
+    assert fill["session_date"] == (SESSION + dt.timedelta(days=1)).isoformat()
+    assert Decimal(fill["price"]) == Decimal("41.5")
+
+
+def test_a_session_names_its_stocks_from_the_corpus_it_was_built_over(
+    record: str, tmp_path: object
+) -> None:
+    _populate(record)
+    _label_runs(record, "research01-backtest")
+    corpus = _corpus_naming(tmp_path, 7, "AAA")
+    body = TestClient(create_app(record, corpus)).get(f"/sessions/{SESSION}").json()
+    assert body["scores"][0]["ticker"] == "AAA"
+    assert body["orders"][0]["ticker"] == "AAA"
+
+
+def test_a_refusal_is_named_with_its_reason_and_a_malformed_one_is_skipped() -> None:
+    from tradeit.api.app import _refusals_in
+
+    context = {"rejected": [{"instrument_id": 9, "reason": "max_positions"}, {"score": 1}, "x"]}
+    assert _refusals_in(context) == [{"instrument_id": 9, "reason": "max_positions"}]
+    assert _refusals_in(None) == []
+    assert _refusals_in({"rejected": None}) == []

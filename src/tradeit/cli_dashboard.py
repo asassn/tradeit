@@ -108,6 +108,17 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
             print(f"no corpus at {corpus.expanduser().resolve()}", file=sys.stderr)
             return 2
 
+    walkforward_dsn: str | None = None
+    if args.walkforward is not None:
+        tests = Path(args.walkforward)
+        if args.walkforward.startswith(("sqlite:", "postgresql:", "postgres:")):
+            walkforward_dsn = args.walkforward
+        elif tests.exists():
+            walkforward_dsn = _sqlite_url(tests)
+        else:
+            print(f"no walk-forward record at {tests.expanduser().resolve()}", file=sys.stderr)
+            return 2
+
     forward_dsn: str | None = None
     if args.forward is not None:
         forward = Path(args.forward)
@@ -173,7 +184,15 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
             )
             store = None
     app = (
-        create_app(dsn, corpus_dsn, forward_dsn, declaration, paper_dsn, more_paper_dsns=more_paper)
+        create_app(
+            dsn,
+            corpus_dsn,
+            forward_dsn,
+            declaration,
+            paper_dsn,
+            more_paper_dsns=more_paper,
+            walkforward_dsn=walkforward_dsn,
+        )
         if store is None
         else create_app(
             dsn,
@@ -184,9 +203,11 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
             strategies=store,
             strategies_writable=True,
             more_paper_dsns=more_paper,
+            walkforward_dsn=walkforward_dsn,
         )
     )
     print(f"reading  : {dsn}")
+    print(f"yearly   : {walkforward_dsn or 'from the decision record, if it holds any'}")
     print(f"corpus   : {corpus_dsn or 'none -- valuation is disabled'}")
     print(f"forward  : {forward_dsn or 'none -- capture health is disabled'}")
     stated = f"{declaration} ({horizons})" if declaration else "none -- the plan is disabled"
@@ -209,6 +230,16 @@ def add_dashboard_commands(sub: argparse._SubParsersAction) -> None:  # type: ig
             "the decision record to read: a path to a sqlite file, or a full DSN. "
             "Required and with no default -- the record and the corpus are different "
             "databases and there is more than one record"
+        ),
+    )
+    parser.add_argument(
+        "--walkforward",
+        default=None,
+        help=(
+            "optional: the record holding the year-by-year tests "
+            "(TradeItData/out/robustness_record_*.sqlite). They are written to a "
+            "different file from the decisions, so without this the Backtests screen "
+            "can show the whole-period run and says the yearly tests are not attached"
         ),
     )
     parser.add_argument(
