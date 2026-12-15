@@ -180,11 +180,11 @@ function day(overrides: Partial<SessionDetail> = {}): SessionDetail {
         instrument_id: 1,
         ticker: "ACCS",
         side: "buy",
-        quantity: "316",
+        quantity: "4316",
         status: "new",
         intent: "entry",
         submitted_at: null,
-        fills: [{ session_date: "2019-12-24", quantity: "190", price: "11.8" }],
+        fills: [{ session_date: "2019-12-24", quantity: "1190", price: "11.8" }],
       },
       {
         client_order_id: "x-9",
@@ -217,7 +217,7 @@ describe("Past decisions", () => {
       expect(screen.getByText(/3 stocks gave a buy signal.*bought 1 of them/)).toBeInTheDocument(),
     );
     // A partial fill is not a full one, and it fills the session after.
-    expect(row("ACCS").getByText(/Bought 190 of 316 shares at \$11\.80, Tue,? 24 Dec 2019/)).toBeInTheDocument();
+    expect(row("ACCS").getByText(/Bought 1,190 of 4,316 shares at \$11\.80, Tue,? 24 Dec 2019/)).toBeInTheDocument();
     expect(row("ARCB").getByText(/Passed over\. Already holding the most positions/)).toBeInTheDocument();
     expect(row("BBSI").getByText("Stop-loss hit")).toBeInTheDocument();
   });

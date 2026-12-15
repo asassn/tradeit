@@ -220,7 +220,8 @@ function tally(bought: number, signalled: number): string {
 
 /** "77 shares at $43.10 on Mon 30 Dec 2019", or that no fill is on file. */
 function orderText(order: Order, decided: string): string {
-  const shares = `${formatFigure(Number(order.quantity), "quantity")} shares`;
+  // Exact, not "1.02K": a share count in a sentence has no column to fit.
+  const shares = `${formatFigure(Number(order.quantity), "count")} shares`;
   const first = order.fills[0];
   if (!first) return `${shares}: ordered, with no fill recorded.`;
   const quantity = order.fills.reduce((sum, f) => sum + Number(f.quantity), 0);
@@ -229,7 +230,7 @@ function orderText(order: Order, decided: string): string {
   const when = first.session_date === decided ? "the same day" : sessionDay(first.session_date);
   const part =
     quantity < Number(order.quantity)
-      ? `${formatFigure(quantity, "quantity")} of ${shares}`
+      ? `${formatFigure(quantity, "count")} of ${shares}`
       : shares;
   return `${part} at $${price.toFixed(2)}, ${when}.`;
 }
