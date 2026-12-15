@@ -190,7 +190,9 @@ def test_every_response_says_the_rule_is_unproven_and_why_other_horizons_are_abs
 ) -> None:
     got = _get(tmp_path, _book(tmp_path))
     assert "ADR-0040" in got["caveat"]
-    assert set(got["horizons"]) == {"day", "retirement"}
+    # Retirement left this list when it began running (2026-12-15): the list is
+    # the horizons nothing serves, and naming a running one there contradicted it.
+    assert set(got["horizons"]) == {"day"}
 
 
 def test_the_rule_described_is_the_rule_the_nightly_run_builds() -> None:
@@ -233,7 +235,9 @@ def test_a_stock_the_rule_does_not_watch_says_so(tmp_path: Path) -> None:
     got = page.json()["horizons"]
     (swing,) = got["portfolios"]
     assert swing["observed"] is True and swing["row"] is None and swing["watched"] == 7
-    assert set(got["horizons"]) == {"day", "retirement"}
+    # Retirement left this list when it began running (2026-12-15): the list is
+    # the horizons nothing serves, and naming a running one there contradicted it.
+    assert set(got["horizons"]) == {"day"}
     assert "ADR-0040" in got["caveat"]
 
 

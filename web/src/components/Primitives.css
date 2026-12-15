@@ -187,6 +187,35 @@
   }
 }
 
+/* ---- switch ---- */
+
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-5);
+  margin-bottom: var(--s-4);
+}
+
+.switch button {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font: var(--t-body-strong);
+  min-height: 36px;
+  padding: 0;
+}
+
+.switch button:hover {
+  color: var(--ink);
+}
+
+.switch button[aria-pressed="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+}
+
 /* ---- misc ---- */
 
 .empty {

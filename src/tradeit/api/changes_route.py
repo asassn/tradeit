@@ -51,7 +51,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tradeit.api.ask_route import EXIT_WORDS, STAGE_WORDS
-from tradeit.api.paper_route import _benchmark, tickers_on
+from tradeit.api.paper_route import _benchmark, draws_at_random, sells_on_price, tickers_on
 from tradeit.execution.journal import JournalEntryKind
 from tradeit.storage.tables import (
     Execution,
@@ -197,6 +197,13 @@ def session_changes(
     otherwise it is computed from ``forward`` if one is attached.
     """
     pid = int(row.id)
+    # A book that draws at random reads no stock between draws, so it has no
+    # readings to compare and none missing; saying "not recorded" every night
+    # would report a gap where there is nothing to record.
+    draws = draws_at_random(str(row.name))
+    # One that never sells on price still records where a stop would stand.
+    # Those moves protect nothing, so they are not listed as stops.
+    price_exits = sells_on_price(str(row.name))
     snapshots = (
         book.execute(
             select(PortfolioSnapshot)
@@ -302,7 +309,9 @@ def session_changes(
     rule: list[tuple[int, str]] = []
     rule_since: dt.date | None = None
     unknown: list[str] = []
-    if observed and observed[-1] == day and len(observed) > 1:
+    if draws:
+        pass
+    elif observed and observed[-1] == day and len(observed) > 1:
         rule_since = observed[-2]
         rule = _rule_changes(readings(rule_since), readings(day), rule_since)
     elif observed and observed[-1] == day:
@@ -330,7 +339,7 @@ def session_changes(
             ).scalars()
             if row.stop_after != row.stop_before
         ]
-        if stops_recorded
+        if stops_recorded and price_exits
         else []
     )
 
@@ -428,7 +437,9 @@ def session_changes(
                 f"{_shares(order.quantity)} shares at the next open"
                 + (
                     f", stop {_money(order.intended_stop_price)}"
-                    if order.intended_stop_price is not None and order.side in ("buy", "sell_short")
+                    if price_exits
+                    and order.intended_stop_price is not None
+                    and order.side in ("buy", "sell_short")
                     else ""
                 )
                 + tail
@@ -483,7 +494,7 @@ def session_changes(
             )
         )
 
-    if not stops_recorded and (now.position_count or then.position_count):
+    if price_exits and not stops_recorded and (now.position_count or then.position_count):
         unknown.append(STOPS_NOT_RECORDED)
     return {
         "available": True,

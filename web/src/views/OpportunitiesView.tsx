@@ -16,7 +16,8 @@ import { sessionDay } from "@/lib/dates";
 import { forAndAgainst, gapText, volatility } from "@/lib/opportunities";
 import { Trail } from "@/components/Trail";
 import { useAsync } from "@/lib/useAsync";
-import { OtherHorizons } from "@/components/Horizons";
+import { RetirementDraw } from "@/components/Draw";
+import { HorizonSwitch, OtherHorizons, type RunningHorizon } from "@/components/Horizons";
 import { withoutRefs } from "@/lib/plain";
 import "./OpportunitiesView.css";
 
@@ -65,9 +66,35 @@ export function OpportunitiesView() {
 
 function Opportunities({ data }: { data: OpportunitiesPayload }) {
   const book = data.portfolios[0];
-  const [, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const horizon: RunningHorizon =
+    params.get("horizon") === "retirement" && data.retirement ? "retirement" : "swing";
   const pick = (session: string | null) =>
     setParams(session ? new URLSearchParams({ session }) : new URLSearchParams());
+  const change = data.retirement && (
+    <HorizonSwitch
+      value={horizon}
+      onPick={(h) => setParams(h === "swing" ? {} : { horizon: h })}
+    />
+  );
+  if (horizon === "retirement" && data.retirement) {
+    return (
+      <>
+        <PageHeader
+          title="Opportunities"
+          subtitle="What the Retirement rules picked last, what became of it, and when they pick again."
+        />
+        {change}
+        <p className="opps__caveat">{withoutRefs(data.retirement.caveat)}</p>
+        <div className="opps__rule">
+          <div className="opps__label">Retirement</div>
+          <div className="opps__ruletext">{data.retirement.rule}</div>
+        </div>
+        <OtherHorizons idle={data.horizons} />
+        <RetirementDraw draws={data.retirement} />
+      </>
+    );
+  }
   return (
     <>
       <PageHeader
@@ -75,13 +102,14 @@ function Opportunities({ data }: { data: OpportunitiesPayload }) {
         subtitle="The stocks the Swing rule watches: which signalled a buy at the last close, which are closest to one, and why the rest are not candidates."
         aside={book?.observed ? <CloseStamp book={book} onPick={pick} /> : undefined}
       />
+      {change}
       <p className="opps__caveat">{withoutRefs(data.caveat)}</p>
 
       <div className="opps__rule" aria-label="By horizon">
         <div className="opps__label">Swing</div>
         <div className="opps__ruletext">{data.rule.text}</div>
       </div>
-      <OtherHorizons day={data.horizons.day} retirement={data.horizons.retirement} />
+      <OtherHorizons idle={data.horizons} />
 
       {data.portfolios.length === 0 && (
         <Unresolved what="Swing" reason="The paper record holds no portfolio." />

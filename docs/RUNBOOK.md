@@ -162,8 +162,16 @@ PYTHONPATH=src .venv/bin/python -m tradeit.cli dashboard \
   --record ~/Documents/TradeItData/out/decision_record_2003_2019_trail_2026-12-05.sqlite \
   --walkforward ~/Documents/TradeItData/out/robustness_record_trail_2026-12-05.sqlite \
   --corpus research01.sqlite \
+  --forward ~/Documents/TradeItData/out/forward.sqlite \
+  --paper ~/Documents/TradeItData/out/paper_swing.sqlite \
+  --paper ~/Documents/TradeItData/out/paper_retirement_ladder.sqlite \
+  --paper ~/Documents/TradeItData/out/paper_retirement_hold.sqlite \
   --declaration docs/examples/portfolios.example.json
 ```
+
+The three `--paper` files are the practice portfolios the nightly run keeps. The
+first must be the swing book; without the other two, every screen says no
+Retirement portfolio is attached.
 
 The record is the re-run of 2026-12-06 with the **trailing stop working**
 ([`TRAILING_STOP_RERUN_2026-12-06.md`](TRAILING_STOP_RERUN_2026-12-06.md));

@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Caution, Unresolved } from "@/components/Absence";
 import { formatFigure } from "@/components/Figure";
 import { Card, PageHeader, Pill, Spinner } from "@/components/Primitives";
@@ -10,7 +10,8 @@ import {
   type TrialCost,
 } from "@/lib/api";
 import { useAsync } from "@/lib/useAsync";
-import { OtherHorizons } from "@/components/Horizons";
+import { HorizonSwitch, OtherHorizons, type RunningHorizon } from "@/components/Horizons";
+import { portfolioName } from "@/lib/plain";
 import "./StrategiesView.css";
 
 /**
@@ -30,6 +31,7 @@ import "./StrategiesView.css";
  */
 export function StrategiesView() {
   const { data, error, loading } = useAsync(() => getStrategies(), []);
+  const [params, setParams] = useSearchParams();
   if (loading) return <Spinner />;
   if (error) {
     return (
@@ -41,7 +43,9 @@ export function StrategiesView() {
   }
   if (!data) return null;
 
-  const byMandate = new Map(data.strategies.map((s) => [s.mandate, s]));
+  const served = new Set(data.strategies.map((s) => s.mandate));
+  const horizon: RunningHorizon =
+    params.get("horizon") === "retirement" && served.has("retirement") ? "retirement" : "swing";
   return (
     <>
       <PageHeader
@@ -49,10 +53,13 @@ export function StrategiesView() {
         subtitle="A strategy is the set of rules a portfolio trades by. Each one here says what it does, how far it is from trading real money, and the evidence for and against it."
       />
 
-      <OtherHorizons
-        day={byMandate.has("day") ? undefined : data.unserved.day}
-        retirement={byMandate.has("retirement") ? undefined : data.unserved.retirement}
-      />
+      {served.has("retirement") && (
+        <HorizonSwitch
+          value={horizon}
+          onPick={(h) => setParams(h === "swing" ? {} : { horizon: h })}
+        />
+      )}
+      <OtherHorizons idle={data.unserved} />
 
       {data.store.problems.length > 0 && (
         <Caution title={`${data.store.problems.length} strategy file${data.store.problems.length === 1 ? "" : "s"} could not be read`}>
@@ -67,7 +74,7 @@ export function StrategiesView() {
       )}
 
       <div className="strat__list">
-        {data.strategies.map((s) => (
+        {data.strategies.filter((s) => s.mandate === horizon).map((s) => (
           <StrategyCard
             key={s.name}
             strategy={s}
@@ -75,13 +82,16 @@ export function StrategiesView() {
             cost={data.trial_cost}
           />
         ))}
-        <Card title="Not built yet">
-          <ul className="strat__plain">
-            {data.not_built.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
-        </Card>
+        {/* About the builder, which makes Swing strategies only. */}
+        {horizon === "swing" && (
+          <Card title="Not built yet">
+            <ul className="strat__plain">
+              {data.not_built.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </Card>
+        )}
       </div>
     </>
   );
@@ -145,13 +155,22 @@ function StrategyCard({
             Fails, with {s.first_gate.findings.length} finding
             {s.first_gate.findings.length === 1 ? "" : "s"}:
           </p>
+          {s.first_gate.note && <p>{s.first_gate.note}</p>}
           <ul className="strat__plain">
-            {s.first_gate.findings.map((f) => (
-              <li key={`${f.defect}:${f.subject}`}>
-                {DEFECTS[f.defect] ?? f.defect.replace(/_/g, " ")}{" "}
+            {/* One line a defect, however many settings trip it: three
+                identical sentences read as a fault in the page. */}
+            {[...new Set(s.first_gate.findings.map((f) => f.defect))].map((defect) => (
+              <li key={defect}>
+                {DEFECTS[defect] ?? defect.replace(/_/g, " ")}{" "}
                 <details className="strat__raw">
                   <summary>As the check states it</summary>
-                  <code>{f.subject}</code>: {f.detail}
+                  {s.first_gate.findings
+                    .filter((f) => f.defect === defect)
+                    .map((f) => (
+                      <p key={f.subject}>
+                        <code>{f.subject}</code>: {f.detail}
+                      </p>
+                    ))}
                 </details>
               </li>
             ))}
@@ -181,19 +200,33 @@ function StrategyCard({
         </ul>
       )}
 
-      <h3 className="strat__sub">Versions</h3>
-      {versions.length === 0 ? (
-        <p className="strat__dim">No version of it is in the definition store.</p>
+      {/* A strategy outside the builder has no versions to list and cannot be
+          drafted from; an empty list would read as a record that was lost. */}
+      {s.in_builder === false ? (
+        <>
+          <h3 className="strat__sub">Changing it</h3>
+          <p className="strat__dim">
+            Its rules were written down before it started and stay fixed while it is being watched,
+            so there is nothing to draft or compare here.
+          </p>
+        </>
       ) : (
-        <ol className="strat__versions" reversed>
-          {[...versions].reverse().map((v) => (
-            <VersionRow key={v.digest} version={v} current={s.digest} versions={versions} />
-          ))}
-        </ol>
-      )}
+        <>
+          <h3 className="strat__sub">Versions</h3>
+          {versions.length === 0 ? (
+            <p className="strat__dim">No version of it is in the definition store.</p>
+          ) : (
+            <ol className="strat__versions" reversed>
+              {[...versions].reverse().map((v) => (
+                <VersionRow key={v.digest} version={v} current={s.digest} versions={versions} />
+              ))}
+            </ol>
+          )}
 
-      <h3 className="strat__sub">Testing it</h3>
-      <TestingCost cost={cost} />
+          <h3 className="strat__sub">Testing it</h3>
+          <TestingCost cost={cost} />
+        </>
+      )}
 
       <h3 className="strat__sub">Where it runs</h3>
       <ul className="strat__plain">
@@ -292,14 +325,15 @@ const DEFECTS: Record<string, string> = {
 };
 
 function describeBook(b: StrategyBook): string {
-  if (!b.attached) return `Paper book ${b.name}: not attached to this dashboard.`;
-  if (b.found === false) return `Paper book ${b.name}: not in the attached paper record.`;
+  const name = b.title ?? portfolioName(b.name);
+  if (!b.attached) return `${name}: not attached to this dashboard.`;
+  if (b.found === false) return `${name}: not attached to this dashboard.`;
   if (!b.sessions_recorded) {
-    return `Paper book ${b.name}: set up to decide from ${b.inception_date}; no session recorded yet.`;
+    return `${name}: set up to decide from ${b.inception_date}; no session recorded yet.`;
   }
   const worth =
     b.equity !== null && b.equity !== undefined
       ? `, worth ${formatFigure(b.equity, "money")} from ${formatFigure(b.initial_capital, "money")}`
       : "";
-  return `Paper book ${b.name}: ${b.sessions_recorded} session${b.sessions_recorded === 1 ? "" : "s"} recorded, ${b.first_session} to ${b.last_session}${worth}.`;
+  return `${name}: ${b.sessions_recorded} session${b.sessions_recorded === 1 ? "" : "s"} recorded, ${b.first_session} to ${b.last_session}${worth}.`;
 }

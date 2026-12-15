@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Unresolved } from "@/components/Absence";
 import { ChangeGroups } from "@/components/Changes";
-import { Card, PageHeader, Pill, Spinner } from "@/components/Primitives";
+import { Card, PageHeader, Pill, Spinner, Switch } from "@/components/Primitives";
 import {
   ApiError,
   getAskAnswer,
@@ -13,7 +13,7 @@ import {
   type AskQuestion,
 } from "@/lib/api";
 import { sessionDay } from "@/lib/dates";
-import { withoutRefs } from "@/lib/plain";
+import { portfolioName, withoutRefs } from "@/lib/plain";
 import { useAsync } from "@/lib/useAsync";
 import "./AskView.css";
 
@@ -31,7 +31,9 @@ import "./AskView.css";
  * answer can be linked to from another screen.
  */
 export function AskView() {
-  const { data, error, loading } = useAsync(() => getAskIndex(), []);
+  const [params] = useSearchParams();
+  const portfolio = params.get("portfolio");
+  const { data, error, loading } = useAsync(() => getAskIndex(portfolio), [portfolio]);
   if (loading) return <Spinner />;
   if (error) {
     return (
@@ -84,10 +86,24 @@ function Ask({ index }: { index: AskIndex }) {
   }, [asked]);
 
 
+  // One portfolio at a time, each answering from its own record. Changing it
+  // drops the question: another portfolio may never have met that stock.
+  const portfolio = params.get("portfolio");
+  const choices = index.portfolios ?? [];
+  const asking = choices.length > 1 && index.portfolio && (
+    <Switch
+      label="Portfolio"
+      value={index.portfolio}
+      options={choices.map((c) => [c.name, (c.title ?? portfolioName(c.name)).replace(/ portfolio$/, "")])}
+      onPick={(name) => setParams(name === choices[0]?.name ? {} : { portfolio: name })}
+    />
+  );
+
   if (!index.portfolio || sessions.length === 0) {
     return (
       <>
         <PageHeader title="Ask" subtitle={SUBTITLE} />
+        {asking}
         <Unresolved
           what="An answer"
           reason={
@@ -114,26 +130,28 @@ function Ask({ index }: { index: AskIndex }) {
         : null;
 
   const choose = (session: string, instrument: number | null) => {
-    const next = new URLSearchParams({ session });
+    const next = new URLSearchParams({ ...(portfolio ? { portfolio } : {}), session });
     if (instrument !== null) next.set("instrument", String(instrument));
     setParams(next);
     setAsked((n) => n + 1);
   };
   const chooseChanges = (session: string) => {
-    setParams(new URLSearchParams({ changes: session }));
+    setParams(new URLSearchParams({ ...(portfolio ? { portfolio } : {}), changes: session }));
     setAsked((n) => n + 1);
   };
 
   return (
     <>
       <PageHeader title="Ask" subtitle={SUBTITLE} />
+      {asking}
       <p className="ask__caveat">{withoutRefs(index.caveat)}</p>
       <div className="ask__layout">
         <div className="ask__answer" ref={answerRef}>
           {changesAt ? (
-            <ChangesAnswer session={changesAt} />
+            <ChangesAnswer session={changesAt} portfolio={portfolio} />
           ) : (
             <Answer
+              portfolio={portfolio}
               session={chosenSession}
               instrument={chosenInstrument === null ? null : Number(chosenInstrument)}
             />
@@ -161,7 +179,7 @@ function Ask({ index }: { index: AskIndex }) {
               </ul>
             </Card>
           )}
-          <Card title="What the book did">
+          <Card title="What it did">
             {questions.length === 0 ? (
               <p className="ask__dim">
                 Nothing in the last {Math.min(sessions.length, 10)} recorded sessions: no buy, sale
@@ -214,6 +232,7 @@ function AnyStock({
   onAsk: (session: string, instrument: number | null) => void;
 }) {
   const stocks = index.stocks ?? [];
+  const drawn = index.stocks_are === "drawn";
   const sessions = index.sessions ?? [];
   const [ticker, setTicker] = useState("");
   const [day, setDay] = useState(sessions.includes(session) ? session : sessions[0]!);
@@ -231,7 +250,9 @@ function AnyStock({
     if (match.length !== 1) {
       setProblem(
         match.length === 0
-          ? `${wanted} is not among the ${stocks.length} stocks the book watches.`
+          ? drawn
+            ? `This portfolio has never drawn ${wanted}. It has drawn ${stocks.length} stocks so far.`
+            : `${wanted} is not among the ${stocks.length} stocks the book watches.`
           : `${wanted} names more than one stock here; pick it by its number.`,
       );
       return;
@@ -241,7 +262,7 @@ function AnyStock({
   };
 
   return (
-    <Card title="Ask about any stock it watches">
+    <Card title={drawn ? "Ask about any stock it has drawn" : "Ask about any stock it watches"}>
       <form className="ask__form" onSubmit={submit}>
         <label className="ask__field">
           <span>Stock</span>
@@ -282,10 +303,18 @@ function AnyStock({
   );
 }
 
-function Answer({ session, instrument }: { session: string; instrument: number | null }) {
+function Answer({
+  portfolio,
+  session,
+  instrument,
+}: {
+  portfolio: string | null;
+  session: string;
+  instrument: number | null;
+}) {
   const { data, error, loading } = useAsync(
-    () => getAskAnswer(session, instrument),
-    [session, instrument],
+    () => getAskAnswer(session, instrument, portfolio),
+    [session, instrument, portfolio],
   );
   if (loading) return <Spinner label="Reading the record" />;
   if (error) return <Unresolved what="This answer" reason={error.message} />;
@@ -294,8 +323,11 @@ function Answer({ session, instrument }: { session: string; instrument: number |
 }
 
 /** What changed at one close, with the rows behind every line. */
-function ChangesAnswer({ session }: { session: string }) {
-  const { data, error, loading } = useAsync(() => getChanges(session), [session]);
+function ChangesAnswer({ session, portfolio }: { session: string; portfolio: string | null }) {
+  const { data, error, loading } = useAsync(
+    () => getChanges(session, portfolio),
+    [session, portfolio],
+  );
   if (loading) return <Spinner label="Reading the record" />;
   if (error) return <Unresolved what="This answer" reason={error.message} />;
   if (!data) return null;

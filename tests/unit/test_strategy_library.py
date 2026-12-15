@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from tradeit.portfolio.mandate import Mandate
+from tradeit.strategy import retirement
 from tradeit.strategy.library import (
     LIBRARY,
     SWING_BASELINE,
@@ -98,7 +99,9 @@ def test_names_are_unique() -> None:
 
 
 def test_every_horizon_is_served_or_says_why_not_and_never_both() -> None:
-    served = {d.mandate for d in LIBRARY}
+    # The Retirement strategy is defined beside its constants, not in LIBRARY,
+    # whose definitions are all crossovers.
+    served = {d.mandate for d in LIBRARY} | {retirement.STRATEGY.mandate}
     unserved = set(UNSERVED_HORIZONS)
     assert not served & unserved
     assert served | unserved == set(Mandate)

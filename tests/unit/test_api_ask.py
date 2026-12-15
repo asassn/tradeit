@@ -263,8 +263,10 @@ def test_the_questions_are_what_happened_newest_first(tmp_path: Path) -> None:
     kinds = [(q["kind"], q["session"], q["instrument_id"]) for q in index["questions"]]
     assert kinds == [
         ("sold", str(SELL_DAY), 1),
-        ("refused", str(BUY_DAY), 2),
+        # Within a close, what it did before what it turned down (2026-12-15):
+        # a Retirement draw refuses twice as many stocks as it buys.
         ("bought", str(BUY_DAY), 1),
+        ("refused", str(BUY_DAY), 2),
     ]
     assert index["latest"] == str(UNRECORDED_DAY)
     assert [s["instrument_id"] for s in index["stocks"]] == [3]

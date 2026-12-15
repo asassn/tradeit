@@ -96,6 +96,29 @@ export function Finding({ says, children }: { says: ReactNode; children?: ReactN
   );
 }
 
+/** One of a few views of the same screen. Underlined text, not a box of buttons. */
+export function Switch<T extends string>({
+  label,
+  value,
+  options,
+  onPick,
+}: {
+  label: string;
+  value: T;
+  options: [T, string][];
+  onPick: (value: T) => void;
+}) {
+  return (
+    <div className="switch" role="group" aria-label={label}>
+      {options.map(([key, text]) => (
+        <button type="button" key={key} aria-pressed={key === value} onClick={() => onPick(key)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function StatRow({ children }: { children: ReactNode }) {
   return <div className="stat-row">{children}</div>;
 }

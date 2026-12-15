@@ -43,7 +43,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tradeit.api.paper_route import tickers_on
+from tradeit.api.paper_route import book_identity, draws_at_random, sells_on_price, tickers_on
 from tradeit.execution.journal import JournalEntryKind
 from tradeit.storage.tables import (
     Execution,
@@ -54,6 +54,7 @@ from tradeit.storage.tables import (
     Position,
     RuleObservation,
 )
+from tradeit.strategy import retirement
 from tradeit.strategy.library import SWING_BASELINE
 
 __all__ = ["CAVEAT", "EXIT_WORDS", "REASONS_FROM", "STAGE_WORDS", "ask_answer", "ask_index"]
@@ -163,6 +164,77 @@ def _decided_on(order: Order) -> dt.date | None:
     return order.submitted_at.date() if order.submitted_at is not None else None
 
 
+def _drawn(book: Session, pid: int) -> list[int]:
+    """Every stock a drawing book has ever considered or held.
+
+    It writes no nightly readings, so "the stocks it watches" is empty for it
+    and the form would have refused every ticker.
+    """
+    considered = book.execute(
+        select(JournalEntry.instrument_id)
+        .where(
+            JournalEntry.portfolio_id == pid,
+            JournalEntry.entry_type.in_(_ACTS),
+            JournalEntry.instrument_id.is_not(None),
+        )
+        .distinct()
+    ).scalars()
+    held = book.execute(
+        select(Position.instrument_id).where(Position.portfolio_id == pid).distinct()
+    ).scalars()
+    return sorted({int(i) for i in considered if i is not None} | {int(i) for i in held})
+
+
+def _draw_sentences(
+    row: Portfolio,
+    session: dt.date,
+    name: str,
+    considered: bool,
+    decision: JournalEntry | None,
+) -> tuple[list[dict[str, str]], list[str]]:
+    """How a drawing book came to consider a stock at one close, or not to.
+
+    Said from its own journal (a stock it considered has an entry or a refusal)
+    and the decision row's count. A close with neither is not called a quiet
+    day: without a decision row nothing says whether it drew.
+    """
+    if decision is None:
+        return [], []
+    source = f"the decision record for {_day(session)} (journal entry {decision.id})"
+    drew = int(str((decision.context or {}).get("considered", 0) or 0))
+    upcoming = min(
+        (d for d in retirement.rebalance_dates(row.inception_date) if d > session), default=None
+    )
+    after = f" The next draw after it was set for {_day(upcoming)}." if upcoming else ""
+    if considered:
+        return [
+            _say(
+                f"It was one of {_count(drew, 'stock')} drawn at random at the {_day(session)} "
+                "close. This portfolio does not judge stocks: every "
+                f"{retirement.HORIZON} trading days it draws a fifth of those that qualify.",
+                f"{source}, and the strategy's definition",
+            )
+        ], []
+    if drew:
+        return [
+            _say(
+                f"{name} was not among the {_count(drew, 'stock')} drawn at random at the "
+                f"{_day(session)} close.",
+                source,
+            )
+        ], [
+            f"Whether {name} qualified for the draw is not recorded, so a stock left out cannot "
+            "be told from one that was simply not picked."
+        ]
+    return [
+        _say(
+            f"It considered no new stock at the {_day(session)} close: it draws only every "
+            f"{retirement.HORIZON} trading days.{after}",
+            f"{source}, and the strategy's definition",
+        )
+    ], []
+
+
 def _sessions(book: Session, pid: int) -> list[dt.date]:
     """Every session the book has a decision or a rule reading for, newest first."""
     decided = book.execute(
@@ -209,6 +281,9 @@ def ask_index(
         if latest is not None
         else []
     )
+    draws = draws_at_random(str(row.name))
+    if draws:
+        watched = _drawn(book, pid)
     ids = sorted(
         set(watched)
         | {int(j.instrument_id) for j in journal if j.instrument_id is not None}
@@ -238,7 +313,12 @@ def ask_index(
         seen.add((_KIND.get(order.side, "sold"), day, int(order.instrument_id)))
     verbs = {"bought": "buy", "sold": "sell", "shorted": "short", "covered": "cover"}
     verbs["refused"] = "refuse"
-    for kind, day, iid in sorted(seen, key=lambda k: (k[1], k[0], label(k[2])), reverse=True):
+    # Newest close first, and within one what the book did before what it
+    # turned down: a draw refuses twice as many stocks as it buys, and the
+    # page opens on the first question here.
+    for kind, day, iid in sorted(
+        seen, key=lambda k: (-k[1].toordinal(), k[0] == "refused", k[0], label(k[2]))
+    ):
         questions.append(
             {
                 "kind": kind,
@@ -266,9 +346,14 @@ def ask_index(
         }
         for day in closes[:-1]
     ]
+    identity = book_identity(str(row.name))
     return {
         **base,
         "portfolio": row.name,
+        "title": identity.title if identity else None,
+        # What ``stocks`` lists: every one the rule reads nightly, or, for a
+        # book that draws, only those it has ever drawn.
+        "stocks_are": "drawn" if draws else "watched",
         "sessions": [str(d) for d in sessions],
         "changes": changed,
         "latest": str(latest) if latest is not None else None,
@@ -329,7 +414,7 @@ def _decision_sentence(entry: JournalEntry) -> dict[str, str]:
     )
 
 
-def _act_sentences(entry: JournalEntry) -> list[dict[str, str]]:
+def _act_sentences(entry: JournalEntry, price_exits: bool = True) -> list[dict[str, str]]:
     context = entry.context or {}
     source = f"journal entry {entry.id}"
     words = f" In its own words: “{entry.rationale}”." if entry.rationale else ""
@@ -346,6 +431,19 @@ def _act_sentences(entry: JournalEntry) -> list[dict[str, str]]:
         if entry_price is not None and stop is not None:
             # A short's stop sits above the price it was sold at.
             gap = abs(1 - Decimal(str(stop)) / Decimal(str(entry_price)))
+            if not price_exits:
+                # The stop in its record sized the purchase and nothing more.
+                # "It set a stop at $59.33" would describe a protection this
+                # book does not have.
+                out.append(
+                    _say(
+                        f"It sized the purchase as if it would sell {gap:.1%} lower, at "
+                        f"{_money(stop)}, so that it buys what the portfolio it is compared "
+                        "with buys. It has no stop-loss: it sells only when its time is up.",
+                        f"{source}, and the strategy's definition",
+                    )
+                )
+                return out
             out.append(
                 _say(
                     f"It set a stop at {_money(stop)}, {gap:.1%} "
@@ -380,7 +478,9 @@ def _act_sentences(entry: JournalEntry) -> list[dict[str, str]]:
     ]
 
 
-def _order_sentence(order: Order, fills: list[Execution]) -> dict[str, str]:
+def _order_sentence(
+    order: Order, fills: list[Execution], price_exits: bool = True
+) -> dict[str, str]:
     day = _decided_on(order)
     verb = _ORDER_VERB.get(order.side, order.side.replace("_", " "))
     text = (
@@ -402,7 +502,7 @@ def _order_sentence(order: Order, fills: list[Execution]) -> dict[str, str]:
     else:
         text += f" It has not filled (status: {order.status})."
         source = f"order {order.id}"
-    if order.side in _OPENING and order.intended_stop_price is not None:
+    if price_exits and order.side in _OPENING and order.intended_stop_price is not None:
         text += f" The stop decided with it: {_money(order.intended_stop_price)}."
     return _say(text, source)
 
@@ -426,6 +526,8 @@ def ask_answer(
             "unknown": ["The paper book holds no portfolio, so there is nothing to explain."],
         }
     pid = int(row.id)
+    draws = draws_at_random(str(row.name))
+    price_exits = sells_on_price(str(row.name))
     journal = _journal(book, pid, [session])
     decision = next((j for j in journal if j.entry_type == str(JournalEntryKind.DECISION)), None)
     orders = [
@@ -484,12 +586,12 @@ def ask_answer(
             )
         for entry in acts:
             assert entry.instrument_id is not None
-            for said in _act_sentences(entry):
+            for said in _act_sentences(entry, price_exits):
                 answer.append(
                     {**said, "text": f"{label(int(entry.instrument_id))}: {said['text']}"}
                 )
         for order in orders:
-            said = _order_sentence(order, fills.get(int(order.id), []))
+            said = _order_sentence(order, fills.get(int(order.id), []), price_exits)
             answer.append({**said, "text": f"{label(int(order.instrument_id))}: {said['text']}"})
         return {
             **base,
@@ -505,7 +607,17 @@ def ask_answer(
             RuleObservation.instrument_id == instrument_id,
         )
     ).scalar_one_or_none()
-    if observation is not None:
+    if draws:
+        considered = any(
+            j.entry_type in (str(JournalEntryKind.ENTRY), str(JournalEntryKind.DECLINED))
+            for j in acts
+        )
+        said_of_draw, not_said = _draw_sentences(
+            row, session, label(instrument_id), considered, decision
+        )
+        answer.extend(said_of_draw)
+        unknown.extend(not_said)
+    elif observation is not None:
         answer.append(_rule_sentence(observation, session))
     else:
         unknown.append(
@@ -537,9 +649,9 @@ def ask_answer(
         )
 
     for entry in acts:
-        answer.extend(_act_sentences(entry))
+        answer.extend(_act_sentences(entry, price_exits))
     for order in orders:
-        answer.append(_order_sentence(order, fills.get(int(order.id), [])))
+        answer.append(_order_sentence(order, fills.get(int(order.id), []), price_exits))
         opening = order.side in _OPENING
         reasoned = any(
             j.entry_type == (str(JournalEntryKind.ENTRY) if opening else str(JournalEntryKind.EXIT))
@@ -582,8 +694,16 @@ def ask_answer(
     if holding is not None and not orders:
         answer.append(
             _say(
-                "It kept it: no order to close it was sent that session. The strategy holds "
-                "a position until its stop ladder closes it.",
+                "It kept it: no order to close it was sent that session. "
+                + (
+                    "The strategy holds a position until its stop ladder closes it."
+                    if not draws
+                    else "It holds each stock until its stop-loss sells it or "
+                    f"{retirement.HORIZON} trading days are up."
+                    if price_exits
+                    else f"It has no stop-loss, and holds each stock for {retirement.HORIZON} "
+                    "trading days."
+                ),
                 f"the orders for {_day(session)}, and the strategy's definition",
             )
         )

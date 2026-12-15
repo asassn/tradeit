@@ -121,8 +121,8 @@ const dollars = (value: number) =>
 
 /** The horizons Today shows, in order; a book of no known horizon last. */
 const HORIZONS: { key: PaperBook["horizon"] | null; label: string }[] = [
-  { key: "swing", label: "Swing · days to weeks" },
-  { key: "retirement", label: "Retirement · years" },
+  { key: "swing", label: "Swing, days to weeks" },
+  { key: "retirement", label: "Retirement, years" },
   { key: null, label: "Other paper books" },
 ];
 
@@ -188,7 +188,9 @@ function Scorecard({ book }: { book: PaperBook }) {
       <div className="score__head">
         <h3 className="score__title">{book.first_session ? `Since it started on ${longDay(book.first_session)}` : "Since it started"}</h3>
         <p className="score__aim">
-          The aim: the market's return with smaller losses.
+          {book.role === "yardstick"
+            ? "It has no aim of its own: it shows what the same stocks do without stop-losses."
+            : "The aim: the market's return with smaller losses."}
           {days > 0 && days < 60 && (
             <> {days} trading days is far too few to judge either.</>
           )}
@@ -302,11 +304,9 @@ function Book({
       {caveat && (
         <p className="paper__caveat">
           {withoutRefs(caveat)}{" "}
-          {/* Strategies lists the swing definition only; a link from a
-              Retirement book would show it the wrong strategy's evidence. */}
-          {(!book.horizon || book.horizon === "swing") && (
-            <Link to="/strategies">The strategy and its evidence</Link>
-          )}
+          <Link to={book.horizon === "retirement" ? "/strategies?horizon=retirement" : "/strategies"}>
+            The strategy and its evidence
+          </Link>
         </p>
       )}
     </div>
@@ -330,6 +330,7 @@ function Book({
   const drawdown = book.drawdown_pct ?? null;
   const bench = book.benchmark;
   const changes = book.since_last_close;
+  const stops = book.price_exits !== false;
   const lastClose = refused.filter((r) => r.session === book.last_session);
   const earlier = refused.filter((r) => r.session !== book.last_session);
 
@@ -364,12 +365,22 @@ function Book({
               : undefined
           }
         />
-        <Stat
-          label="At risk if every stop is hit"
-          value={formatFigure(book.risk?.heat_pct, "percent", 2)}
-          tone={(book.risk?.heat_pct ?? 0) > 0.06 ? "warning" : "neutral"}
-          context={`of the portfolio, across ${holdings.length} holding${holdings.length === 1 ? "" : "s"}`}
-        />
+        {stops ? (
+          <Stat
+            label="At risk if every stop is hit"
+            value={formatFigure(book.risk?.heat_pct, "percent", 2)}
+            tone={(book.risk?.heat_pct ?? 0) > 0.06 ? "warning" : "neutral"}
+            context={`of the portfolio, across ${holdings.length} holding${holdings.length === 1 ? "" : "s"}`}
+          />
+        ) : (
+          // Its record holds a stop for every purchase, used only to size it.
+          // Shown as a risk limit it would promise a protection it lacks.
+          <Stat
+            label="Stop-losses"
+            value="None"
+            context={`on ${holdings.length} holding${holdings.length === 1 ? "" : "s"}: it sells only when their time is up`}
+          />
+        )}
         <Stat
           label="Fall from its peak"
           // Null is "no peak recorded", not "at the peak".
@@ -390,7 +401,7 @@ function Book({
         <Card
           title={`Since the ${sessionDay(changes.previous_session, false)} close`}
           action={
-            <Link className="paper__link" to={`/ask?changes=${changes.session}`}>
+            <Link className="paper__link" to={`/ask?${book.horizon === "retirement" ? `portfolio=${book.name}&` : ""}changes=${changes.session}`}>
               With sources, in Ask
             </Link>
           }
@@ -406,7 +417,7 @@ function Book({
       )}
 
       <Section title="Holds" count={holdings.length} empty="Flat — no open position.">
-        <Holdings holdings={holdings} />
+        <Holdings holdings={holdings} stops={stops} />
       </Section>
 
       <Section
@@ -415,7 +426,7 @@ function Book({
         empty="Nothing to buy or sell at the next open."
       >
         {inFlight.map((o) => (
-          <OrderRow key={o.client_order_id} order={o} upcoming />
+          <OrderRow key={o.client_order_id} order={o} stops={stops} upcoming />
         ))}
       </Section>
 
@@ -437,7 +448,7 @@ function Book({
 
       <Section title="Recent orders" count={recent.length} empty="No order placed yet.">
         {recent.map((o) => (
-          <OrderRow key={o.client_order_id} order={o} />
+          <OrderRow key={o.client_order_id} order={o} stops={stops} />
         ))}
       </Section>
 
@@ -491,7 +502,7 @@ function Book({
  * right edge with nothing to say it scrolled — and Gain is the column a reader
  * looks for first. Both forms are rendered and the stylesheet shows one.
  */
-function Holdings({ holdings }: { holdings: PaperHolding[] }) {
+function Holdings({ holdings, stops }: { holdings: PaperHolding[]; stops: boolean }) {
   return (
     <>
       <div className="paper__wide">
@@ -503,9 +514,9 @@ function Holdings({ holdings }: { holdings: PaperHolding[] }) {
                 <th className="r">Qty</th>
                 <th className="r">Entry</th>
                 <th className="r">Last</th>
-                <th className="r">Stop</th>
+                {stops && <th className="r">Stop</th>}
                 <th className="r">Gain</th>
-                <th className="r">At risk</th>
+                {stops && <th className="r">At risk</th>}
                 <th className="r">Held</th>
               </tr>
             </thead>
@@ -521,9 +532,9 @@ function Holdings({ holdings }: { holdings: PaperHolding[] }) {
                   {/* An em dash when nothing was captured — never the entry
                       price, which would read as a flat position. */}
                   <td className="r"><Figure value={h.last_price} kind="money" /></td>
-                  <td className="r"><Figure value={h.stop_price} kind="money" /></td>
+                  {stops && <td className="r"><Figure value={h.stop_price} kind="money" /></td>}
                   <td className="r"><Figure value={h.unrealised} kind="money" /></td>
-                  <td className="r"><Figure value={h.open_risk} kind="money" /></td>
+                  {stops && <td className="r"><Figure value={h.open_risk} kind="money" /></td>}
                   <td className="r">{h.sessions_held ?? "—"}</td>
                 </tr>
               ))}
@@ -550,9 +561,10 @@ function Holdings({ holdings }: { holdings: PaperHolding[] }) {
                 </span>
               </div>
               <div className="paper__dim">
-                last {formatFigure(h.last_price, "money")}, stop{" "}
-                {formatFigure(h.stop_price, "money")}, at risk{" "}
-                {formatFigure(h.open_risk, "money")}, held {h.sessions_held ?? "—"} days
+                last {formatFigure(h.last_price, "money")},{" "}
+                {stops &&
+                  `stop ${formatFigure(h.stop_price, "money")}, at risk ${formatFigure(h.open_risk, "money")}, `}
+                held {h.sessions_held ?? "—"} days
               </div>
             </li>
           );
@@ -687,7 +699,15 @@ const SIDE_WORDS: Record<string, string> = {
   buy_to_cover: "buy to cover",
 };
 
-function OrderRow({ order, upcoming }: { order: PaperOrder; upcoming?: boolean }) {
+function OrderRow({
+  order,
+  stops,
+  upcoming,
+}: {
+  order: PaperOrder;
+  stops: boolean;
+  upcoming?: boolean;
+}) {
   const tone =
     order.status === "filled" ? "good" : order.status === "new" ? "accent" : "neutral";
   const words = SIDE_WORDS[order.side] ?? order.side.replace(/_/g, " ");
@@ -699,7 +719,7 @@ function OrderRow({ order, upcoming }: { order: PaperOrder; upcoming?: boolean }
       <span className="paper__name">{order.reference}</span>
       <span className="paper__dim">
         {formatFigure(order.quantity, "quantity")} shares, decided {order.decided_on ?? "—"}
-        {order.intended_stop_price !== null &&
+        {stops && order.intended_stop_price !== null &&
           `, stop ${formatFigure(order.intended_stop_price, "money")}`}
       </span>
       {!upcoming && <Pill tone={tone}>{order.status}</Pill>}

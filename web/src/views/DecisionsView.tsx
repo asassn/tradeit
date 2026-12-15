@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Caution, Unresolved } from "@/components/Absence";
 import { formatFigure } from "@/components/Figure";
-import { Card, Finding, PageHeader, Spinner, TableScroller } from "@/components/Primitives";
+import { Card, Finding, PageHeader, Spinner, Switch, TableScroller } from "@/components/Primitives";
 import {
   getInstruments,
   getPanel,
@@ -63,14 +63,15 @@ export function DecisionsView() {
   return (
     <>
       {header}
-      <div className="dec__switch" role="group" aria-label="Look up by">
-        <button type="button" aria-pressed={!byStock} onClick={() => setParams({})}>
-          By day
-        </button>
-        <button type="button" aria-pressed={byStock} onClick={() => setParams({ by: "stock" })}>
-          By stock
-        </button>
-      </div>
+      <Switch
+        label="Look up by"
+        value={byStock ? "stock" : "day"}
+        options={[
+          ["day", "By day"],
+          ["stock", "By stock"],
+        ]}
+        onPick={(by) => setParams(by === "stock" ? { by } : {})}
+      />
       {byStock ? <ByStock /> : <ByDay />}
     </>
   );

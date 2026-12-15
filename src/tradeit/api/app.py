@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -65,10 +66,11 @@ from tradeit.api.freshness import due_sessions_after
 from tradeit.api.fundamentals_route import fundamentals_payload
 from tradeit.api.opportunities_route import opportunities_payload, stock_reading
 from tradeit.api.page import PAGE
-from tradeit.api.paper_route import holding_payload, paper_payload
+from tradeit.api.paper_route import book_identity, holding_payload, paper_payload
 from tradeit.api.plan_route import plan_payload
 from tradeit.api.prices_route import DEFAULT_POINTS, MAX_POINTS, prices_payload
 from tradeit.api.provenance_route import provenance_payload
+from tradeit.api.retirement_route import retirement_draws, retirement_reading
 from tradeit.api.securities_route import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
@@ -1341,6 +1343,35 @@ def create_app(
             corpus.rollback()
             corpus.close()
 
+    @contextmanager
+    def _paper_books() -> Iterator[tuple[Session, ...]]:
+        """Every attached paper book, the swing one first. 501 when none is."""
+        if paper_factory is None:
+            raise HTTPException(
+                status_code=501,
+                detail="no paper book is attached; start with --paper",
+            )
+        books = tuple(factory() for factory in (paper_factory, *more_paper))
+        try:
+            yield books
+        finally:
+            for open_book in books:
+                open_book.rollback()
+                open_book.close()
+
+    def _holding(books: Sequence[Session], portfolio: str | None) -> Session:
+        """The book holding ``portfolio``, or the first when none is named.
+
+        A name no book holds is a 404. Falling back to the first book would
+        answer a question about one portfolio with another's record.
+        """
+        if portfolio is None:
+            return books[0]
+        for book in books:
+            if book.execute(select(Portfolio.id).where(Portfolio.name == portfolio)).first():
+                return book
+        raise HTTPException(status_code=404, detail=f"no attached paper book holds {portfolio!r}")
+
     @app.get("/paper")
     def paper() -> dict[str, Any]:
         """The paper book as the nightly run left it: holdings, orders, equity.
@@ -1377,16 +1408,11 @@ def create_app(
         Needs nothing attached: the definitions are code. With ``--paper`` it
         also says how far each paper book running a strategy has got.
         """
-        paper = paper_factory() if paper_factory is not None else None
-        try:
-            return {
-                **strategies_payload(paper),
-                **builder_payload(strategies, writable=strategies_writable, ledger=ledger),
-            }
-        finally:
-            if paper is not None:
-                paper.rollback()
-                paper.close()
+        builder = builder_payload(strategies, writable=strategies_writable, ledger=ledger)
+        if paper_factory is None:
+            return {**strategies_payload(), **builder}
+        with _paper_books() as books:
+            return {**strategies_payload(books), **builder}
 
     def _store() -> Path:
         if strategies is None or not strategies.is_dir():
@@ -1432,20 +1458,19 @@ def create_app(
         a fresh scan of the market. ``session`` picks any recorded close;
         without it, the last. Without ``--paper`` it is 501 by name.
         """
-        if paper_factory is None:
-            raise HTTPException(
-                status_code=501,
-                detail="no paper book is attached; start with --paper",
-            )
-        book = paper_factory()
         corpus = corpus_factory() if corpus_factory is not None else None
         try:
-            return opportunities_payload(book, corpus=corpus, session=session)
+            with _paper_books() as books:
+                return {
+                    **opportunities_payload(books[0], corpus=corpus, session=session),
+                    # Not a row of `portfolios`: those are readings of every
+                    # stock against a line, and a draw has neither.
+                    "retirement": retirement_draws(books, corpus=corpus),
+                }
         finally:
-            for open_session in (book, corpus):
-                if open_session is not None:
-                    open_session.rollback()
-                    open_session.close()
+            if corpus is not None:
+                corpus.rollback()
+                corpus.close()
 
     @app.get("/paper/ask")
     def paper_ask(portfolio: str | None = None) -> dict[str, Any]:
@@ -1454,20 +1479,25 @@ def create_app(
         See ``tradeit.api.ask_route``: what happened, and every stock watched
         at the last close. Without ``--paper`` it is 501 by name.
         """
-        if paper_factory is None:
-            raise HTTPException(
-                status_code=501,
-                detail="no paper book is attached; start with --paper",
-            )
-        book = paper_factory()
         corpus = corpus_factory() if corpus_factory is not None else None
         try:
-            return ask_index(book, corpus=corpus, portfolio=portfolio)
+            with _paper_books() as books:
+                return {
+                    **ask_index(_holding(books, portfolio), corpus=corpus, portfolio=portfolio),
+                    # Every portfolio a question can be put to, each with its own record.
+                    "portfolios": [
+                        {"name": name, "title": identity.title if identity else None}
+                        for each in books
+                        for name in each.execute(
+                            select(Portfolio.name).order_by(Portfolio.id)
+                        ).scalars()
+                        for identity in (book_identity(str(name)),)
+                    ],
+                }
         finally:
-            for open_session in (book, corpus):
-                if open_session is not None:
-                    open_session.rollback()
-                    open_session.close()
+            if corpus is not None:
+                corpus.rollback()
+                corpus.close()
 
     @app.get("/paper/changes")
     def paper_changes(
@@ -1478,24 +1508,20 @@ def create_app(
         See ``tradeit.api.changes_route``. Every item names the rows it was
         read from; what the record cannot say is returned as ``unknown``.
         """
-        if paper_factory is None:
-            raise HTTPException(
-                status_code=501,
-                detail="no paper book is attached; start with --paper",
-            )
-        book = paper_factory()
         corpus = corpus_factory() if corpus_factory is not None else None
         forward = forward_factory() if forward_factory is not None else None
         try:
-            query = select(Portfolio).order_by(Portfolio.id)
-            if portfolio is not None:
-                query = query.where(Portfolio.name == portfolio)
-            row = book.execute(query.limit(1)).scalar_one_or_none()
-            if row is None:
-                return {"available": False, "note": "the paper book holds no portfolio"}
-            return session_changes(book, row, session=session, corpus=corpus, forward=forward)
+            with _paper_books() as books:
+                book = _holding(books, portfolio)
+                query = select(Portfolio).order_by(Portfolio.id)
+                if portfolio is not None:
+                    query = query.where(Portfolio.name == portfolio)
+                row = book.execute(query.limit(1)).scalar_one_or_none()
+                if row is None:
+                    return {"available": False, "note": "the paper book holds no portfolio"}
+                return session_changes(book, row, session=session, corpus=corpus, forward=forward)
         finally:
-            for open_session in (book, corpus, forward):
+            for open_session in (corpus, forward):
                 if open_session is not None:
                     open_session.rollback()
                     open_session.close()
@@ -1509,26 +1535,20 @@ def create_app(
         Every sentence names the row it was read from; what the record cannot
         say is returned as ``unknown``, never filled in.
         """
-        if paper_factory is None:
-            raise HTTPException(
-                status_code=501,
-                detail="no paper book is attached; start with --paper",
-            )
-        book = paper_factory()
         corpus = corpus_factory() if corpus_factory is not None else None
         try:
-            return ask_answer(
-                book,
-                session=session,
-                instrument_id=instrument,
-                corpus=corpus,
-                portfolio=portfolio,
-            )
+            with _paper_books() as books:
+                return ask_answer(
+                    _holding(books, portfolio),
+                    session=session,
+                    instrument_id=instrument,
+                    corpus=corpus,
+                    portfolio=portfolio,
+                )
         finally:
-            for open_session in (book, corpus):
-                if open_session is not None:
-                    open_session.rollback()
-                    open_session.close()
+            if corpus is not None:
+                corpus.rollback()
+                corpus.close()
 
     @app.get("/paper/securities/{security_id}")
     def paper_holding(security_id: int) -> dict[str, Any]:
@@ -1537,25 +1557,29 @@ def create_app(
         Without ``--paper`` it is 501 and the page leaves the strip out with
         its reason, rather than showing a stock the book never touched.
         """
-        if paper_factory is None:
-            raise HTTPException(
-                status_code=501,
-                detail="no paper book is attached; start with --paper",
-            )
-        book = paper_factory()
         corpus = corpus_factory() if corpus_factory is not None else None
         try:
-            # Beside what the book did: what each horizon's rule says about the
-            # stock, read from the same row Opportunities shows.
-            return {
-                **holding_payload(book, security_id),
-                "horizons": stock_reading(book, instrument_id=security_id, corpus=corpus),
-            }
+            with _paper_books() as books:
+                # Beside what each book did: what each horizon's rule says about
+                # the stock, read from the same rows Opportunities shows.
+                swing = stock_reading(books[0], instrument_id=security_id, corpus=corpus)
+                read = [p["row"] is not None for p in swing["portfolios"] if p["observed"]]
+                return {
+                    **holding_payload(books[0], security_id),
+                    "portfolios": [
+                        held
+                        for each in books
+                        for held in holding_payload(each, security_id)["portfolios"]
+                    ],
+                    "horizons": swing,
+                    "retirement": retirement_reading(
+                        books, instrument_id=security_id, watched=any(read) if read else None
+                    ),
+                }
         finally:
-            for open_session in (book, corpus):
-                if open_session is not None:
-                    open_session.rollback()
-                    open_session.close()
+            if corpus is not None:
+                corpus.rollback()
+                corpus.close()
 
     # Mounted LAST, deliberately: a static mount matches greedily, and
     # mounting it before the routes above would have `/runs` serve a 404 from

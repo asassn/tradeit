@@ -148,9 +148,9 @@ describe("PaperView", () => {
         caveat: "A yardstick, not a strategy.",
       }),
     ]);
-    await waitFor(() => expect(screen.getByLabelText("Retirement · years")).toBeTruthy());
-    const swing = screen.getByLabelText("Swing · days to weeks");
-    const retirement = screen.getByLabelText("Retirement · years");
+    await waitFor(() => expect(screen.getByLabelText("Retirement, years")).toBeTruthy());
+    const swing = screen.getByLabelText("Swing, days to weeks");
+    const retirement = screen.getByLabelText("Retirement, years");
     expect(swing.textContent).toContain("Swing portfolio");
     expect(swing.textContent).not.toContain("Retirement");
     expect(retirement.textContent).toContain("Retirement portfolio");
@@ -162,10 +162,34 @@ describe("PaperView", () => {
     expect(retirement.textContent).not.toContain("Unproven strategy");
   });
 
+  it("never shows a stop for a portfolio that cannot sell on price", async () => {
+    // The yardstick's record holds a stop for every purchase, used only to
+    // size it. On screen it would read as a protection the portfolio lacks.
+    const held = {
+      name: "retirement-hold-paper",
+      horizon: "retirement" as const,
+      title: "Retirement yardstick",
+      role: "yardstick" as const,
+    };
+    const first = show([book({ ...held, price_exits: true })]);
+    await waitFor(() => expect(screen.getByText("At risk if every stop is hit")).toBeTruthy());
+    expect(document.body.textContent).toMatch(/stop \$/);
+    first.unmount();
+
+    show([book({ ...held, price_exits: false })]);
+    await waitFor(() => expect(screen.getByText("Stop-losses")).toBeTruthy());
+    expect(screen.queryByText("At risk if every stop is hit")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Stop" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/stop \$/);
+    expect(screen.getByText("The strategy and its evidence").getAttribute("href")).toBe(
+      "/strategies?horizon=retirement",
+    );
+  });
+
   it("does not label a horizon when only one is shown", async () => {
     show([book({ horizon: "swing" })]);
     await waitFor(() => expect(screen.getByText(/^Unproven strategy/)).toBeTruthy());
-    expect(screen.queryByText("Swing · days to weeks")).toBeNull();
+    expect(screen.queryByText("Swing, days to weeks")).toBeNull();
   });
 
   it("says what changed since the close before, a quiet close included", async () => {

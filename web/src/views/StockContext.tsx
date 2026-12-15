@@ -2,11 +2,12 @@ import { Link } from "react-router-dom";
 import { formatFigure } from "@/components/Figure";
 import { Age } from "@/components/Freshness";
 import { Trail } from "@/components/Trail";
-import { getPaperHolding, type PaperHoldingOf, type StockHorizons } from "@/lib/api";
-import { sessionDay } from "@/lib/dates";
+import { getPaperHolding, type PaperHoldingOf, type RetirementReading, type StockHorizons } from "@/lib/api";
+import { plainDay, sessionDay } from "@/lib/dates";
 import { forAndAgainst, gapText } from "@/lib/opportunities";
 import { reasonsText } from "@/lib/reasons";
 import { useAsync } from "@/lib/useAsync";
+import { outcome } from "@/components/Draw";
 import { OtherHorizons } from "@/components/Horizons";
 import { portfolioName, withoutRefs } from "@/lib/plain";
 import "./StockContext.css";
@@ -23,9 +24,10 @@ import "./StockContext.css";
  * Swing is the rule's own reading of the stock at the last close — **the same
  * row Opportunities shows** (`stock_reading` in opportunities_route.py), so
  * the two screens cannot disagree — with its trail, the evidence for and
- * against, and what the paper book did. Day and Retirement say why they have
- * nothing, in the system's words. Nothing here rates the stock: the rule is
- * unproven (ADR-0040), and the section says so.
+ * against, and what the paper book did. Retirement
+ * (since 2026-12-15) says whether its last draw picked the stock and what each
+ * of its two portfolios did. Day says why it has nothing. Nothing here rates
+ * the stock: no rule is proven (ADR-0040), and each section says so.
  */
 export function StockContext({ securityId }: { securityId: string }) {
   const { data, error } = useAsync(() => getPaperHolding(securityId), [securityId]);
@@ -64,12 +66,87 @@ export function StockContext({ securityId }: { securityId: string }) {
           ))}
           <p className="stockctx__caveat">{withoutRefs(horizons.caveat)}</p>
         </div>
+        {data.retirement && (
+          <Retirement reading={data.retirement} books={books} securityId={securityId} />
+        )}
       </div>
-      <OtherHorizons day={horizons.horizons.day} retirement={horizons.horizons.retirement} />
+      <OtherHorizons idle={horizons.horizons} />
     </section>
   );
 }
 
+
+/**
+ * Retirement's side of the stock: whether the last draw picked it, and what
+ * each of the two portfolios did. It offers no reading of the stock itself,
+ * because the rule makes none: being drawn is chance.
+ */
+function Retirement({
+  reading,
+  books,
+  securityId,
+}: {
+  reading: RetirementReading;
+  books: Map<string, PaperHoldingOf>;
+  securityId: string;
+}) {
+  const own = reading.portfolios.find((p) => p.role === "strategy") ?? reading.portfolios[0];
+  if (!own) {
+    // Said, not left out: a page with only Swing on it would read as the
+    // system's whole view of the stock.
+    return (
+      <div className="stockctx__cell">
+        <div className="stockctx__label">Retirement</div>
+        <p className="stockctx__dim">No Retirement portfolio is attached to this dashboard.</p>
+      </div>
+    );
+  }
+  const asks = own.pick !== null && own.drawn_on !== null;
+  return (
+    <div className="stockctx__cell stockctx__cell--on">
+      <div className="stockctx__label">Retirement</div>
+      <div className="stockctx__swing">
+        <p className="stockctx__status">{drawStatus(reading)}</p>
+        {reading.portfolios.map((p) => {
+          const book = books.get(p.name);
+          return (
+            <p key={p.name}>
+              <span className="stockctx__label">In the {p.title.toLowerCase()}</span>{" "}
+              {/* The draw's outcome while it is the last word; otherwise what
+                  the record holds, which may reach back past this draw. */}
+              {p.pick && !book?.held ? `${outcome(p.pick)}.` : book ? describe(book) : "Not recorded."}
+            </p>
+          );
+        })}
+        <div className="stockctx__links">
+          {asks && (
+            <Link
+              to={`/ask?portfolio=${own.name}&session=${own.drawn_on}&instrument=${securityId}`}
+            >
+              Ask why, at the {sessionDay(own.drawn_on!, false)} close
+            </Link>
+          )}
+          <Link to="/opportunities?horizon=retirement">See the whole draw</Link>
+        </div>
+      </div>
+      <p className="stockctx__caveat">{withoutRefs(reading.caveat)}</p>
+    </div>
+  );
+}
+
+/** Whether the last draw picked this stock, and when the next one is. */
+export function drawStatus(reading: RetirementReading): string {
+  const own = reading.portfolios.find((p) => p.role === "strategy") ?? reading.portfolios[0]!;
+  const next = own.next_draw ? ` The next draw is set for ${plainDay(own.next_draw)}.` : "";
+  if (reading.watched === false && !own.pick) {
+    return "Cannot be drawn: it is not one of the stocks TradeIt records prices for every night.";
+  }
+  if (!own.drawn_on) return `Nothing has been drawn yet.${next}`;
+  if (!own.pick) {
+    return `Not drawn: it was not among the ${own.considered} stocks picked at random on ${plainDay(own.drawn_on)}.${next}`;
+  }
+  return `Drawn: one of ${own.considered} stocks picked at random on ${plainDay(own.drawn_on)}.${next}`;
+}
 
 type Reading = StockHorizons["portfolios"][number];
 type Rule = StockHorizons["rule"];
@@ -162,7 +239,7 @@ function Reasons({ title, items }: { title: string; items: string[] }) {
 function describe(book: PaperHoldingOf): string {
   if (book.held) {
     const stop =
-      book.held.stop_price !== null ? `, stop ${formatFigure(book.held.stop_price, "money")}` : "";
+      book.held.stop_price !== null && book.price_exits !== false ? `, stop ${formatFigure(book.held.stop_price, "money")}` : "";
     const short = book.held.side === "short";
     return `${short ? "Short" : "Holds"} ${formatFigure(book.held.quantity, "quantity")} shares since ${book.held.opened_on}, ${short ? "sold short" : "bought"} at ${formatFigure(book.held.average_entry_price, "money")}${stop}.`;
   }

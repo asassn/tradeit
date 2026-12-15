@@ -27,6 +27,7 @@ the second slice, and is listed as not built.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -35,8 +36,10 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from tradeit.api.paper_route import book_identity
 from tradeit.backtesting.ledger_file import trial_cost
 from tradeit.storage.tables import Portfolio, PortfolioSnapshot
+from tradeit.strategy import retirement
 from tradeit.strategy.library import (
     LIBRARY,
     RUNG_NEEDS,
@@ -99,16 +102,26 @@ NOT_COMPOSABLE = (
 )
 
 
-def _books(paper: Session | None, names: tuple[str, ...]) -> list[dict[str, Any]]:
+def _books(papers: Sequence[Session], names: tuple[str, ...]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for name in names:
-        if paper is None:
-            out.append({"name": name, "attached": False})
+        identity = book_identity(name)
+        known = {"name": name, "title": identity.title if identity else None}
+        if not papers:
+            out.append({**known, "attached": False})
             continue
-        row = paper.execute(select(Portfolio).where(Portfolio.name == name)).scalar_one_or_none()
-        if row is None:
-            out.append({"name": name, "attached": True, "found": False})
+        found = next(
+            (
+                (paper, row)
+                for paper in papers
+                for row in paper.execute(select(Portfolio).where(Portfolio.name == name)).scalars()
+            ),
+            None,
+        )
+        if found is None:
+            out.append({**known, "attached": True, "found": False})
             continue
+        paper, row = found
         count, first, last = paper.execute(
             select(
                 func.count(),
@@ -128,7 +141,7 @@ def _books(paper: Session | None, names: tuple[str, ...]) -> list[dict[str, Any]
         )
         out.append(
             {
-                "name": name,
+                **known,
                 "attached": True,
                 "found": True,
                 "mode": row.mode,
@@ -143,20 +156,88 @@ def _books(paper: Session | None, names: tuple[str, ...]) -> list[dict[str, Any]
     return out
 
 
-def _strategy(defn: StrategyDefinition, paper: Session | None) -> dict[str, Any]:
-    version = defn.version()
-    report = validate(defn.engine_config(), defn.mandate)
-    reached = version.has_reached
-    ladder = [
+def _rungs(current: StrategyState, reached: StrategyState) -> list[dict[str, Any]]:
+    return [
         {
             "state": state.value,
             "label": RUNG_LABELS[state],
             "needs": RUNG_NEEDS[state],
             "reached": LADDER.index(state) <= LADDER.index(reached),
-            "current": state is version.state,
+            "current": state is current,
         }
         for state in LADDER
     ]
+
+
+def _retirement(papers: Sequence[Session]) -> dict[str, Any]:
+    """The Retirement strategy's card, in the shape of every other.
+
+    Its rule is a draw rather than a crossover, so it is not a builder
+    definition: it has no stored versions and cannot be drafted from here,
+    and ``in_builder`` says so instead of showing an empty list of versions.
+    """
+    defn = retirement.STRATEGY
+    report = validate(defn.engine_config(), defn.mandate)
+    return {
+        "name": defn.name,
+        "title": defn.title,
+        "mandate": defn.mandate.value,
+        "summary": defn.summary,
+        "purpose": defn.purpose,
+        "version": 1,
+        "digest": defn.digest,
+        "revision": None,
+        "parent_digest": None,
+        "in_builder": False,
+        "parameters": [
+            {"label": "Picks stocks every", "value": f"{retirement.HORIZON} trading days"},
+            {"label": "Share picked", "value": f"{retirement.FRACTION:.0%} of those that qualify"},
+            {
+                "label": "To qualify",
+                "value": (
+                    f"{retirement.MIN_HISTORY} days of prices, and "
+                    f"${retirement.MIN_DOLLAR_VOLUME:,} a day traded"
+                ),
+            },
+            {"label": "Stop", "value": f"{percent(retirement.STOP_PCT)}% below entry, then rising"},
+            {"label": "Longest held", "value": f"{retirement.HORIZON} trading days"},
+        ],
+        "state": StrategyState.DRAFT.value,
+        "state_label": RUNG_LABELS[StrategyState.DRAFT],
+        "standing": defn.standing,
+        "ladder": _rungs(StrategyState.DRAFT, StrategyState.DRAFT),
+        "next": {
+            "state": StrategyState.VALIDATED.value,
+            "label": RUNG_LABELS[StrategyState.VALIDATED],
+            "needs": RUNG_NEEDS[StrategyState.VALIDATED],
+        },
+        "first_gate": {
+            "passes": report.valid,
+            "note": None if report.valid else defn.gate_note,
+            "findings": [
+                {"defect": f.defect.value, "subject": f.subject, "detail": f.detail}
+                for f in report.findings
+            ],
+        },
+        "history": [],
+        "findings": [
+            {
+                "source": f.source,
+                "recorded": str(f.recorded),
+                "text": f.text,
+                "caveat": f.caveat,
+            }
+            for f in defn.findings
+        ],
+        "runs_in": _books(papers, defn.runs_in),
+    }
+
+
+def _strategy(defn: StrategyDefinition, papers: Sequence[Session]) -> dict[str, Any]:
+    version = defn.version()
+    report = validate(defn.engine_config(), defn.mandate)
+    reached = version.has_reached
+    ladder = _rungs(version.state, reached)
     following = (
         LADDER[LADDER.index(version.state) + 1]
         if version.state in LADDER and version.state is not StrategyState.LIVE
@@ -174,6 +255,7 @@ def _strategy(defn: StrategyDefinition, paper: Session | None) -> dict[str, Any]
         # a changed definition is never presented as the same one.
         "revision": defn.revision or None,
         "parent_digest": defn.parent_digest,
+        "in_builder": True,
         "parameters": [
             {"label": "Short average", "value": f"{defn.entry.fast} days"},
             {"label": "Long average", "value": f"{defn.entry.slow} days"},
@@ -220,15 +302,15 @@ def _strategy(defn: StrategyDefinition, paper: Session | None) -> dict[str, Any]
             }
             for f in defn.findings
         ],
-        "runs_in": _books(paper, defn.runs_in),
+        "runs_in": _books(papers, defn.runs_in),
     }
 
 
-def strategies_payload(paper: Session | None = None) -> dict[str, Any]:
-    """Every strategy in the library, and the horizons none serves."""
+def strategies_payload(papers: Sequence[Session] = ()) -> dict[str, Any]:
+    """Every strategy that runs, and the horizons none serves."""
     return {
         "available": True,
-        "strategies": [_strategy(defn, paper) for defn in LIBRARY],
+        "strategies": [*(_strategy(defn, papers) for defn in LIBRARY), _retirement(papers)],
         "unserved": {mandate.value: why for mandate, why in UNSERVED_HORIZONS.items()},
         "not_built": list(NOT_BUILT),
     }

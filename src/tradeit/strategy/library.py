@@ -213,12 +213,10 @@ RUNG_NEEDS: dict[StrategyState, str] = {
 }
 
 #: Horizons no strategy serves, and why. Statements about the system.
+#: Retirement left this list on 2026-12-15, when its strategy joined the screens
+#: (``tradeit.strategy.retirement.STRATEGY``).
 UNSERVED_HORIZONS: dict[Mandate, str] = {
     Mandate.DAY: "Not running: it needs intraday prices the system does not have (ADR-0030).",
-    Mandate.RETIREMENT: (
-        "Running on paper from 14 Dec 2026 (the stop ladder, beside plain holding of "
-        "the same picks), but not shown here yet."
-    ),
 }
 
 SWING_BASELINE = StrategyDefinition(
@@ -353,5 +351,8 @@ SWING_BASELINE = StrategyDefinition(
     ),
 )
 
-#: Every strategy that exists. One, today.
+#: Every strategy the builder can define: a rule of this module's one shape.
+#: The Retirement strategy is ``tradeit.strategy.retirement.STRATEGY``, because
+#: its rule is a periodic draw and not a crossover; forcing it into
+#: ``CrossoverEntry`` would need two averages it does not have.
 LIBRARY: tuple[StrategyDefinition, ...] = (SWING_BASELINE,)

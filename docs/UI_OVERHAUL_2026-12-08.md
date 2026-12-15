@@ -214,3 +214,43 @@ page listing the five.
 
 **Still open:** days on which a backtest only sold are not in Past decisions'
 list, because the list is built from buy signals.
+
+## Retirement on every screen, 2026-12-15
+
+Two Retirement paper books began deciding on 14 December
+([`prereg/RETIREMENT_PAPER_2026-12-12.md`](prereg/RETIREMENT_PAPER_2026-12-12.md))
+and only Today showed them. Opportunities and every stock page listed Retirement
+under *Not running yet* with the reason "running on paper". The owner asked for
+them to be brought to the other screens.
+
+**They are not a second Swing.** Swing reads every stock every night against a
+line. Retirement draws a random fifth of the eligible stocks every 63 trading
+days and reads nothing between draws, so it has no signal, no nearness and no
+nightly reading. Each screen says what the record holds instead:
+
+| Screen | Retirement's side |
+|---|---|
+| Opportunities | The last draw: how many were drawn, who was bought and what became of each, who was passed over and by which limit, and the date of the next draw. The yardstick's outcome sits in the same row, so a stock one portfolio has sold and the other still holds is the stop-loss at work. |
+| Ask | A switch between the three portfolios, each answering from its own file. |
+| Strategies | The rules, the evidence for and against in both decades, and that it stands at Draft: the registration promotes nothing, and the first gate fails on intraday settings the rules never read. |
+| Stock pages | Whether the last draw picked the stock and what each portfolio did, with "cannot be drawn" kept apart from "was not drawn". |
+
+**A stop that cannot fire is no longer shown as one.** The yardstick never sells
+on price, but the sizer needs a stop to size with, so its record holds one for
+every purchase and nightly rows in which it "moves": 118 over 100 replayed
+sessions. From its first holding Today would have shown it a stop column and an
+*at risk if every stop is hit* figure. Both now say it has none, and Ask says
+the figure only sized the purchase. The record is unchanged.
+
+**An unknown portfolio is a 404**, not an answer from the first book.
+
+| Decision | Rejected, and why |
+|---|---|
+| A switch between horizons on Opportunities and Strategies | Both on one page: they are separate portfolios with separate rules, and a mixed page reads as one view of the market. |
+| The Retirement strategy defined beside its constants | Adding it to the builder's library, whose definitions are all crossovers: it would need two averages it does not have. |
+| A stock left out of a draw is reported as left out, with whether it qualified listed as not recorded | "Not eligible", which the record cannot support. |
+
+**Checked** on the real books, which had one session and nothing filled, and on
+both books replayed over 15 April to 4 September 2026 into scratch files, which
+gave two draws, partial sales and every kind of exit. The replay is not in
+the repository and is not evidence of anything about returns.

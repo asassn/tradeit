@@ -63,14 +63,14 @@ def _book(tmp_path: Path) -> str:
 
 
 def test_needs_nothing_attached_and_says_where_it_stands(tmp_path: Path) -> None:
-    (s,) = _get(tmp_path)["strategies"]
+    s = _get(tmp_path)["strategies"][0]
     assert s["name"] == "ma_cross_baseline" and s["mandate"] == "swing"
     assert s["state"] == "validated"
     assert [r["current"] for r in s["ladder"]].count(True) == 1
     assert s["ladder"][1]["current"] and s["ladder"][-1]["label"] == "Live"
     assert s["next"]["state"] == "backtesting"
     assert [h["citation"] for h in s["history"]] == [SWING_BASELINE.promotions[0][1]]
-    assert s["runs_in"] == [{"name": "swing-paper", "attached": False}]
+    assert s["runs_in"] == [{"name": "swing-paper", "title": "Swing portfolio", "attached": False}]
 
 
 def test_the_first_gate_is_the_validator_s_own_answer(
@@ -106,4 +106,4 @@ def test_evidence_carries_its_caveat_and_the_builder_s_gaps_are_stated(tmp_path:
     got = _get(tmp_path)
     findings = got["strategies"][0]["findings"]
     assert any(f["caveat"] and "split" in f["caveat"] for f in findings)
-    assert got["not_built"] and set(got["unserved"]) == {"day", "retirement"}
+    assert got["not_built"] and set(got["unserved"]) == {"day"}

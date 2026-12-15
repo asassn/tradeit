@@ -570,6 +570,11 @@ export const getPrices = (
 
 export interface PaperHoldingOf {
   name: string;
+  horizon?: string | null;
+  title?: string | null;
+  /** False when no stop can close its holdings: its stop price is then only
+   * what each purchase was sized with, never shown as a stop. */
+  price_exits?: boolean;
   mode: string;
   last_session: string | null;
   held: {
@@ -605,12 +610,58 @@ export interface StockHorizons {
   )[];
 }
 
+/* ---- the Retirement draw ------------------------------------------------- */
+
+export interface DrawPick {
+  instrument_id: number;
+  ticker: string | null;
+  bought: boolean;
+  quantity: number | null;
+  /** Why it was passed over; empty for a purchase. */
+  reasons: string[];
+  /** What became of a purchase; null for a stock passed over. */
+  standing:
+    | { kind: "waiting" }
+    | { kind: "unfilled" }
+    | { kind: "held"; since: string }
+    | { kind: "sold"; on: string | null }
+    | null;
+}
+
+export interface DrawBook {
+  name: string;
+  title: string;
+  role: string | null;
+  price_exits: boolean;
+  last_session: string | null;
+  sessions_behind: number | null;
+  /** From the rule's own calendar, after the last recorded close. */
+  next_draw: string | null;
+  draws: number;
+  drawn_on: string | null;
+}
+
+export interface RetirementDraws {
+  rule: string;
+  caveat: string;
+  portfolios: (DrawBook & { picks: DrawPick[] })[];
+}
+
+export interface RetirementReading {
+  rule: string;
+  caveat: string;
+  /** Whether the stock is on the list both horizons choose from; null: unknown. */
+  watched: boolean | null;
+  portfolios: (DrawBook & { considered: number; pick: DrawPick | null })[];
+}
+
 export const getPaperHolding = (id: number | string) =>
   get<{
     available: boolean;
     security_id: number;
     portfolios: PaperHoldingOf[];
     horizons: StockHorizons;
+    retirement?: RetirementReading;
   }>(`/paper/securities/${id}`);
 
 /* ---- opportunities: what each horizon's rule saw ------------------------ */
@@ -681,6 +732,7 @@ export interface OpportunitiesPayload {
   caveat: string;
   horizons: Record<string, string>;
   portfolios: OpportunityBook[];
+  retirement?: RetirementDraws;
 }
 
 export const getOpportunities = (session?: string | null) =>
@@ -702,6 +754,7 @@ export interface StrategyRung {
 
 export interface StrategyBook {
   name: string;
+  title?: string | null;
   attached: boolean;
   found?: boolean;
   mode?: string;
@@ -730,8 +783,12 @@ export interface Strategy {
   standing: string;
   ladder: StrategyRung[];
   next: { state: string; label: string; needs: string } | null;
+  /** False for a strategy the builder cannot store or draft versions of. */
+  in_builder?: boolean;
   first_gate: {
     passes: boolean;
+    /** What its findings mean for this strategy, when it fails. */
+    note?: string | null;
     findings: { defect: string; subject: string; detail: string }[];
   };
   history: { from: string; to: string; citation: string; recorded_at: string }[];
@@ -858,6 +915,11 @@ export interface AskIndex {
   available: boolean;
   caveat: string;
   portfolio: string | null;
+  title?: string | null;
+  /** Every portfolio a question can be put to. */
+  portfolios?: { name: string; title: string | null }[];
+  /** "drawn": only stocks this portfolio has ever drawn, not every one watched. */
+  stocks_are?: "watched" | "drawn";
   note?: string;
   sessions?: string[];
   latest?: string | null;
@@ -886,7 +948,13 @@ export interface AskAnswer {
   unknown: string[];
 }
 
-export const getAskIndex = () => get<AskIndex>("/paper/ask");
+const of = (portfolio: string | null | undefined) =>
+  portfolio ? `&portfolio=${encodeURIComponent(portfolio)}` : "";
+
+export const getAskIndex = (portfolio?: string | null) =>
+  get<AskIndex>(
+    `/paper/ask${portfolio ? `?portfolio=${encodeURIComponent(portfolio)}` : ""}`,
+  );
 
 /* ---- what changed at a close ------------------------------------------ */
 
@@ -921,15 +989,20 @@ export interface SessionChanges {
   sessions?: string[];
 }
 
-export const getChanges = (session?: string) =>
+export const getChanges = (session: string, portfolio?: string | null) =>
   get<SessionChanges>(
-    `/paper/changes${session ? `?session=${encodeURIComponent(session)}` : ""}`,
+    `/paper/changes?session=${encodeURIComponent(session)}${of(portfolio)}`,
   );
 
-export const getAskAnswer = (session: string, instrument?: number | null) =>
+export const getAskAnswer = (
+  session: string,
+  instrument?: number | null,
+  portfolio?: string | null,
+) =>
   get<AskAnswer>(
     `/paper/ask/answer?session=${encodeURIComponent(session)}` +
-      (instrument !== undefined && instrument !== null ? `&instrument=${instrument}` : ""),
+      (instrument !== undefined && instrument !== null ? `&instrument=${instrument}` : "") +
+      of(portfolio),
   );
 
 /* ---- fundamentals ------------------------------------------------------ */
@@ -1064,6 +1137,8 @@ export interface PaperBook {
   about?: string | null;
   /** This book's own caveat, in place of the page-wide one. */
   caveat?: string | null;
+  /** False when no stop can close its holdings. */
+  price_exits?: boolean;
   recorded: boolean;
   /** Set when nothing is recorded yet. */
   note?: string;

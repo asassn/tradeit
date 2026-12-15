@@ -32,14 +32,17 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
 from tradeit.backtesting.factor import FactorTilt, Selection
 from tradeit.core.calendar import get_calendar
 from tradeit.portfolio.mandate import Mandate
+from tradeit.reproducibility.versioning import content_hash
 from tradeit.signals.sampling import common_grid
 from tradeit.strategy.config import StrategyConfig
+from tradeit.strategy.library import Finding
 
 __all__ = [
     "DOLLAR_VOLUME_LOOKBACK",
@@ -53,8 +56,10 @@ __all__ = [
     "PARTICIPATION",
     "SEED",
     "STOP_PCT",
+    "STRATEGY",
     "VOLATILITY_LOOKBACK",
     "RetirementArm",
+    "RetirementStrategy",
     "engine_config",
     "rebalance_dates",
     "selector",
@@ -120,3 +125,117 @@ def selector(
         stop_pct=STOP_PCT,
         seed=SEED,
     )
+
+
+@dataclass(frozen=True)
+class RetirementStrategy:
+    """What the screens say about the ladder arm: what it does, and its evidence.
+
+    Beside the values it describes, and reading them, so a changed constant
+    changes the card. It carries **no recorded promotion**: the registration
+    promotes nothing, so it stands at Draft although it runs on paper, as the
+    swing baseline did.
+    """
+
+    name: str
+    title: str
+    summary: str
+    purpose: str
+    standing: str
+    #: What the first gate's findings mean for this strategy, beside them.
+    gate_note: str
+    caveat: str
+    runs_in: tuple[str, ...]
+    findings: tuple[Finding, ...]
+
+    mandate: Mandate = MANDATE
+
+    def engine_config(self) -> StrategyConfig:
+        return engine_config(RetirementArm.LADDER)
+
+    def parameters(self) -> dict[str, object]:
+        """The definition as data: what the digest covers."""
+        return {
+            "name": self.name,
+            "mandate": self.mandate.value,
+            "entry": {
+                "kind": "random_draw",
+                "every_sessions": HORIZON,
+                "fraction": FRACTION,
+                "seed": SEED,
+                "min_history": MIN_HISTORY,
+                "min_dollar_volume": str(MIN_DOLLAR_VOLUME),
+                "dollar_volume_lookback": DOLLAR_VOLUME_LOOKBACK,
+                "volatility_lookback": VOLATILITY_LOOKBACK,
+                "max_atr_percent": MAX_ATR_PERCENT,
+            },
+            "stop_pct": str(STOP_PCT),
+            "engine_config": self.engine_config().digest,
+        }
+
+    @property
+    def digest(self) -> str:
+        return content_hash(self.parameters())
+
+
+STRATEGY = RetirementStrategy(
+    name="retirement_stop_ladder",
+    title="Random picks with rising stop-losses",
+    summary=(
+        f"Every {HORIZON} trading days, about three months, picks a random fifth of the "
+        f"stocks that qualify. Each is held for up to {HORIZON} trading days, with a stop "
+        f"{STOP_PCT:.0%} below the purchase that rises with the price."
+    ),
+    purpose=(
+        "It tests risk control, not stock picking. No signal has passed its tests, so the "
+        "picks are random on purpose, and anything it gains or gives up against its "
+        "yardstick comes from the stop-losses."
+    ),
+    standing=(
+        "No stage has been recorded for it. It runs with practice money because it is the "
+        "one set of rules whose worst fall measured well below holding's in both decades "
+        "tested, and you asked to see whether that lasts on prices nobody had seen. A first "
+        "written reading is due about December 2027, after four draws."
+    ),
+    gate_note=(
+        "Its engine settings still switch on intraday prices by default. The picks and the "
+        "stops are worked out from daily prices, so this changes nothing it trades; it is "
+        "left as registered, because changing a setting would make a different version from "
+        "the one being watched."
+    ),
+    caveat=(
+        "Random picks, on purpose: no stock-picking signal has passed its tests. Being "
+        "drawn says nothing about a stock."
+    ),
+    runs_in=("retirement-ladder-paper", "retirement-hold-paper"),
+    findings=(
+        Finding(
+            source="docs/TRAILING_STOP_RERUN_2026-12-06.md",
+            recorded=dt.date(2026, 12, 6),
+            text=(
+                "Over 2020-2025 it earned 8.16% a year with a worst fall of 13.8%, against "
+                "3.63% and 34.8% for holding the same picks without stops."
+            ),
+            caveat="In sample: the average of four random samples, not a registered test.",
+        ),
+        Finding(
+            source="docs/TRAILING_STOP_RERUN_2026-12-06.md",
+            recorded=dt.date(2026, 12, 6),
+            text=(
+                "Over 2010-2019, when prices mostly rose, it earned less: 3.86% a year "
+                "against 6.36%. Its worst fall was still about half, 12.4% against 23.7%."
+            ),
+            caveat="In sample: the average of four random samples, not a registered test.",
+        ),
+        Finding(
+            source="docs/prereg/RETIREMENT_PAPER_2026-12-12.md",
+            recorded=dt.date(2026, 12, 12),
+            text=(
+                "On the stocks these portfolios draw from, over 2022 to September 2026, it "
+                "earned 3.77% a year with a worst fall of 11.4%, against 5.48% and 27.2% for "
+                "its yardstick."
+            ),
+            caveat="In sample, and recorded as context rather than evidence.",
+        ),
+    ),
+)

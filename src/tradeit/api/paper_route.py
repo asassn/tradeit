@@ -52,7 +52,16 @@ from tradeit.storage.tables import (
     RiskSnapshot,
 )
 
-__all__ = ["HEADLINE_CAVEAT", "NOT_RECORDED", "holding_payload", "paper_payload", "tickers_on"]
+__all__ = [
+    "HEADLINE_CAVEAT",
+    "NOT_RECORDED",
+    "book_identity",
+    "draws_at_random",
+    "holding_payload",
+    "paper_payload",
+    "sells_on_price",
+    "tickers_on",
+]
 
 #: Carried on every response. See the module docstring.
 NOT_RECORDED = (
@@ -97,6 +106,13 @@ class BookIdentity:
     role: str
     about: str | None = None
     caveat: str | None = None
+    #: How it chooses: ``"signal"`` reads every stock at every close;
+    #: ``"draw"`` picks at random four times a year and reads nothing between.
+    chooses_by: str = "signal"
+    #: False for a book that never sells on price. Its record still holds the
+    #: stop each purchase was *sized* with, and a screen showing that figure as
+    #: a stop would describe a protection the book does not have.
+    price_exits: bool = True
 
 
 #: The books the nightly run keeps (`ops/forward_daily.py`). The swing book's
@@ -116,6 +132,7 @@ BOOKS: dict[str, BookIdentity] = {
             "Random picks, on purpose: no stock-picking signal has passed its tests, so "
             "what this book tests is the stop-loss ladder, not skill at choosing."
         ),
+        chooses_by="draw",
     ),
     "retirement-hold-paper": BookIdentity(
         horizon="retirement",
@@ -127,6 +144,8 @@ BOOKS: dict[str, BookIdentity] = {
             "against: what the stop-losses add or cost."
         ),
         caveat="A yardstick, not a strategy: it exists to be compared with.",
+        chooses_by="draw",
+        price_exits=False,
     ),
 }
 
@@ -134,6 +153,18 @@ BOOKS: dict[str, BookIdentity] = {
 def book_identity(name: str) -> BookIdentity | None:
     """How the screen names a portfolio, or None for one it does not know."""
     return BOOKS.get(name)
+
+
+def draws_at_random(name: str) -> bool:
+    """Whether this book picks by a periodic random draw, not a nightly signal."""
+    identity = BOOKS.get(name)
+    return identity is not None and identity.chooses_by == "draw"
+
+
+def sells_on_price(name: str) -> bool:
+    """Whether a stop can close this book's holdings. An unknown book: yes."""
+    identity = BOOKS.get(name)
+    return identity is None or identity.price_exits
 
 
 _TICKERS = text(
@@ -420,6 +451,7 @@ def _portfolio(
         "role": identity.role if identity else None,
         "about": identity.about if identity else None,
         "caveat": identity.caveat if identity else None,
+        "price_exits": sells_on_price(str(row.name)),
     }
     if not snapshots:
         # **Never recorded, which is not the same as holding nothing.** A book
@@ -721,9 +753,13 @@ def holding_payload(book: Session, security_id: int) -> dict[str, Any]:
             .order_by(JournalEntry.session_date.desc(), JournalEntry.id.desc())
             .limit(1)
         ).scalar_one_or_none()
+        identity = book_identity(str(row.name))
         out.append(
             {
                 "name": row.name,
+                "horizon": identity.horizon if identity else None,
+                "title": identity.title if identity else None,
+                "price_exits": sells_on_price(str(row.name)),
                 "mode": row.mode,
                 "last_session": str(last) if last else None,
                 "held": (

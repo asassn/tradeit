@@ -81,8 +81,8 @@ describe("OpportunitiesView", () => {
     show([observed([row()])]);
     await waitFor(() => expect(screen.getByText(/No strategy here has a proven edge/)).toBeTruthy());
     // Each idle horizon is still named, with the system's reason, under one
-    // "Not running yet" heading rather than repeating it in each reason.
-    expect(screen.getByText("Not running yet")).toBeTruthy();
+    // "Not running" heading rather than repeating it in each reason.
+    expect(screen.getByText("Not running")).toBeTruthy();
     expect(screen.getByText("Needs intraday prices.")).toBeTruthy();
     expect(screen.getByText("No strategy.")).toBeTruthy();
     expect(screen.getByText("at the close of")).toBeTruthy();
