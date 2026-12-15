@@ -232,6 +232,74 @@ has a validated portfolio edge — the best measured one passes an out-of-sample
 test as a signal and lost to a random portfolio in four of four samples as a
 portfolio — and every plan carries that statement beside its numbers.
 
+## "Open TradeIt on the phone"
+
+Approved by the owner 2026-12-15. A second, **view-only** copy of the dashboard
+runs on this Mac all the time, and Tailscale, a private link between the
+owner's own devices, passes it to the phone. Nothing is published, and the Mac
+must be on, online and logged in.
+
+Install the copy. It starts at once, at every login, and again if it stops:
+
+```bash
+cp ops/com.tradeit.phone-dashboard.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.tradeit.phone-dashboard.plist
+```
+
+Then, with Tailscale switched on, connect it. Tailscale refuses this while it
+is off, and remembers it afterwards:
+
+```bash
+tailscale serve --bg --http=80 8715
+```
+
+`tailscale serve status` prints the address. On the phone, install Tailscale,
+sign in with the same account and open it.
+
+**Turn phone access off**, and leave everything else as it was:
+
+```bash
+tailscale serve --http=80 off
+```
+
+Remove the background copy as well:
+
+```bash
+launchctl bootout gui/$(id -u)/com.tradeit.phone-dashboard
+rm ~/Library/LaunchAgents/com.tradeit.phone-dashboard.plist
+```
+
+**Restart it after changing the dashboard's code.** The screens are read from
+disk but the Python behind them is loaded once, so a copy left running serves
+new screens over old answers:
+
+```bash
+launchctl kickstart -k gui/$(id -u)/com.tradeit.phone-dashboard
+```
+
+If the phone shows nothing, check in this order: the Mac is awake and logged
+in, Tailscale is on at both ends, and then the copy itself, whose errors are in
+`~/Documents/TradeItData/out/phone_dashboard.err`. It exits at once if a file
+it was given has moved, so a re-run that renames the decision record means
+editing the plist.
+
+What was decided, and what was not:
+
+- **The copy still binds to this Mac only.** Opening it to the home network
+  would show a page with no password to everyone on the Wi-Fi, and would not
+  work away from home. Renting a server costs money and moves the data.
+- **It is started without `--strategies`, and must stay that way.** The
+  dashboard allows a draft to be saved when it is bound to this Mac, and
+  through Tailscale every request arrives from this Mac. So for this copy the
+  bind address proves nothing about who is asking, and leaving the store out is
+  the only thing keeping a phone from writing
+  ([ADR-0041](adr/0041-a-builder-run-is-a-registered-trial.md)). A test holds
+  it. **Never point Tailscale at a copy that has a store.**
+- **Plain `http`, on purpose.** Tailscale encrypts the link itself. Its `https`
+  option would put this Mac's name in a public certificate list, to remove a
+  "Not secure" label.
+- **Never `tailscale funnel`.** That one is public.
+
 ## "Why did it do that?"
 
 The decision record answers it, and the same service serves it.
@@ -295,9 +363,10 @@ A decision session showing orders and **no executions is correct** — the engin
 settles yesterday's decisions against today's prices, so the execution belongs
 to the next session.
 
-**The service has no write routes and no trading authority.** A test asserts
-that, and the request session is rolled back on the way out so a route that
-accidentally wrote could not persist it.
+**The service has no trading authority, and cannot write to any database.** A
+test asserts that, and the request session is rolled back on the way out so a
+route that accidentally wrote could not persist it. The one thing it can write
+is a strategy draft, as a file, and only when started with `--strategies`.
 
 **There is no buy/sell verdict and will not be one.** `GET
 /instruments/{id}/scores` returns the scores as recorded and computes nothing

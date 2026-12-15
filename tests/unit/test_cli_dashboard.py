@@ -384,3 +384,75 @@ def test_a_missing_walkforward_record_is_refused_rather_than_created(
     assert cmd_dashboard(_args(record=str(a_record), walkforward=str(missing))) == 2
     assert not missing.exists()
     assert served == []
+
+
+PHONE_AGENT = Path(__file__).resolve().parents[2] / "ops" / "com.tradeit.phone-dashboard.plist"
+
+
+def _phone_agent() -> dict[str, Any]:
+    import plistlib
+
+    # Python's parser is strict where Apple's is not, so a double hyphen in a
+    # comment fails here rather than never.
+    with PHONE_AGENT.open("rb") as handle:
+        loaded: dict[str, Any] = plistlib.load(handle)
+    return loaded
+
+
+def _phone_args() -> argparse.Namespace:
+    program = _phone_agent()["ProgramArguments"]
+    assert program[0].endswith("/.venv/bin/python"), "a shell wrapper cannot read ~/Documents"
+    assert program[1:3] == ["-m", "tradeit.cli"]
+    parser = argparse.ArgumentParser()
+    add_dashboard_commands(parser.add_subparsers())
+    return parser.parse_args(program[3:])
+
+
+def test_the_phone_copy_is_bound_to_loopback_and_cannot_save_a_draft() -> None:
+    """Behind Tailscale, loopback no longer means "somebody at this machine".
+
+    ``cmd_dashboard`` allows drafts when it binds to loopback, and the phone's
+    requests arrive on loopback. So the job must leave the store out: that
+    argument is the only thing between a phone and a write to ``strategies/``.
+    """
+    args = _phone_args()
+
+    assert args.host == LOOPBACK
+    assert args.strategies is None
+
+
+def test_the_phone_copy_attaches_what_the_screens_need() -> None:
+    """Parsed by the real command, so a renamed flag fails here, not at login."""
+    args = _phone_args()
+
+    for given in (args.record, args.walkforward, args.corpus, args.forward, args.declaration):
+        # launchd's working directory is not the operator's shell.
+        assert Path(given).is_absolute()
+    # The first is the swing book; the Retirement ones follow it.
+    assert [Path(book).name for book in args.paper] == [
+        "paper_swing.sqlite",
+        "paper_retirement_ladder.sqlite",
+        "paper_retirement_hold.sqlite",
+    ]
+
+
+def test_the_phone_copy_comes_back_after_a_login_or_a_stop() -> None:
+    agent = _phone_agent()
+
+    assert agent["RunAtLoad"] is True
+    assert agent["KeepAlive"] is True
+    # A missing file exits at once; without this it would be retried in a loop.
+    assert agent["ThrottleInterval"] >= 30
+    assert agent["StandardErrorPath"].endswith(".err")
+
+
+def test_a_copy_without_a_store_refuses_a_draft(
+    a_record: Path, served: list[dict[str, Any]]
+) -> None:
+    from fastapi.testclient import TestClient
+
+    assert cmd_dashboard(_args(record=str(a_record))) == 0
+    answer = TestClient(served[0]["app"]).post("/strategies/drafts", json={})
+
+    # 403, not merely unsuccessful: an unreadable body would also be refused.
+    assert answer.status_code == 403

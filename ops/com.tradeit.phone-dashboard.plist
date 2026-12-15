@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The view-only dashboard the owner opens on a phone, approved 2026-12-15.
+
+  Install, remove, restart and turn off: docs/RUNBOOK.md, "Open TradeIt on the
+  phone". The commands live there and not here because the Tailscale ones need
+  a double hyphen, which XML forbids inside a comment (see the note in
+  com.tradeit.forward-capture.plist, which had three).
+
+  **Two things are missing from the arguments on purpose.**
+
+  There is no host argument, so it binds to loopback, like every other copy.
+  Tailscale runs on this Mac and passes requests from the owner's own devices
+  to 127.0.0.1. Binding to the network instead would show an unauthenticated
+  page to everyone on the same Wi-Fi, which is the design that was rejected.
+
+  There is no strategies argument, so a draft cannot be saved. ADR-0041 allows
+  that write only to somebody at this machine, and the service checks it by
+  looking at the address it binds to. Behind Tailscale that address is still
+  loopback, so **the check would pass for a phone**. Leaving the argument out
+  is what keeps the rule.
+
+  Both are asserted by tests/unit/test_cli_dashboard.py.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.tradeit.phone-dashboard</string>
+
+    <!--
+      Python directly, with no shell wrapper: launchd's shell cannot read
+      ~/Documents and this interpreter can. Measured in ops/forward_daily.py.
+    -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/ericsasson/Documents/GitHub/TradeIt/.venv/bin/python</string>
+        <string>-m</string>
+        <string>tradeit.cli</string>
+        <string>dashboard</string>
+        <string>--record</string>
+        <string>/Users/ericsasson/Documents/TradeItData/out/decision_record_2003_2019_trail_2026-12-05.sqlite</string>
+        <string>--walkforward</string>
+        <string>/Users/ericsasson/Documents/TradeItData/out/robustness_record_trail_2026-12-05.sqlite</string>
+        <string>--corpus</string>
+        <string>/Users/ericsasson/Documents/GitHub/TradeIt/research01.sqlite</string>
+        <string>--forward</string>
+        <string>/Users/ericsasson/Documents/TradeItData/out/forward.sqlite</string>
+        <string>--paper</string>
+        <string>/Users/ericsasson/Documents/TradeItData/out/paper_swing.sqlite</string>
+        <string>--paper</string>
+        <string>/Users/ericsasson/Documents/TradeItData/out/paper_retirement_ladder.sqlite</string>
+        <string>--paper</string>
+        <string>/Users/ericsasson/Documents/TradeItData/out/paper_retirement_hold.sqlite</string>
+        <string>--declaration</string>
+        <string>/Users/ericsasson/Documents/GitHub/TradeIt/docs/examples/portfolios.example.json</string>
+        <string>--port</string>
+        <string>8715</string>
+        <!-- One line per page view would grow this log for ever. -->
+        <string>--log-level</string>
+        <string>warning</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONPATH</key>
+        <string>/Users/ericsasson/Documents/GitHub/TradeIt/src</string>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
+    </dict>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/ericsasson/Documents/GitHub/TradeIt</string>
+
+    <!--
+      Unlike the capture job, this one starts when it is installed and at
+      every login, and is started again if it stops. It asks no vendor
+      anything, so an extra start costs nothing. A missing file makes it exit
+      at once, and the interval keeps that from becoming a tight loop.
+    -->
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>60</integer>
+
+    <key>StandardOutPath</key>
+    <string>/Users/ericsasson/Documents/TradeItData/out/phone_dashboard.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/ericsasson/Documents/TradeItData/out/phone_dashboard.err</string>
+</dict>
+</plist>

@@ -171,6 +171,9 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
 
     # The one directory this service may write, and only on loopback: a draft
     # saved from another machine would be a write nobody at this one decided.
+    # Loopback proves that only while nothing forwards to it, so the copy served
+    # to a phone through Tailscale is started without a store at all
+    # (ops/com.tradeit.phone-dashboard.plist).
     store: Path | None = None
     if args.strategies is not None:
         store = Path(args.strategies).expanduser().resolve()
