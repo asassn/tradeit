@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -26,6 +26,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from tradeit.forward.announcements import (
+    Watched,
     capture_announcements,
     fetch_submissions,
     resolve_watched,
@@ -286,36 +287,38 @@ def _recorded_renames(
     return admitted, [f"rename refused, it closes nothing: {k}: {v}" for k, v in refused.items()]
 
 
-def _ciks_for(corpus: Session, symbols: Iterable[str]) -> dict[str, int | None]:
-    """Resolve each symbol to the CIK of the issuer behind it, or ``None``.
+def _registrants_for(
+    corpus: Session, silent: Mapping[str, dt.date | None], *, latest: dt.date
+) -> dict[str, Watched]:
+    """The SEC registrant behind each silent symbol **on the day it last printed**.
 
     Read from the corpus because that is where identity lives; the forward
     record deliberately holds no issuers, so that forward data cannot start a
     second, parallel universe of identifiers.
 
-    **Returns ``None`` rather than guessing** when a symbol resolves to no
-    security, several securities, or an issuer with no ``sec_cik``. A guessed
-    CIK here would attach one company's filings to another's silence, which is
-    the worst possible failure for a check whose whole job is identity.
+    The day is the last print, not today. A ticker can be closed, or handed to
+    another company, once its holder has left the exchange, and the silence
+    belongs to whoever was trading when it began. A symbol that never printed
+    has no such day, so it is asked about as of ``latest``.
+
+    Until 2026-12-16 this ignored dates and answered ``None`` for any ticker a
+    second registrant had ever held: 46 of the 198 symbols on the record, NWE
+    among them while it was silent. Measured that day, the dated lookup agrees with
+    every answer the old one gave and leaves two unanswered, both dead before the
+    record began.
+
+    A symbol it cannot settle carries no CIK and a reason. A guessed one would
+    attach one company's filings to another's silence, which is the worst
+    possible failure for a check whose whole job is identity.
     """
-    out: dict[str, int | None] = {}
-    for symbol in symbols:
-        rows = (
-            corpus.execute(
-                text(
-                    "select distinct ii.value from symbol_aliases sa "
-                    "join securities s on s.security_id = sa.security_id "
-                    "join issuer_identifiers ii on ii.issuer_id = s.issuer_id "
-                    "where sa.alias_value = :sym and ii.namespace = 'sec_cik'"
-                ),
-                {"sym": symbol},
-            )
-            .scalars()
-            .all()
-        )
-        unique = {str(value).strip() for value in rows if str(value).strip().isdigit()}
-        out[symbol] = int(next(iter(unique))) if len(unique) == 1 else None
-    return out
+    by_day: dict[dt.date, list[str]] = {}
+    for symbol, stop in silent.items():
+        by_day.setdefault(stop or latest, []).append(symbol)
+    return {
+        found.symbol: found
+        for day, symbols in by_day.items()
+        for found in resolve_watched(corpus, symbols, as_of=day)
+    }
 
 
 def cmd_silences(args: argparse.Namespace) -> int:
@@ -331,8 +334,8 @@ def cmd_silences(args: argparse.Namespace) -> int:
     engine = create_engine(_sqlite_url(record), future=True)
     with sessionmaker(bind=engine, future=True)() as session:
         silent = _silent_symbols(session)
-        _, last_prints = _last_prints(session)
-    if not silent:
+        latest, last_prints = _last_prints(session)
+    if latest is None or not silent:
         print("no silent symbols in the record")
         return 0
 
@@ -341,7 +344,7 @@ def cmd_silences(args: argparse.Namespace) -> int:
         renames, rename_notes = _recorded_renames(corpus)
         closed = explained_by_renames(silent, renames, last_prints)
         silent = {sym: stop for sym, stop in silent.items() if sym not in closed}
-        ciks = _ciks_for(corpus, silent)
+        registrants = _registrants_for(corpus, silent, latest=latest)
 
     # A rename a person already approved is reported in one line and leaves the
     # open list. Before 2026-12-08 MGPI stayed at the top of this report every
@@ -364,7 +367,7 @@ def cmd_silences(args: argparse.Namespace) -> int:
         Path(args.index_root),
         since=today - dt.timedelta(days=SILENCE_LOOKBACK_DAYS),
         until=today,
-        ciks=[c for c in ciks.values() if c is not None],
+        ciks=[found.cik for found in registrants.values() if found.cik is not None],
     )
 
     # **Printed every run, not only when something fails.** The index was three
@@ -379,13 +382,15 @@ def cmd_silences(args: argparse.Namespace) -> int:
         print(f"filing index reaches {through} ({age} day(s) old){flag}")
 
     findings = classify_silences(
-        {sym: (ciks[sym], stop) for sym, stop in silent.items()},
+        {sym: (registrants[sym].cik, stop) for sym, stop in silent.items()},
         filings,
         index_through=through,
     )
     print(f"\n{len(findings)} silent symbol(s), the ones that are not exits first:\n")
     for finding in findings:
         print(finding.describe())
+        if finding.cik is None and finding.stop is not None:
+            print(f"           on {finding.stop}: {registrants[finding.symbol].reason}")
         print()
     wrong = [f for f in findings if f.verdict.contradicts_an_exit]
     if wrong:

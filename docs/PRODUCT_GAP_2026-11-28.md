@@ -594,3 +594,13 @@ companies that survived, kept beside a record whose value is that it is not.
 or pay; CLX was bought on 15 December, six days after it reported. Retirement:
 ALK. Flowserve, sold at its stop on 15 December, reported a leadership change
 on 7 December; that the one caused the other is not something the record says.
+
+**Later the same day: the silence report now resolves by date too.** It asks who
+held the ticker on the day it last printed, not today: once a company has left
+the exchange its ticker can be closed or given to somebody else, and the silence
+is still the first one's. On the 198 symbols on the record the old lookup left 46
+without an answer; the dated one leaves two (ABAX and AUTO, gone before the
+record began) and agrees with every answer the old one gave. It settled one open
+line: NWE, whose last price is 20 November, had read "unresolved", and is an exit
+(Form 25-NSE filed 2026-11-13, Form 15-12G filed 2026-11-16). When the report
+still cannot name a company it now says why.

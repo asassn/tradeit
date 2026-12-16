@@ -238,7 +238,9 @@ def classify_silence(
 
     **Checked in this order, and the order is the design:**
 
-    1. No CIK, or no stop → ``UNRESOLVED``. Nothing can be said.
+    1. No stop, or no CIK → ``UNRESOLVED``. Nothing can be said. No stop is
+       said first: a ticker dead before the record began usually has no holder
+       either, and "never printed" is the cause of both.
     2. ``index_through`` before the stop → ``UNRESOLVED``. The index predates
        the event; "no exit found" here would be a statement about our download
        schedule dressed up as a statement about the company.
@@ -251,10 +253,6 @@ def classify_silence(
        name differs across the stop.
     5. Otherwise ``UNRESOLVED``.
     """
-    if cik is None:
-        return SilenceFinding(
-            symbol, cik, stop, SilenceVerdict.UNRESOLVED, "no CIK resolves for this symbol"
-        )
     if stop is None:
         return SilenceFinding(
             symbol,
@@ -262,6 +260,10 @@ def classify_silence(
             stop,
             SilenceVerdict.UNRESOLVED,
             "the symbol never printed, so there is no stop to explain",
+        )
+    if cik is None:
+        return SilenceFinding(
+            symbol, cik, stop, SilenceVerdict.UNRESOLVED, "no CIK resolves for this symbol"
         )
     if index_through is None or index_through < stop:
         held = index_through.isoformat() if index_through else "nothing"

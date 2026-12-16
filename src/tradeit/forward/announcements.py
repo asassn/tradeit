@@ -29,9 +29,9 @@ after the acceptance date, ``public_at`` is 06:00 Eastern on the filing date and
 marked ``estimated``, unless this job saw it sooner.
 
 **Whose it is.** A company is the issuer the corpus gives the security that
-held the ticker *today*, never whoever the ticker matches first: the undated
-lookup in `tradeit.cli_forward` answered ``None`` for 45 of the 195 watched
-stocks on 2026-12-15, and this one for none. The feed must then name the company asked
+held the ticker *today*, never whoever the ticker matches first: a lookup that
+ignored dates, which the silence report used until 2026-12-16, answered ``None``
+for 45 of the 195 watched stocks, and this one for none. The feed must then name the company asked
 about, or it is refused.
 
 **Whether we asked.** Every company gets a row in ``announcement_checks`` on
