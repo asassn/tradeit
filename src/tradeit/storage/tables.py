@@ -2299,6 +2299,82 @@ class ForwardObservation(Base):
     )
 
 
+class CompanyAnnouncement(Base, TimestampMixin):
+    """One 8-K or 6-K a watched company filed: what kind, and when it was public.
+
+    Written by `tradeit.forward.announcements` into the forward record, whose
+    module docstring has the reasoning. Append-only.
+
+    **Not** ``news_items``, which holds a headline and has nowhere to put a form
+    type or item numbers. An 8-K has no headline: it declares item numbers, and
+    a headline stored here would be a sentence this system wrote, kept as though
+    the company had. The wording is made when it is shown.
+
+    **Not** ``filings`` either, which belongs to the corpus, is keyed to its
+    issuers and holds a date where the question here is the hour.
+
+    ``instrument_id`` is the corpus's security id, as for the forward bars, and
+    carries no foreign key: the forward record holds no instruments.
+    """
+
+    __tablename__ = "company_announcements"
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    instrument_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    #: The registrant asked about, named for its namespace: identity here is
+    #: not the SEC's to give, and the corpus's ids are (`RESEARCH01_TABLES`).
+    sec_cik: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    accession: Mapped[str] = mapped_column(String(32), nullable=False)
+    #: Verbatim, as are ``items``: ``8-K/A`` is not ``8-K``.
+    form_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    items: Mapped[str | None] = mapped_column(String(128))
+    filed_on: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    accepted_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: When anybody could read it. **The only time a test of news may use**;
+    #: ``accepted_at`` is hours earlier for a filing made in the evening.
+    public_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: A ``KnowledgeTimeSource``: ``reported`` or ``estimated``.
+    public_at_source: Mapped[str] = mapped_column(String(16), nullable=False)
+    reported_on: Mapped[dt.date | None] = mapped_column(Date)
+    document: Mapped[str | None] = mapped_column(String(255))
+    #: When the nightly job first saw it. Cannot be rebuilt.
+    first_seen_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        # Two watched share classes of one issuer each hold the same filing.
+        UniqueConstraint("instrument_id", "accession", name="uq_company_announcement"),
+        Index("ix_company_announcement_public", "instrument_id", "public_at"),
+    )
+
+
+class AnnouncementCheck(Base):
+    """One company asked about on one night, and whether the SEC answered.
+
+    As ``forward_observations`` is for prices: without it, "no announcement" and
+    "nobody looked" are the same empty result.
+    """
+
+    __tablename__ = "announcement_checks"
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    instrument_id: Mapped[int | None] = mapped_column(BigInteger)
+    sec_cik: Mapped[int | None] = mapped_column(BigInteger)
+    asked_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: ``ok``, ``failed`` or ``unidentified``.
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    new_announcements: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    latest_filing_on: Mapped[dt.date | None] = mapped_column(Date)
+    #: The first day this answer speaks for. Nothing before it was looked at.
+    covers_from: Mapped[dt.date | None] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        UniqueConstraint("symbol", "asked_at", name="uq_announcement_check"),
+        Index("ix_announcement_check_instrument", "instrument_id", "asked_at"),
+    )
+
+
 class JobRun(Base):
     """Execution record for every scheduled job.
 

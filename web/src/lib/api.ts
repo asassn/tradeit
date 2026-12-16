@@ -664,6 +664,55 @@ export const getPaperHolding = (id: number | string) =>
     retirement?: RetirementReading;
   }>(`/paper/securities/${id}`);
 
+/* ---- what companies have told the SEC ------------------------------------ */
+
+/** One 8-K or 6-K, worded by the kinds of event it declares. */
+export interface Announcement {
+  instrument_id: number;
+  /** The kinds of event, the weightiest first. Never empty. */
+  says: string[];
+  /** It corrects or adds to an earlier report. */
+  amends: boolean;
+  form_type: string;
+  items: string | null;
+  public_at: string;
+  /** Only the day is known: filed in the evening, released the next morning. */
+  time_estimated: boolean;
+  url: string;
+}
+
+/** The past week's, for the stocks one portfolio holds or is about to buy. */
+export type BookAnnouncements =
+  | { available: false; note: string }
+  | {
+      available: true;
+      days: number;
+      stocks: number;
+      /** How many of those the SEC answered about on the last run. */
+      answered: number;
+      checked_at: string | null;
+      unchecked: string[];
+      items: (Announcement & { reference: string })[];
+      note: string;
+    };
+
+/** Everything recorded for one stock, newest first. */
+export type StockAnnouncements =
+  | { available: false; note: string }
+  | { available: true; watched: false; watched_stocks: number; items: []; note: string }
+  | {
+      available: true;
+      watched: true;
+      answered: boolean;
+      checked_at: string;
+      covers_from: string | null;
+      items: Announcement[];
+      note: string;
+    };
+
+export const getAnnouncements = (id: number | string) =>
+  get<StockAnnouncements>(`/announcements/${id}`);
+
 /* ---- opportunities: what each horizon's rule saw ------------------------ */
 
 export type OpportunityGroup = "signalled" | "below" | "above" | "not_considered";
@@ -1131,6 +1180,8 @@ export interface PaperBook {
   horizon?: "swing" | "retirement" | null;
   /** How a reader names it ("Retirement yardstick"); null to fall back on the key. */
   title?: string | null;
+  /** Absent from a service older than 2026-12-16. */
+  announcements?: BookAnnouncements;
   /** "strategy", or "yardstick" for a book that exists to be compared with. */
   role?: "strategy" | "yardstick" | null;
   /** What the book does, in two sentences, when the API states it. */

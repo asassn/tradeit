@@ -131,6 +131,10 @@ RESEARCH01_TABLES = frozenset(
         # Added by 0027, as 0024: the paper book's stop history, checked
         # against `StopObservation` column by column.
         "stop_observations",
+        # Added by 0028, as 0021: the forward record's, created by the chain
+        # where they are empty and comparable.
+        "company_announcements",
+        "announcement_checks",
     }
 )
 

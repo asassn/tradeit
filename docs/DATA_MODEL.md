@@ -140,6 +140,8 @@ exists to measure in a vendor's data.
 | `ingestion_runs` | One row per ingestion job: provider, dataset, status, rows written and rejected, code version |
 | `quarantined_rows` | Rows that failed validation, kept verbatim with the reason, stage, file and line |
 | `forward_observations` | One symbol asked about on one session and what came back — **including nothing.** A row with `rows_returned = 0` is the record, not a failure to record: it is what a delisting is made of, written before anyone knew whether the symbol would print again |
+| `company_announcements` | One 8-K or 6-K a watched company filed, form and item numbers verbatim. `public_at` is when anybody could read it and is **the only time a test of news may use**: a filing accepted after 17:30 Eastern is released the next business day, so `accepted_at` is hours too early |
+| `announcement_checks` | One company asked about on one night and whether the SEC answered — what tells "nothing announced" from "nobody looked" |
 
 ```mermaid
 erDiagram

@@ -1,4 +1,4 @@
-"""``tradeit forward ...`` -- read the forward record, compute nothing it owns.
+"""``tradeit forward ...`` -- questions put to the forward record.
 
 A command group rather than one flat command, deliberately. The forward record
 has more questions queued against it than this one -- revisions, session
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
 from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -24,6 +25,11 @@ from pathlib import Path
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from tradeit.forward.announcements import (
+    capture_announcements,
+    fetch_submissions,
+    resolve_watched,
+)
 from tradeit.forward.discontinuity import DISCONTINUITY_RATIO, scan_record
 from tradeit.forward.renames import (
     TickerChange,
@@ -31,7 +37,10 @@ from tradeit.forward.renames import (
     admitted_renames,
     load_changes,
 )
+from tradeit.forward.sessions import market_today
 from tradeit.forward.silence import classify_silences, explained_by_renames, load_index_filings
+from tradeit.storage.session import install_sqlite_busy_timeout
+from tradeit.storage.tables import AnnouncementCheck, CompanyAnnouncement
 
 __all__ = ["add_forward_commands"]
 
@@ -87,6 +96,57 @@ def cmd_discontinuities(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_announcements(args: argparse.Namespace) -> int:
+    """Ask the SEC about every watched company and keep what is new.
+
+    The one command in this group that writes, and the one that leaves this
+    machine: it sends each company's SEC number, and the contact line the SEC
+    asks automated clients for, and nothing else. Approved by the owner
+    2026-12-15.
+    """
+    record, corpus_path = Path(args.record), Path(args.corpus)
+    for what, path in (("record", record), ("corpus", corpus_path)):
+        if not path.exists():
+            # Not created. A mistyped record would start a second one, and the
+            # dashboard would go on reading the first.
+            print(f"no {what} at {path}")
+            return 2
+    symbols: list[str] = []
+    for name in args.universe:
+        found = Path(name).read_text(encoding="utf-8").split(",")
+        symbols += [t.strip().upper() for t in found if t.strip()]
+    symbols = list(dict.fromkeys(symbols))
+
+    corpus_engine = create_engine(_sqlite_url(corpus_path), future=True)
+    with sessionmaker(bind=corpus_engine, future=True)() as corpus:
+        watched = resolve_watched(corpus, symbols, as_of=market_today())
+    if args.dry_run:
+        known = [w for w in watched if w.cik is not None]
+        print(f"would ask the SEC about {len(known)} of {len(watched)} companies")
+        for company in watched:
+            if company.cik is None:
+                print(f"  not asked {company.symbol}: {company.reason}")
+        return 0
+
+    agent = os.environ.get("EDGAR_USER_AGENT", "")
+    if not agent.strip():
+        print("no EDGAR_USER_AGENT, so the SEC is not asked and nothing is recorded")
+        return 2
+    engine = install_sqlite_busy_timeout(create_engine(_sqlite_url(record), future=True))
+    # A record written before 2026-12-16 has neither table.
+    for table in (CompanyAnnouncement.__table__, AnnouncementCheck.__table__):
+        table.create(engine, checkfirst=True)  # type: ignore[attr-defined]
+    with sessionmaker(bind=engine, future=True)() as session:
+        report = capture_announcements(
+            session,
+            watched,
+            fetch=lambda cik: fetch_submissions(cik, user_agent=agent),
+            asked_at=dt.datetime.now(dt.UTC),
+        )
+    print(report.describe())
+    return 0
+
+
 def add_forward_commands(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     forward = sub.add_parser("forward", help="read the forward record")
     inner = forward.add_subparsers(dest="forward_command", required=True)
@@ -136,6 +196,29 @@ def add_forward_commands(sub: argparse._SubParsersAction) -> None:  # type: igno
         ),
     )
     silences.set_defaults(func=cmd_silences)
+
+    announcements = inner.add_parser(
+        "announcements",
+        help="ask the SEC what each watched company has announced, and record it",
+    )
+    announcements.add_argument("--record", default=str(DEFAULT_RECORD), help="the forward record")
+    announcements.add_argument(
+        "--corpus",
+        default=str(DEFAULT_CORPUS),
+        help="read only, and only to resolve a ticker to its SEC registrant",
+    )
+    announcements.add_argument(
+        "--universe",
+        action="append",
+        required=True,
+        help="repeatable: a file of comma-separated tickers (ops/forward_universe*.txt)",
+    )
+    announcements.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="resolve every company and say who would be asked; ask and write nothing",
+    )
+    announcements.set_defaults(func=cmd_announcements)
 
 
 #: Where the EDGAR full-index lives. Named here for the same reason as

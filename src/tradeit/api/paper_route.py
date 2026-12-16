@@ -36,8 +36,9 @@ from typing import Any, NamedTuple
 from sqlalchemy import bindparam, select, text
 from sqlalchemy.orm import Session
 
+from tradeit.api.announcements_route import book_announcements
 from tradeit.api.freshness import due_sessions_after
-from tradeit.core.enums import PositionStatus, Side
+from tradeit.core.enums import OrderSide, PositionStatus, Side
 from tradeit.execution.journal import JournalEntryKind
 from tradeit.forward.discontinuity import find_discontinuities
 from tradeit.forward.identity import TickerAlias
@@ -590,6 +591,9 @@ def _portfolio(
     from tradeit.api.changes_route import session_changes
 
     since_last = session_changes(book, row, corpus=corpus, benchmark=benchmark)
+    opening = (str(OrderSide.BUY), str(OrderSide.SELL_SHORT))
+    waiting = [o for o in orders if o.status in ("new", "partially_filled") and o.side in opening]
+    concerns = {int(p.instrument_id) for p in open_rows} | {int(o.instrument_id) for o in waiting}
     return {
         **base,
         "recorded": True,
@@ -606,6 +610,8 @@ def _portfolio(
         # What differed from the close before: the first thing read each
         # morning (`tradeit.api.changes_route`).
         "since_last_close": since_last,
+        # What the companies it holds, or is about to buy, told the SEC lately.
+        "announcements": book_announcements(forward, {i: label(i) for i in sorted(concerns)}),
         "first_session": str(snapshots[0].session_date),
         "last_session": str(day),
         "sessions_recorded": len(snapshots),

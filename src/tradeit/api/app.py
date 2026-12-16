@@ -57,6 +57,7 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import InstrumentedAttribute, Session, load_only, sessionmaker
 
+from tradeit.api.announcements_route import stock_announcements
 from tradeit.api.ask_route import ask_answer, ask_index
 from tradeit.api.changes_route import session_changes
 from tradeit.api.evidence_route import walkforward_payload
@@ -1580,6 +1581,22 @@ def create_app(
             if corpus is not None:
                 corpus.rollback()
                 corpus.close()
+
+    @app.get("/announcements/{security_id}")
+    def announcements(security_id: int) -> dict[str, Any]:
+        """What one company has told the SEC, as the nightly job recorded it.
+
+        Reads the record and asks nobody: opening a page sends nothing off this
+        machine. A stock the job does not watch says so rather than looking
+        like a company with nothing to announce.
+        """
+        forward = forward_factory() if forward_factory is not None else None
+        try:
+            return stock_announcements(forward, security_id)
+        finally:
+            if forward is not None:
+                forward.rollback()
+                forward.close()
 
     # Mounted LAST, deliberately: a static mount matches greedily, and
     # mounting it before the routes above would have `/runs` serve a 404 from

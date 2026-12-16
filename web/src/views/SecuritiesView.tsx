@@ -5,6 +5,7 @@ import {
   Provenance,
   Unresolved,
 } from "@/components/Absence";
+import { StockNews } from "@/components/Announcements";
 import { Figure, formatFigure } from "@/components/Figure";
 import { Age, sessionsOld } from "@/components/Freshness";
 import {
@@ -156,6 +157,8 @@ export function SecuritiesView() {
       />
 
       <StockContext securityId={securityId} />
+
+      <StockNews securityId={securityId} />
 
       <nav className="tabs" role="tablist">
         {(

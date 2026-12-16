@@ -119,8 +119,10 @@ def _money(value: Any) -> str:
 
 
 def _shares(value: Any) -> str:
+    """The count with its unit: ``15 shares``, ``1 share``."""
     number = Decimal(str(value))
-    return f"{number:,.0f}" if number == number.to_integral_value() else f"{number:,}"
+    count = f"{number:,.0f}" if number == number.to_integral_value() else f"{number:,}"
+    return f"{count} share{'' if number == 1 else 's'}"
 
 
 def _signed_pct(value: float) -> str:
@@ -405,7 +407,7 @@ def session_changes(
         decided_at = _decided_on(order) if order is not None else None
         text = (
             f"{label(int(fill.instrument_id))}: {_DID.get(side, side)} "
-            f"{_shares(fill.quantity)} shares at {_money(fill.price)}"
+            f"{_shares(fill.quantity)} at {_money(fill.price)}"
             + (f", decided at the {_day(decided_at)} close" if decided_at else "")
         )
         why = sale_reasons.get((decided_at, int(fill.instrument_id))) if decided_at else None
@@ -434,7 +436,7 @@ def session_changes(
             _item(
                 "decided",
                 f"{label(int(order.instrument_id))}: {head} "
-                f"{_shares(order.quantity)} shares at the next open"
+                f"{_shares(order.quantity)} at the next open"
                 + (
                     f", stop {_money(order.intended_stop_price)}"
                     if price_exits

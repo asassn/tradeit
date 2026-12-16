@@ -1,0 +1,70 @@
+/* Company news: one announcement a line, its time and its document beneath. */
+
+.news {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.news p {
+  margin: 0;
+}
+
+.news__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.news__says {
+  font: var(--t-body);
+  overflow-wrap: anywhere;
+}
+
+.news__ticker {
+  color: var(--ink);
+  font: var(--t-body-strong);
+  margin-right: var(--s-1);
+}
+
+.news__also,
+.news__when,
+.news__note {
+  color: var(--ink-2);
+  font: var(--t-caption);
+}
+
+.news__when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  margin-top: var(--s-mini);
+}
+
+.news__when a {
+  color: var(--ink);
+}
+
+.news__quiet {
+  color: var(--ink-2);
+  font: var(--t-body);
+}
+
+.news__note {
+  color: var(--ink-3);
+}
+
+.news__more {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+  font: var(--t-body);
+  padding: var(--s-1) 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

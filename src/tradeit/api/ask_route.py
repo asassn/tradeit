@@ -126,8 +126,10 @@ def _money(value: Any) -> str:
 
 
 def _shares(value: Any) -> str:
+    """The count with its unit: ``15 shares``, ``1 share``."""
     number = Decimal(str(value))
-    return f"{number:,.0f}" if number == number.to_integral_value() else f"{number:,}"
+    count = f"{number:,.0f}" if number == number.to_integral_value() else f"{number:,}"
+    return f"{count} share{'' if number == 1 else 's'}"
 
 
 def _count(n: object, noun: str) -> str:
@@ -423,7 +425,7 @@ def _act_sentences(entry: JournalEntry, price_exits: bool = True) -> list[dict[s
         act = "sell short" if short else "buy"
         out = [
             _say(
-                f"The book decided to {act} {_shares(context.get('quantity'))} shares.{words}",
+                f"The book decided to {act} {_shares(context.get('quantity'))}.{words}",
                 source,
             )
         ]
@@ -460,7 +462,7 @@ def _act_sentences(entry: JournalEntry, price_exits: bool = True) -> list[dict[s
         cover = " to cover the short" if short else ""
         return [
             _say(
-                f"The book decided to {act} {_shares(context.get('quantity'))} shares{cover} "
+                f"The book decided to {act} {_shares(context.get('quantity'))}{cover} "
                 f"because {why}.{words}",
                 source,
             )
@@ -484,7 +486,7 @@ def _order_sentence(
     day = _decided_on(order)
     verb = _ORDER_VERB.get(order.side, order.side.replace("_", " "))
     text = (
-        f"It sent an order to {verb} {_shares(order.quantity)} shares"
+        f"It sent an order to {verb} {_shares(order.quantity)}"
         f"{' to cover the short' if order.side == 'buy_to_cover' else ''} at market "
         f"after the {_day(day)} close."
     )

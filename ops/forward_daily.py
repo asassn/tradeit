@@ -454,6 +454,35 @@ def run_paper_session(book: PaperBook = SWING_BOOK) -> None:
         print(f"paper session failed, the capture stands: {exc}", file=sys.stderr, flush=True)
 
 
+def check_announcements() -> None:
+    """Ask the SEC what each watched company announced. **Never gates.**
+
+    Approved by the owner 2026-12-15. Last, after the paper books: it can wait
+    on a slow site for minutes, nothing else tonight reads what it writes, and
+    the books must not wait for it. An announcement missed tonight is in the
+    feed tomorrow with its own time on it, so unlike a price it can be asked
+    for again.
+
+    Never raises and never changes the exit code, like the reports above.
+    """
+    try:
+        src = str(REPO / "src")
+        if src not in sys.path:
+            sys.path.insert(0, src)
+        from tradeit.cli import build_parser
+
+        record, corpus = OUT / "forward.sqlite", REPO / "research01.sqlite"
+        files = [REPO / "ops" / name for _, name in VENDORS if (REPO / "ops" / name).exists()]
+        print("\n--- company announcements (SEC)", flush=True)
+        asked = ["forward", "announcements", "--record", str(record), "--corpus", str(corpus)]
+        for path in files:
+            asked += ["--universe", str(path)]
+        args = build_parser().parse_args(asked)
+        args.func(args)
+    except Exception as exc:
+        print(f"announcements not checked, the capture stands: {exc}", file=sys.stderr, flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     # **`--dry-run` is passed straight through**, so the scheduled job can be
     # proved end to end without spending a vendor's daily allowance. Without
@@ -527,6 +556,7 @@ def main(argv: list[str] | None = None) -> int:
     report_silences()
     if not dry_run:
         run_paper_sessions()
+        check_announcements()
     return worst
 
 

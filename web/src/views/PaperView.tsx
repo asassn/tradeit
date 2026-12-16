@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Caution, Provenance, Unresolved } from "@/components/Absence";
 import { Figure, formatFigure } from "@/components/Figure";
+import { BookNews } from "@/components/Announcements";
 import { ChangeGroups } from "@/components/Changes";
 import { Age } from "@/components/Freshness";
 import {
@@ -409,6 +410,10 @@ function Book({
           <ChangeGroups changes={changes} limit={5} />
         </Card>
       )}
+
+      {/* The yardstick holds the portfolio's own picks, so its news would be
+          the same lines again directly below. */}
+      {book.role !== "yardstick" && <BookNews news={book.announcements} />}
 
       {(book.risk?.limit_breaches.length ?? 0) > 0 && (
         <Caution title="Limits breached at the last close">

@@ -152,6 +152,33 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.tradeit.forward-capt
 
 ---
 
+## "What have the companies announced?"
+
+Since 2026-12-16 the nightly job ends by asking the SEC what each of the 195
+watched companies has reported on Form 8-K (a foreign company uses 6-K), and
+keeps what is new in the forward record. Today shows the past week for the
+stocks a portfolio holds or is about to buy; a stock's page shows everything
+recorded, about a year. **Nothing that trades reads it.**
+
+To ask now, or to see who would be asked without asking:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m tradeit.cli forward announcements \
+  --universe ops/forward_universe.txt --universe ops/forward_universe_eodhd.txt --dry-run
+```
+
+Drop `--dry-run` to ask. It takes about 45 seconds, keeps to half the SEC's
+published request limit, and adds nothing on a second run. It sends each
+company's SEC number and `EDGAR_USER_AGENT`, and nothing else; without that
+variable in the environment it does not ask. The nightly job reads it from
+`.env`; do not `source` that file, whose values are not shell.
+
+**"The SEC lists ACH as ACCH"** in the log is a company that changed its ticker
+or left its exchange. It changes nothing by itself: confirm it in a filing and
+record it as any rename (`docs/research/ticker_changes.json`).
+
+---
+
 ## "What should each portfolio do today?"
 
 The question the system is for, and the screen it opens on:

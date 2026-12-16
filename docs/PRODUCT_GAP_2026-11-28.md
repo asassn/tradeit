@@ -548,3 +548,44 @@ next nightly session. Its stored highs since entry were taken from closes
 before 5 Dec (CSL 420.86 against a bar high of 426.55); the trail engages
 only at 1.5R, above every one of them, so a bar high replaces each before it
 can matter.
+
+## Addendum, 2026-12-16 — company news (promise 6, its first half)
+
+**What it is.** The one promise in the table above with nothing behind it. The
+nightly job now asks the SEC what each of the 195 watched companies has
+reported as a major event, and **Company news** shows it: on Today, the past
+week for the stocks each portfolio holds or is about to buy; on a stock's page,
+everything recorded. Each line names the kind of event, when it became public
+in New York time, and links to the company's own document.
+
+**The words stop where the evidence does.** An 8-K declares item numbers, and
+item 5.02 covers a chief executive leaving, a new director and a pay award
+alike. So the line says "a change among directors or top executives, or in
+their pay" and the document says which. Rejected: summarising the document,
+which needs a reader that can be wrong about what a company said. Nothing is
+coloured, scored or called good or bad, and nothing that trades reads it.
+
+**"Nothing reported" is claimed only when the SEC answered.** A stock it did
+not answer for in two days is named beside the rest, and a stock outside the
+watch list is called not followed rather than quiet.
+
+**When it was public is the point of keeping it.** A filing accepted after
+17:30 Eastern is released the next business day, which 87 of the first 2,235
+were. Those carry the release and are marked as estimated, so a later test
+cannot act on the evening before.
+
+**Found on the way.** The lookup from ticker to SEC number that the silence
+report uses ignores dates, and gives no answer for 45 of the 195 watched stocks
+because their tickers were used by someone else before. This feature resolves
+by date and finds all 195. The silence report still uses the old lookup: it
+fails to "unresolved" rather than to a wrong company, and it is a separate fix.
+The first run also reported that ACH now trades as ACCH.
+
+**What it does not do.** No press, no social media, no sentiment. The SEC's
+feed reaches back about a year here by choice: more would be a history of
+companies that survived, kept beside a record whose value is that it is not.
+
+**Measured on the real books, 2026-12-16.** Swing: CNA and CLX, both leadership
+or pay; CLX was bought on 15 December, six days after it reported. Retirement:
+ALK. Flowserve, sold at its stop on 15 December, reported a leadership change
+on 7 December; that the one caused the other is not something the record says.
