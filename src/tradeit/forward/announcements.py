@@ -333,7 +333,8 @@ class AnnouncementReport:
     new: list[tuple[str, Filed]] = field(default_factory=list)
     failed: list[tuple[str, str]] = field(default_factory=list)
     unidentified: list[tuple[str, str]] = field(default_factory=list)
-    #: The SEC lists other tickers for the company: a rename to look into.
+    #: The SEC lists other tickers for the company: renamed, or off its
+    #: exchange. Only its filings say which, so this is reported and no more.
     relisted: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)
 
     def describe(self) -> str:

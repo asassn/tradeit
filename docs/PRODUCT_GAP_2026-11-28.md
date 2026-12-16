@@ -579,7 +579,12 @@ report uses ignores dates, and gives no answer for 45 of the 195 watched stocks
 because their tickers were used by someone else before. This feature resolves
 by date and finds all 195. The silence report still uses the old lookup: it
 fails to "unresolved" rather than to a wrong company, and it is a separate fix.
-The first run also reported that ACH now trades as ACCH.
+The first run also reported that the SEC lists ACH as ACCH. That is **not a
+rename**: the company's 8-K of 18 November (item 3.01, accession
+0001104659-26-129254) says the NYSE determined to delist it and that it began
+trading on OTCQB as ACCH on 17 November, and a 1-for-30 reverse split followed.
+The record's silence on ACH since 23 November is an exit from the exchange
+observed, as ELME's was, and no rename is recorded for it.
 
 **What it does not do.** No press, no social media, no sentiment. The SEC's
 feed reaches back about a year here by choice: more would be a history of

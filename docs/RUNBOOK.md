@@ -174,8 +174,12 @@ variable in the environment it does not ask. The nightly job reads it from
 `.env`; do not `source` that file, whose values are not shell.
 
 **"The SEC lists ACH as ACCH"** in the log is a company that changed its ticker
-or left its exchange. It changes nothing by itself: confirm it in a filing and
-record it as any rename (`docs/research/ticker_changes.json`).
+*or left its exchange*, and only its filings say which. Read them before doing
+anything. ACH was the second: delisted by the NYSE and trading over the counter
+since 17 November 2026 (8-K, item 3.01). Recording that as a rename would join
+two markets into one price series, which is the ELME break over again
+([`ELME_VENUE_BREAK_2026-11-15.md`](ELME_VENUE_BREAK_2026-11-15.md)). A true
+rename goes in `docs/research/ticker_changes.json`, with the owner's approval.
 
 ---
 

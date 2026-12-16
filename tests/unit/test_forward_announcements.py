@@ -264,7 +264,7 @@ def test_once_the_sec_refuses_this_address_nothing_more_is_sent(record: Session)
 
 
 def test_a_ticker_the_sec_no_longer_lists_is_reported(record: Session) -> None:
-    """Accendra became ACCH on 14 December; the watch list still says ACH."""
+    """Accendra left the NYSE and trades over the counter as ACCH; the list says ACH."""
     report = run(record, lambda _: feed({}, tickers=("ACCH",)), Watched("ACH", 1, 30625))
     assert "the SEC lists ACH as ACCH" in report.describe()
 
