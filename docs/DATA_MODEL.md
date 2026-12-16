@@ -1,6 +1,6 @@
 # Data Model
 
-**74 tables are defined** in `src/tradeit/storage/tables.py` and created by
+**76 tables are defined** in `src/tradeit/storage/tables.py` and created by
 `migrations/versions/` — measured from the ORM metadata, not counted by hand.
 The schema has been applied to PostgreSQL 16 and is verified by
 `tests/integration/test_phase2_schema.py`, which includes a drift check
