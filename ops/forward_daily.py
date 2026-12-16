@@ -52,11 +52,14 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib.util
+import json
 import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
+import traceback
 from pathlib import Path
 from typing import NamedTuple
 
@@ -560,5 +563,175 @@ def main(argv: list[str] | None = None) -> int:
     return worst
 
 
+#: What the last text that was sent covered. Beside the records it describes.
+TEXT_STATE = OUT / "nightly_text.json"
+#: The variable in ``.env`` holding the number or address to text. Absent, no
+#: text is sent. **Never printed**: the log is not the place for it.
+TEXT_TO = "TRADEIT_TEXT_TO"
+#: The oldest the newest copy of the record may be. Taken every night.
+BACKUP_WITHIN = dt.timedelta(hours=26)
+
+#: The recipient and the text arrive as arguments, never spliced into the
+#: script: a company name with a quote in it is data here and cannot be code.
+_SEND = """
+on run {recipient, body}
+  with timeout of 90 seconds
+    tell application "Messages"
+      set service1 to first account whose service type is iMessage and enabled is true
+      send body to participant recipient of service1
+    end tell
+  end timeout
+end run
+"""
+
+
+def send_text(body: str, to: str) -> None:
+    """Hand one message to the Messages app. Raises when it is not accepted.
+
+    **Through the owner's own iMessage, to the owner.** Approved 2026-12-16.
+    Rejected: a notification service, which needs an account, and would put the
+    portfolios in front of a company they have no reason to be in front of.
+
+    ``osascript`` is run directly, with no shell, and opens nothing under
+    ``~/Documents``, so this module's rule about macOS file permissions holds.
+    macOS asked once whether this interpreter may control Messages; a timeout
+    here usually means that answer was withdrawn in System Settings.
+
+    Accepted is not delivered: Messages queues what it cannot send yet, and
+    does not say so here.
+    """
+    subprocess.run(
+        ["/usr/bin/osascript", "-e", _SEND, to, body],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        cwd="/",
+    )
+
+
+def _problems(code: int, crashed: bool) -> list[str]:
+    """What went wrong that the portfolios' own dates do not show."""
+    out = []
+    if crashed:
+        out.append("The nightly run stopped before it finished.")
+    elif code:
+        out.append("The price download did not finish cleanly.")
+    newest = max((p.stat().st_mtime for p in BACKUPS.glob("forward-*.sqlite")), default=None)
+    if newest is None or dt.datetime.now(dt.UTC).timestamp() - newest > (
+        BACKUP_WITHIN.total_seconds()
+    ):
+        out.append("The nightly copy of the price record was not made.")
+    return out
+
+
+def text_owner(code: int = 0, *, crashed: bool = False, send: bool = True) -> None:
+    """Text the owner what the night did. Last of all, and **never gates.**
+
+    ``send=False`` prints it instead and remembers nothing.
+
+    What it covered is written down only after Messages accepts it, so a night
+    whose text failed is told in the next one rather than lost. When the summary
+    itself cannot be made, a text saying so goes out in its place: the night the
+    code breaks is the night a silence would be read as a quiet market.
+    """
+    try:
+        to = os.environ.get(TEXT_TO, "").strip()
+        if send and not to:
+            print(f"\n--- text: no {TEXT_TO} in .env; none sent", flush=True)
+            return
+        covers: dict[str, object] | None = None
+        body: str | None
+        try:
+            body, covers = _summary(_problems(code, crashed))
+        except Exception as exc:
+            print(f"text: no summary: {exc}", file=sys.stderr, flush=True)
+            wrong = _problems(code, crashed)
+            body = "\n".join(
+                [
+                    "TradeIt",
+                    "",
+                    "SOMETHING WENT WRONG",
+                    *wrong,
+                    "Tonight's summary could not be written. Open TradeIt to check.",
+                ]
+            )
+        if body is None:
+            print("\n--- text: nothing new since the last one; none sent", flush=True)
+            return
+        if not send:
+            print(f"\n--- text: would say\n{body}", flush=True)
+            return
+        send_text(body, to)
+        if covers is not None:
+            written = TEXT_STATE.with_suffix(".tmp")
+            written.write_text(json.dumps(covers), encoding="utf-8")
+            written.replace(TEXT_STATE)
+        print("\n--- text: handed to Messages", flush=True)
+    except subprocess.CalledProcessError as exc:
+        # Messages' own words only. The exception's text repeats the whole
+        # command, and the recipient is in it.
+        print(f"text not sent: {str(exc.stderr).strip()}", file=sys.stderr, flush=True)
+    except subprocess.TimeoutExpired:
+        print("text not sent: Messages did not answer", file=sys.stderr, flush=True)
+    except Exception as exc:
+        print(f"text not sent: {type(exc).__name__}", file=sys.stderr, flush=True)
+
+
+def _summary(problems: list[str]) -> tuple[str | None, dict[str, object] | None]:
+    """``(the text or None, what it covers)``, read from the records as they stand."""
+    src = str(REPO / "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from tradeit.api.nightly_text import LastText, nightly_text
+
+    last = LastText()
+    if TEXT_STATE.exists():
+        held = json.loads(TEXT_STATE.read_text(encoding="utf-8"))
+        last = LastText(at=dt.datetime.fromisoformat(held["at"]), sessions=dict(held["sessions"]))
+
+    def reading(path: Path) -> Session:
+        # Read-only, and a missing file raises rather than being created.
+        return Session(create_engine(f"sqlite:///file:{path}?mode=ro&uri=true", future=True))
+
+    paths = [OUT / book.filename for book in PAPER_BOOKS]
+    sessions = [reading(p) for p in (*paths, REPO / "research01.sqlite", OUT / "forward.sqlite")]
+    try:
+        *books, corpus, forward = sessions
+        text = nightly_text(books, corpus=corpus, forward=forward, last=last, problems=problems)
+    finally:
+        for session in sessions:
+            session.close()
+    if text is None:
+        return None, None
+    assert text.covers.at is not None
+    return text.body, {"at": text.covers.at.isoformat(), "sessions": text.covers.sessions}
+
+
+def run(argv: list[str] | None = None) -> int:
+    """The night, then the text about it -- whatever became of the night.
+
+    Outside `main` so that a crash in `main` is something this can still report,
+    and so that nothing which calls `main` to test the capture sends a message.
+    ``--text-only`` sends what the records already hold without capturing
+    anything; with ``--dry-run`` the text is printed and not sent.
+    """
+    asked = argv if argv is not None else sys.argv[1:]
+    code, crashed = 0, False
+    if "--text-only" not in asked:
+        try:
+            code = main(asked)
+        except (Exception, SystemExit):
+            traceback.print_exc()
+            code, crashed = 1, True
+    # `main` loads this too, unless it died first. Names already set are kept.
+    load_env(REPO / ".env")
+    text_owner(code, crashed=crashed, send="--dry-run" not in asked)
+    return code
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run())

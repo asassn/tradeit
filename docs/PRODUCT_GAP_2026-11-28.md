@@ -604,3 +604,26 @@ record began) and agrees with every answer the old one gave. It settled one open
 line: NWE, whose last price is 20 November, had read "unresolved", and is an exit
 (Form 25-NSE filed 2026-11-13, Form 15-12G filed 2026-11-16). When the report
 still cannot name a company it now says why.
+
+## Addendum, later 2026-12-16 — a text after the nightly run
+
+**What it is.** Every screen waits to be opened. The nightly job now ends by
+texting the owner a few lines through their own iMessage: how each portfolio
+moved beside holding every stock it picks from, what it bought and sold and why,
+what is planned for the next open, and what the companies it holds have
+announced. A failure goes first, and is judged by the result (a portfolio the
+night did not bring up to date) rather than by which step complained, because
+the steps swallow their own errors on purpose.
+
+**It computes nothing of its own.** Every figure is the Today payload's and
+every trade *Since the last close*'s, so the text and the screens cannot
+disagree. It covers everything since the last text that was sent, so a night
+missed is told in the next one; a weekend with nothing new sends nothing.
+
+**Rejected: a notification service.** It needs an account, and would show the
+portfolios to a company with no reason to see them. The text goes through
+Apple's iMessage to the owner and to nobody else.
+
+**What it cannot say.** A machine that is off sends nothing, so an evening after
+a trading day with no text is itself the warning. And Messages accepting a text
+is not the phone receiving it; the job can see only the first.

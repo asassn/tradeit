@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from tradeit.api import create_app
 from tradeit.api.changes_route import STOPS_NOT_RECORDED, session_changes
+from tradeit.api.nightly_text import LastText, nightly_text
 from tradeit.core.enums import TradingMode
 from tradeit.execution.journal import JournalEntryKind, record_entry
 from tradeit.observability.portfolio_record import record_portfolio
@@ -296,3 +297,26 @@ def test_without_a_paper_book_it_is_501_by_name(tmp_path: Path) -> None:
     client = TestClient(create_app(f"sqlite:///{record}", None, None, None, None))
     response = client.get("/paper/changes")
     assert response.status_code == 501 and "no paper book" in response.json()["detail"]
+
+
+def test_the_nightly_text_tells_the_trades_of_every_close_it_missed(book_path: Path) -> None:
+    """Told last at D1, so D3's trades are told along with the move since D1.
+
+    Mutant: read the last close's payload only. The move would then be D3's.
+    """
+    engine = create_engine(f"sqlite:///{book_path}", future=True)
+    with sessionmaker(bind=engine, future=True)() as book:
+        text = nightly_text(
+            [book],
+            corpus=None,
+            forward=None,
+            last=LastText(sessions={"swing-paper": str(D1)}),
+            now=dt.datetime(2026, 12, 3, 3, 15, tzinfo=dt.UTC),
+        )
+    assert text is not None
+    assert "Swing portfolio: down 0.5% over 2 trading days, to $99,500." in text.body
+    assert "Bought #2." in text.body
+    assert "Sold #20 at $90.00: its stop loss was hit." in text.body
+    assert "At the next open: sells #21." in text.body
+    assert "WRONG" not in text.body
+    assert text.covers.sessions == {"swing-paper": str(D3)}

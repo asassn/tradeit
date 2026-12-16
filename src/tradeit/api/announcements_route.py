@@ -106,6 +106,7 @@ def _row(row: CompanyAnnouncement) -> dict[str, Any]:
         "form_type": row.form_type,
         "items": row.items,
         "public_at": row.public_at.isoformat(),
+        "first_seen_at": row.first_seen_at.isoformat(),
         # True when only the day is known: an evening filing, released next day.
         "time_estimated": row.public_at_source != str(KnowledgeTimeSource.REPORTED),
         "url": _link(row),

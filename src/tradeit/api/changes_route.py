@@ -422,6 +422,16 @@ def session_changes(
                 f"fill {fill.id}" + (f", order {order.id}" if order is not None else ""),
                 int(fill.instrument_id),
             )
+            # The same facts unworded, for the nightly text
+            # (`tradeit.api.nightly_text`), which has no room for the sentence.
+            | {
+                "trade": {
+                    "reference": label(int(fill.instrument_id)),
+                    "side": side,
+                    "price": float(fill.price),
+                    "why": why,
+                }
+            }
         )
 
     # ---- decided

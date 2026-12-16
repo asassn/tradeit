@@ -183,6 +183,36 @@ rename goes in `docs/research/ticker_changes.json`, with the owner's approval.
 
 ---
 
+## "Why did I get a text, or not get one?"
+
+Since 2026-12-16 the nightly job ends by texting the owner what it did, through
+the Messages app on this Mac. It goes to the number or address in
+`TRADEIT_TEXT_TO` in `.env`; **remove that line to stop the texts.**
+
+| | |
+|---|---|
+| A text, most trading nights | how each portfolio moved, its trades, news from companies it holds |
+| A text starting SOMETHING WENT WRONG | the job ran and part of it failed; the log says which |
+| No text, weekend or holiday | normal: nothing has happened since the last one |
+| **No text after a trading day** | the Mac was off or asleep, or Messages refused; read the log |
+
+To see what it would say, sending nothing:
+
+```bash
+.venv/bin/python ops/forward_daily.py --text-only --dry-run
+```
+
+Without `--dry-run` it sends. What was told last is in
+`~/Documents/TradeItData/out/nightly_text.json`, written only once Messages has
+accepted a text, so a night that could not be told is told in the next one.
+
+"text not sent: Messages did not answer" in the log usually means the job's
+permission is gone: System Settings, Privacy & Security, Automation, Python,
+Messages. The permission belongs to that Python, so a command run from a terminal
+asks for its own and proves nothing about the job's.
+
+---
+
 ## "What should each portfolio do today?"
 
 The question the system is for, and the screen it opens on:
