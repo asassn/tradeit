@@ -1,0 +1,47 @@
+.sent {
+  border-top: 1px solid var(--line-strong);
+  margin-bottom: var(--s-6);
+  max-width: 640px;
+}
+
+.sent article {
+  border-bottom: 1px solid var(--line);
+  padding: var(--s-5) 0;
+  /* Clears the top bar, which stays in view on a phone and would cover the
+     heading of the one that was tapped. */
+  scroll-margin-top: 64px;
+}
+
+.sent h2 {
+  font: 400 20px/26px var(--font-serif);
+  margin: 0;
+}
+
+.sent p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sent .sent__at {
+  color: var(--ink-2);
+}
+
+.sent__block {
+  display: grid;
+  gap: var(--s-1);
+  margin-top: var(--s-4);
+}
+
+.sent__block p {
+  color: var(--ink-2);
+}
+
+.sent__block .sent__lead {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sent__missing {
+  color: var(--ink-2);
+  margin: 0 0 var(--s-5);
+}

@@ -1279,6 +1279,17 @@ export const getPaper = () => get<PaperPayload>("/paper");
 export const getNotifications = () =>
   get<{ public_key: string; devices: number }>("/notifications");
 
+export interface SentNotification {
+  id: string;
+  at: string;
+  title: string;
+  /** Blocks separated by a blank line, as the phone was sent them. */
+  body: string;
+}
+
+export const getSentNotifications = () =>
+  get<{ items: SentNotification[]; total: number }>("/notifications/sent");
+
 /** Remembers this browser and sends it a first notification; fails if that is refused. */
 export const notificationsOn = (subscription: PushSubscriptionJSON) =>
   post<{ on: boolean }>("/notifications/on", subscription);

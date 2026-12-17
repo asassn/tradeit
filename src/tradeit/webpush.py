@@ -40,6 +40,7 @@ __all__ = [
     "MAX_DEVICES",
     "Delivery",
     "PhoneBook",
+    "SentLog",
     "Subscription",
     "encrypt",
     "notify",
@@ -220,6 +221,36 @@ class PhoneBook:
             self._write({**held, "devices": kept})
 
 
+class SentLog:
+    """Every nightly notification sent, in full, for the page a tap opens.
+
+    A phone shows the first few lines and forgets them once tapped, so the whole
+    text has to be somewhere. One JSON line each, beside the file of browsers.
+    **What was sent, kept as sent**: rebuilding one from tonight's records would
+    show a figure the notification never said.
+    """
+
+    def __init__(self, phones: Path) -> None:
+        self.path = phones.with_name("nightly_notifications_sent.jsonl")
+
+    def add(self, title: str, body: str, at: dt.datetime) -> None:
+        line = {"id": sent_id(at), "at": at.isoformat(), "title": title, "body": body}
+        with self.path.open("a", encoding="utf-8") as out:
+            out.write(json.dumps(line, ensure_ascii=False) + "\n")
+
+    def newest(self, most: int) -> tuple[list[dict[str, str]], int]:
+        """``(the newest first, how many there are in all)``."""
+        if not self.path.exists():
+            return [], 0
+        lines = self.path.read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in reversed(lines[-most:])], len(lines)
+
+
+def sent_id(at: dt.datetime) -> str:
+    """What a notification and its page agree to call one: the second it was sent."""
+    return at.astimezone(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
 @dataclass(frozen=True, slots=True)
 class Delivery:
     """How many push services accepted it. Accepted is not seen."""
@@ -262,17 +293,21 @@ def notify(
     body: str,
     *,
     only: Subscription | None = None,
+    opens: str | None = None,
     post: Callable[[str, bytes, dict[str, str]], int] = _post,
     now: dt.datetime | None = None,
 ) -> Delivery:
     """Send one notification to every browser that asked, or to ``only`` one.
+
+    ``opens`` is the `sent_id` a tap should show in full.
 
     A browser whose push service says it is gone (404 or 410: permission
     withdrawn, or the browser removed) is dropped. Any other refusal is kept and
     reported, because it may be ours.
     """
     moment = now or dt.datetime.now(dt.UTC)
-    message = json.dumps({"title": title, "body": _fitted(body)}, ensure_ascii=False).encode()
+    said = {"title": title, "body": _fitted(body)} | ({"opens": opens} if opens else {})
+    message = json.dumps(said, ensure_ascii=False).encode()
     key = book.key()
     accepted = gone = 0
     failed: list[str] = []

@@ -67,6 +67,11 @@ export const NAV: NavGroup[] = [
     label: "System",
     collapsible: true,
     items: [
+      {
+        label: "Notifications",
+        to: "/notifications",
+        hint: "Each night's summary, in full",
+      },
       // **Five, from seven, on 2026-12-15.** "Strategy runs" and
       // "Walk-forward" were two halves of one question (how did it do on past
       // prices?), and "Decisions" and "Horizons" were one record read by day

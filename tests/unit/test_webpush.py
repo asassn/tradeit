@@ -6,6 +6,7 @@ No test here reaches a network: ``post`` is always replaced.
 from __future__ import annotations
 
 import base64
+import datetime as dt
 import json
 import stat
 from pathlib import Path
@@ -22,7 +23,7 @@ from sqlalchemy import create_engine
 import tradeit.api.app as app_module
 from tradeit import webpush
 from tradeit.storage.tables import Base
-from tradeit.webpush import MAX_DEVICES, PhoneBook, Subscription, encrypt, notify
+from tradeit.webpush import MAX_DEVICES, PhoneBook, SentLog, Subscription, encrypt, notify, sent_id
 
 SECRET = "the-address-part-nobody-may-see"
 
@@ -279,3 +280,33 @@ def test_a_copy_without_it_says_so_and_writes_nothing(tmp_path: Path, service: S
     client = _client(tmp_path, None)
     assert client.get("/notifications").status_code == 501
     assert client.post("/notifications/on", json=Phone().body).status_code == 501
+
+
+def test_the_page_a_tap_opens_has_the_whole_text_that_was_sent(tmp_path: Path) -> None:
+    """The phone was sent a shortened one; the page must not be."""
+    at = dt.datetime(2026, 12, 17, 3, 15, 9, tzinfo=dt.UTC)
+    path, phone, push = tmp_path / "phones.json", Phone(), Service()
+    PhoneBook(path).add(phone.subscription)
+    long = "\n".join(["Swing portfolio: flat."] + ["news " * 18] * 60)
+    notify(PhoneBook(path), "TradeIt", long, opens=sent_id(at), post=push)
+    SentLog(path).add("Older", "x", at - dt.timedelta(days=1))
+    SentLog(path).add("TradeIt", long, at)
+
+    opened = phone.read(push.got[0][1])
+    assert len(opened["body"]) < len(long)
+    got = _client(tmp_path, path).get("/notifications/sent").json()
+    assert got["total"] == 2
+    assert got["items"][0] == {
+        "id": opened["opens"],
+        "at": at.isoformat(),
+        "title": "TradeIt",
+        "body": long,
+    }
+    assert got["items"][1]["title"] == "Older"
+    assert SentLog(path).newest(1)[0] == got["items"][:1]
+
+
+def test_with_none_sent_the_page_is_empty_and_without_setup_it_says_so(tmp_path: Path) -> None:
+    client = _client(tmp_path, tmp_path / "phones.json")
+    assert client.get("/notifications/sent").json() == {"items": [], "total": 0}
+    assert _client(tmp_path, None).get("/notifications/sent").status_code == 501

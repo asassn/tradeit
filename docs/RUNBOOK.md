@@ -187,7 +187,8 @@ rename goes in `docs/research/ticker_changes.json`, with the owner's approval.
 
 Since 2026-12-16 the nightly job ends by notifying the owner's phone
 ([ADR-0043](adr/0043-the-phone-is-notified-by-tradeit-itself.md)). Turn it on or
-off **on the phone**: TradeIt, System, "Nightly notification". It needs the
+off **on the phone**: TradeIt, System, Notifications. Every one sent is there in
+full, and tapping one opens it there. It needs the
 `https` address below. Turning it on sends one at once.
 
 | | |

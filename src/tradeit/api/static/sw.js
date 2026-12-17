@@ -21,6 +21,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(said.title || "TradeIt", {
       body: said.body || "Open TradeIt to see last night's run.",
+      data: { opens: said.opens },
       // No tag: two nights unread are two notifications, not the second
       // quietly replacing the first.
     }),
@@ -29,9 +30,13 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  // The whole text is on the Notifications page: the phone shows part of it, and
+  // forgets it here. Until 2026-12-16 this opened Today, where it was not.
+  const one = event.notification.data?.opens;
+  const at = one ? `/${encodeURIComponent(one)}` : "";
   // A fresh address each time, so a page left open since yesterday is loaded
   // again: changing only the part after the # would leave it showing yesterday.
-  const home = new URL(`./?at=${Date.now()}#/today`, self.registration.scope).href;
+  const home = new URL(`./?at=${Date.now()}#/notifications${at}`, self.registration.scope).href;
   event.waitUntil(
     (async () => {
       const [page] = await self.clients.matchAll({ type: "window" });

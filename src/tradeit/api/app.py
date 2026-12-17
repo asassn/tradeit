@@ -102,7 +102,7 @@ from tradeit.storage.tables import (
     SymbolMapping,
 )
 from tradeit.strategy.store import DEFAULT_ROOT as DEFAULT_STRATEGIES
-from tradeit.webpush import PhoneBook, notify, valid_subscription
+from tradeit.webpush import PhoneBook, SentLog, notify, valid_subscription
 
 __all__ = ["STATIC_ROOT", "create_app"]
 
@@ -1630,6 +1630,12 @@ def create_app(
         """The key a browser needs to agree to be told, and how many have."""
         phones = _phones(request)
         return {"public_key": phones.public_key(), "devices": len(phones.devices())}
+
+    @app.get("/notifications/sent")
+    def notifications_sent(request: Request) -> dict[str, Any]:
+        """The nightly notifications in full, newest first, as they were sent."""
+        items, total = SentLog(_phones(request).path).newest(60)
+        return {"items": items, "total": total}
 
     @app.post("/notifications/on")
     def notifications_on(

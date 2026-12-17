@@ -582,9 +582,13 @@ def send_notification(title: str, body: str) -> int:
     the summary's own code is broken can still say that it is.
     """
     _importable()
-    from tradeit.webpush import PhoneBook, notify
+    from tradeit.webpush import PhoneBook, SentLog, notify, sent_id
 
-    sent = notify(PhoneBook(PHONES), title, body)
+    at = dt.datetime.now(dt.UTC)
+    sent = notify(PhoneBook(PHONES), title, body, opens=sent_id(at), now=at)
+    if sent.accepted:
+        # The whole text, for the page a tap opens: the phone shows part of it.
+        SentLog(PHONES).add(title, body, at)
     if sent.gone:
         print(f"notification: {sent.gone} browser(s) withdrew; forgotten", flush=True)
     if sent.failed:

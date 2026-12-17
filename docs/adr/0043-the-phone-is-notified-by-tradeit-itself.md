@@ -18,7 +18,7 @@ The nightly run sends a **web push** notification to each browser that asked.
 
 1. **Encrypted to the phone** (RFC 8291) and signed with a key made on this Mac
    (RFC 8292). The push service sees a size and a time, never a ticker or figure.
-2. **Turned on from the phone**, on the System screen. The switch sends a
+2. **Turned on from the phone**, on the Notifications screen. The switch sends a
    notification at once and reports "on" only if it was accepted.
 3. **The view-only copy gains one write**: which browsers to notify. ADR-0041
    reserved writing to somebody at this machine, for strategy drafts; that rule
@@ -30,6 +30,10 @@ The nightly run sends a **web push** notification to each browser that asked.
 5. **The phone's copy is served over `https`**, which browsers require. This
    reverses the runbook's choice of plain `http`, for the reason it gave against
    `https`: the Mac's name is now in a public list. The page is not.
+
+6. **Every one sent is kept in full** and a tap opens it, on the Notifications
+   screen. A phone shows the first lines and forgets them once tapped; opening
+   Today, as it did for its first hour, left the rest nowhere to be read.
 
 ## Rejected
 

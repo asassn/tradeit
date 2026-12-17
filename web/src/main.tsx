@@ -5,6 +5,7 @@ import { Shell } from "@/app/Shell";
 import { DecisionsView } from "@/views/DecisionsView";
 import { PaperView } from "@/views/PaperView";
 import { PlanView } from "@/views/PlanView";
+import { NotificationsView } from "@/views/NotificationsView";
 import { CaptureHealthView } from "@/views/CaptureHealthView";
 import { RoadmapView } from "@/views/RoadmapView";
 import { AskView } from "@/views/AskView";
@@ -15,6 +16,7 @@ import { StrategyEditView } from "@/views/StrategyEditView";
 import { BacktestsView } from "@/views/BacktestsView";
 import { SystemView } from "@/views/SystemView";
 import { SecuritiesView } from "@/views/SecuritiesView";
+import { refreshWorker } from "@/lib/worker";
 import "@/tokens/tokens.css";
 import "@/tokens/base.css";
 
@@ -54,6 +56,8 @@ const router = createHashRouter([
       { path: "evidence/walkforward", element: <Navigate to="/system/backtests" replace /> },
       { path: "evidence/horizons", element: <Navigate to="/decisions?by=stock" replace /> },
       { path: "decisions", element: <DecisionsView /> },
+      { path: "notifications", element: <NotificationsView /> },
+      { path: "notifications/:sentId", element: <NotificationsView /> },
       { path: "system/capture", element: <CaptureHealthView /> },
       { path: "not-yet", element: <RoadmapView /> },
       { path: "*", element: <Navigate to="/today" replace /> },
@@ -66,3 +70,5 @@ createRoot(document.getElementById("root")!).render(
     <RouterProvider router={router} />
   </StrictMode>,
 );
+
+void refreshWorker();

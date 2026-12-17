@@ -302,3 +302,30 @@ def test_with_no_phone_to_tell_nothing_is_attempted(daily: ModuleType) -> None:
 def test_a_missing_backup_is_a_problem(daily: ModuleType) -> None:
     (daily.BACKUPS / "forward-now.sqlite").unlink()
     assert daily._problems(0, False) == ["The nightly copy of the price record was not made."]
+
+
+def test_one_is_kept_for_its_page_only_once_a_phone_accepts_it(
+    daily: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mutant: keep it before sending. Caught: the page would list one nobody got."""
+    from tradeit import webpush
+
+    spec = importlib.util.spec_from_file_location("forward_daily_fresh", daily.__file__)
+    assert spec is not None and spec.loader is not None
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+    fresh.PHONES = daily.PHONES
+    opened: list[str | None] = []
+    accepted = 0
+
+    def told(*_: object, opens: str | None = None, **__: object) -> webpush.Delivery:
+        opened.append(opens)
+        return webpush.Delivery(accepted, 0, ())
+
+    monkeypatch.setattr(webpush, "notify", told)
+    fresh.send_notification("TradeIt", "hello")
+    assert webpush.SentLog(daily.PHONES).newest(9) == ([], 0)
+    accepted = 1
+    fresh.send_notification("TradeIt", "hello")
+    kept, _ = webpush.SentLog(daily.PHONES).newest(9)
+    assert [(k["id"], k["body"]) for k in kept] == [(opened[-1], "hello")]

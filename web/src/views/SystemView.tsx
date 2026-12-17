@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { PhoneNotifications } from "@/components/PhoneNotifications";
 import { PageHeader } from "@/components/Primitives";
 import { NAV } from "@/app/nav";
 import "./SystemView.css";
@@ -18,7 +17,6 @@ export function SystemView() {
         title="System"
         subtitle="For checking how TradeIt works, rather than for using it day to day."
       />
-      <PhoneNotifications />
       <ul className="system">
         {(system?.items ?? []).map((item) => (
           <li key={item.to}>
