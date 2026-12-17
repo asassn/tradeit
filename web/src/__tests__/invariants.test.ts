@@ -22,15 +22,21 @@ function sources(dir: string): string[] {
 
 const FILES = sources(SRC).filter((f) => !f.includes("__tests__"));
 
-describe("the read side cannot write, except a strategy draft", () => {
+describe("the read side cannot write, except a draft and who to notify", () => {
   // "A dashboard that can place an order is a trading system with a chart
   // attached." Until 2026-12-04 this asserted no mutating request at all.
   // ADR-0041 decision 5 made exactly one exception: the strategy builder saves
   // draft definition files (and checks one without saving). The invariant
   // underneath is unchanged -- nothing here can place an order or touch what
   // trades -- so the test now pins the exception to those two paths, in one
-  // file, rather than dropping the rule.
-  const WRITES = ["/strategies/check", "/strategies/drafts"];
+  // file, rather than dropping the rule. ADR-0043 added the nightly
+  // notification's switch, which stores a browser's address and nothing else.
+  const WRITES = [
+    "/strategies/check",
+    "/strategies/drafts",
+    "/notifications/on",
+    "/notifications/off",
+  ];
 
   it("makes mutating requests only from the API client", () => {
     const offenders: string[] = [];
@@ -48,7 +54,7 @@ describe("the read side cannot write, except a strategy draft", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("sends a write to the strategy builder's two paths and nowhere else", () => {
+  it("sends a write to the four decided paths and nowhere else", () => {
     const api = readFileSync(join(SRC, "lib", "api.ts"), "utf8");
     expect(api.match(/method:\s*["'`](POST|PUT|PATCH|DELETE)/gi)).toHaveLength(1);
     const targets = [...api.matchAll(/\bpost<[^>]*>\(\s*["'`]([^"'`]+)/g)].map((m) => m[1]);

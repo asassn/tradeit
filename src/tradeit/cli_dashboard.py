@@ -186,6 +186,13 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             store = None
+    notifications: Path | None = None
+    if args.notifications is not None:
+        notifications = Path(args.notifications).expanduser().resolve()
+        # The file is made by the first browser that asks; its folder is not.
+        if not notifications.parent.is_dir():
+            print(f"no folder at {notifications.parent}", file=sys.stderr)
+            return 2
     app = (
         create_app(
             dsn,
@@ -195,6 +202,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
             paper_dsn,
             more_paper_dsns=more_paper,
             walkforward_dsn=walkforward_dsn,
+            notifications=notifications,
         )
         if store is None
         else create_app(
@@ -207,6 +215,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
             strategies_writable=True,
             more_paper_dsns=more_paper,
             walkforward_dsn=walkforward_dsn,
+            notifications=notifications,
         )
     )
     print(f"reading  : {dsn}")
@@ -295,6 +304,15 @@ def add_dashboard_commands(sub: argparse._SubParsersAction) -> None:  # type: ig
             "(the repository's strategies/). Without it the store is shown read-only. "
             "Ignored, with a warning, unless bound to loopback. Drafts are files; "
             "nothing is committed"
+        ),
+    )
+    parser.add_argument(
+        "--notifications",
+        default=None,
+        help=(
+            "optional: the file remembering which browsers asked for the nightly "
+            "notification (TradeItData/out/phone_notifications.json). Created when the "
+            "first one does. Only the phone's copy needs it"
         ),
     )
     parser.add_argument("--host", default=LOOPBACK, help="interface to bind (default: loopback)")

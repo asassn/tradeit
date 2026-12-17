@@ -27,7 +27,7 @@ async function get<T>(path: string): Promise<T> {
   return request<T>(path);
 }
 
-/** A write. Only the strategy builder's drafts use it (ADR-0041 decision 5). */
+/** A write: strategy drafts (ADR-0041) and the nightly notification (ADR-0043), only. */
 async function post<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, {
     method: "POST",
@@ -1273,3 +1273,15 @@ export interface PaperPayload {
 }
 
 export const getPaper = () => get<PaperPayload>("/paper");
+
+/* ---- the nightly notification ------------------------------------------ */
+
+export const getNotifications = () =>
+  get<{ public_key: string; devices: number }>("/notifications");
+
+/** Remembers this browser and sends it a first notification; fails if that is refused. */
+export const notificationsOn = (subscription: PushSubscriptionJSON) =>
+  post<{ on: boolean }>("/notifications/on", subscription);
+
+export const notificationsOff = (endpoint: string) =>
+  post<{ on: boolean }>("/notifications/off", { endpoint });

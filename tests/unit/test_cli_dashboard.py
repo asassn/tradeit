@@ -39,6 +39,7 @@ def _args(**overrides: object) -> argparse.Namespace:
         "walkforward": None,
         # The builder's store. None, the real default, shows it read-only.
         "strategies": None,
+        "notifications": None,
         "host": LOOPBACK,
         "port": 8000,
         "log_level": "info",

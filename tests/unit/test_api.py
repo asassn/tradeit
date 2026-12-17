@@ -285,7 +285,7 @@ def test_a_truncated_page_reports_the_total(record: str) -> None:
     assert body["total"] == 3, "the page's length was reported as the run's total"
 
 
-def test_the_service_writes_nothing_but_strategy_drafts() -> None:
+def test_the_service_writes_nothing_but_drafts_and_who_to_notify() -> None:
     """No trading authority. A dashboard that can place an order is a trading
     system with a chart attached.
 
@@ -295,6 +295,7 @@ def test_the_service_writes_nothing_but_strategy_drafts() -> None:
     off the decision path). The invariant underneath is unchanged -- nothing
     here can place an order or touch what trades -- so every non-GET route is
     listed by path, and a new one fails until an ADR decides otherwise.
+    ADR-0043 added the two that store or forget a browser to notify.
     """
     import tempfile
     from pathlib import Path
@@ -309,7 +310,12 @@ def test_the_service_writes_nothing_but_strategy_drafts() -> None:
         for method in getattr(route, "methods", set())
         if method not in {"GET", "HEAD"}
     )
-    assert writes == [("POST", "/strategies/check"), ("POST", "/strategies/drafts")], writes
+    assert writes == [
+        ("POST", "/notifications/off"),
+        ("POST", "/notifications/on"),
+        ("POST", "/strategies/check"),
+        ("POST", "/strategies/drafts"),
+    ], writes
 
 
 def test_the_session_is_rolled_back_so_a_route_could_not_persist(record: str) -> None:

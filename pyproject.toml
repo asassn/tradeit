@@ -29,6 +29,9 @@ api = [
     # differed from the last green run in this one package and nothing else.
     # Lift the cap when a fastapi release calls the new signature.
     "opentelemetry-api<1.46",
+    # Encrypts the nightly notification (`tradeit.webpush`). Uncapped, but
+    # know that 48 is the last release with a wheel for this Intel Mac.
+    "cryptography>=44",
 ]
 dev = [
     "pytest>=8.0",

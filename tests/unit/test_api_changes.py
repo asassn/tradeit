@@ -318,5 +318,5 @@ def test_the_nightly_text_tells_the_trades_of_every_close_it_missed(book_path: P
     assert "Bought #2." in text.body
     assert "Sold #20 at $90.00: its stop loss was hit." in text.body
     assert "At the next open: sells #21." in text.body
-    assert "WRONG" not in text.body
+    assert text.title == f"TradeIt, {D3:%a} {D3.day} {D3:%b} close"
     assert text.covers.sessions == {"swing-paper": str(D3)}

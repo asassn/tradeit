@@ -1,7 +1,7 @@
 """The nightly text: what it says, when it stays quiet, and what it cannot break.
 
-Nothing here can message anybody: every test of the job replaces `send_text` or
-`subprocess.run`.
+Nothing here can message anybody: every test of the job replaces
+`send_notification`. Sending itself is `test_webpush.py`.
 """
 
 from __future__ import annotations
@@ -9,8 +9,6 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import json
-import os
-import subprocess
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -64,7 +62,7 @@ def said(*portfolios: dict[str, Any], **over: Any) -> str:
         **over,
     )
     assert text is not None
-    return text.body
+    return f"{text.title}\n\n{text.body}"
 
 
 # --- what it says ------------------------------------------------------------
@@ -158,9 +156,9 @@ def test_a_portfolio_left_behind_is_reported_the_same_night_and_first() -> None:
     with that wait, the failure would be told a day late.
     """
     body = said(portfolio(days=DAYS[:2], equity=100_000.0))
-    wrong = body.index("SOMETHING WENT WRONG")
+    assert body.startswith("Something went wrong with TradeIt\n\nSwing portfolio was not updated")
     assert "Swing portfolio was not updated: it is 1 trading day behind, at Mon 14 Dec." in body
-    assert "to $100,000" not in body[wrong:], "an old close must not be told again as tonight's"
+    assert "to $100,000" not in body, "an old close must not be told again as tonight's"
 
 
 def test_a_run_before_the_close_does_not_call_today_missing() -> None:
@@ -172,7 +170,9 @@ def test_a_run_before_the_close_does_not_call_today_missing() -> None:
 def test_a_problem_is_told_even_when_nothing_else_is_new() -> None:
     told = LastText(at=NOW, sessions={"swing": DAYS[-1]})
     body = said(portfolio(), last=told, problems=["The price download did not finish cleanly."])
-    assert "SOMETHING WENT WRONG\nThe price download did not finish cleanly." in body
+    assert body == (
+        "Something went wrong with TradeIt\n\nThe price download did not finish cleanly."
+    )
 
 
 def test_companies_the_sec_did_not_answer_for_are_a_problem() -> None:
@@ -184,136 +184,121 @@ def test_companies_the_sec_did_not_answer_for_are_a_problem() -> None:
 
 
 @pytest.fixture
-def daily(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def daily(tmp_path: Path) -> ModuleType:
     path = Path(__file__).resolve().parents[2] / "ops" / "forward_daily.py"
-    spec = importlib.util.spec_from_file_location("forward_daily_text_under_test", path)
+    spec = importlib.util.spec_from_file_location("forward_daily_notify_under_test", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.REPO = tmp_path  # no .env here, so no real recipient can be loaded
     module.BACKUPS = tmp_path
-    module.TEXT_STATE = tmp_path / "nightly_text.json"
+    module.NOTIFIED = tmp_path / "nightly_notification.json"
+    module.PHONES = tmp_path / "phones.json"
+    module.PHONES.write_text("{}")
     (tmp_path / "forward-now.sqlite").write_bytes(b"")
-    monkeypatch.setitem(os.environ, module.TEXT_TO, "owner@example.com")
 
-    def never(*_: object, **__: object) -> None:
-        raise AssertionError("a test tried to run a program")
+    def never(*_: object) -> int:
+        raise AssertionError("a test tried to send a notification")
 
-    monkeypatch.setattr(module.subprocess, "run", never)
+    module.send_notification = never
     return module
 
 
-def _sends(daily: ModuleType, summary: Any) -> list[str]:
-    sent: list[str] = []
-    daily.send_text = lambda body, to: sent.append(body)
+def _sends(daily: ModuleType, summary: Any, accepted: int = 1) -> list[tuple[str, str]]:
+    sent: list[tuple[str, str]] = []
+
+    def send(title: str, body: str) -> int:
+        sent.append((title, body))
+        return accepted
+
+    daily.send_notification = send
     daily._summary = summary
     return sent
 
 
 COVERS = {"at": NOW.isoformat(), "sessions": {"swing": "2026-12-15"}}
+HELLO = (("TradeIt", "hello"), COVERS)
 
 
-def test_what_was_told_is_remembered_only_once_it_is_sent(daily: ModuleType) -> None:
+def test_what_was_told_is_remembered_only_once_a_phone_accepts_it(daily: ModuleType) -> None:
     """Mutant: write the state before sending. Caught: the night would be lost."""
+    _sends(daily, lambda problems: HELLO, accepted=0)
+    daily.notify_owner()
+    assert not daily.NOTIFIED.exists()
 
-    def refuse(body: str, to: str) -> None:
-        raise subprocess.CalledProcessError(1, ["osascript", to], stderr="not authorised")
-
-    _sends(daily, lambda problems: ("hello", COVERS))
-    daily.send_text = refuse
-    daily.text_owner()
-    assert not daily.TEXT_STATE.exists()
-
-    sent = _sends(daily, lambda problems: ("hello", COVERS))
-    daily.text_owner()
-    assert sent == ["hello"]
-    assert json.loads(daily.TEXT_STATE.read_text()) == COVERS
+    sent = _sends(daily, lambda problems: HELLO)
+    daily.notify_owner()
+    assert sent == [("TradeIt", "hello")]
+    assert json.loads(daily.NOTIFIED.read_text()) == COVERS
 
 
-def test_the_recipient_never_reaches_the_log(
+def test_a_phones_address_never_reaches_the_log(
     daily: ModuleType, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Mutant: print the exception. Caught: it repeats the whole command."""
-    _sends(daily, lambda problems: ("hello", COVERS))
-    for failure in (
-        subprocess.CalledProcessError(1, ["osascript", "owner@example.com"], stderr="refused"),
-        subprocess.TimeoutExpired(["osascript", "owner@example.com"], 1),
-        OSError("owner@example.com"),
-    ):
+    """Mutant: print the exception. Caught: it can name the address."""
+    _sends(daily, lambda problems: HELLO)
 
-        def fail(body: str, to: str, failure: Exception = failure) -> None:
-            raise failure
+    def fail(title: str, body: str) -> int:
+        raise OSError("https://fcm.googleapis.com/fcm/send/secret")
 
-        daily.send_text = fail
-        daily.text_owner()
+    daily.send_notification = fail
+    daily.notify_owner()
     out, err = capsys.readouterr()
-    assert err.count("text not sent") == 3
-    assert "owner@example.com" not in out + err
+    assert "notification not sent: OSError" in err
+    assert "secret" not in out + err
 
 
-def test_a_summary_that_cannot_be_made_is_itself_texted(daily: ModuleType) -> None:
+def test_a_summary_that_cannot_be_made_is_itself_told(daily: ModuleType) -> None:
     def broken(problems: list[str]) -> None:
         raise RuntimeError("no such column")
 
     sent = _sends(daily, broken)
-    daily.text_owner()
+    daily.notify_owner()
     assert len(sent) == 1
-    assert "could not be written" in sent[0]
-    assert not daily.TEXT_STATE.exists()
+    assert sent[0][0] == "Something went wrong with TradeIt"
+    assert "could not be written" in sent[0][1]
+    assert not daily.NOTIFIED.exists()
 
 
-def test_a_crash_in_the_night_is_texted_and_still_fails_the_job(daily: ModuleType) -> None:
+def test_a_crash_in_the_night_is_told_and_still_fails_the_job(daily: ModuleType) -> None:
     def crash(argv: list[str]) -> int:
         raise RuntimeError("disk full")
 
     told: list[list[str]] = []
-    _sends(daily, lambda problems: (told.append(problems) or "x", COVERS))
+    _sends(daily, lambda problems: (told.append(problems), HELLO)[1])
     daily.main = crash
     assert daily.run([]) == 1
     assert told == [["The nightly run stopped before it finished."]]
 
 
-def test_the_exit_code_is_the_captures_whatever_becomes_of_the_text(daily: ModuleType) -> None:
-    def fail(body: str, to: str) -> None:
+def test_the_exit_code_is_the_captures_whatever_becomes_of_the_notification(
+    daily: ModuleType,
+) -> None:
+    def fail(title: str, body: str) -> int:
         raise OSError
 
-    _sends(daily, lambda problems: ("x", COVERS))
-    daily.send_text = fail
+    _sends(daily, lambda problems: HELLO)
+    daily.send_notification = fail
     for code in (0, 2):
         daily.main = lambda argv, code=code: code
         assert daily.run([]) == code
 
 
 def test_a_dry_run_sends_nothing(daily: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
-    sent = _sends(daily, lambda problems: ("hello", COVERS))
+    sent = _sends(daily, lambda problems: HELLO)
     daily.main = lambda argv: 0
     daily.run(["--dry-run"])
     assert sent == []
     assert "hello" in capsys.readouterr().out
-    assert not daily.TEXT_STATE.exists()
+    assert not daily.NOTIFIED.exists()
 
 
-def test_with_nobody_to_text_nothing_is_attempted(
-    daily: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv(daily.TEXT_TO)
-    sent = _sends(daily, lambda problems: ("hello", COVERS))
-    daily.text_owner()
+def test_with_no_phone_to_tell_nothing_is_attempted(daily: ModuleType) -> None:
+    daily.PHONES.unlink()
+    sent = _sends(daily, lambda problems: HELLO)
+    daily.notify_owner()
     assert sent == []
 
 
 def test_a_missing_backup_is_a_problem(daily: ModuleType) -> None:
     (daily.BACKUPS / "forward-now.sqlite").unlink()
     assert daily._problems(0, False) == ["The nightly copy of the price record was not made."]
-
-
-def test_the_message_is_an_argument_and_never_part_of_the_script(
-    daily: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A quote in a company's name must not be able to end the script."""
-    ran: list[list[str]] = []
-    monkeypatch.setattr(daily.subprocess, "run", lambda args, **_: ran.append(args))
-    body = 'MACY"S" & (do shell script "x")'
-    daily.send_text(body, "owner@example.com")
-    assert ran[0][-1] == body
-    assert body not in ran[0][2]

@@ -183,33 +183,34 @@ rename goes in `docs/research/ticker_changes.json`, with the owner's approval.
 
 ---
 
-## "Why did I get a text, or not get one?"
+## "Why did I get a notification, or not get one?"
 
-Since 2026-12-16 the nightly job ends by texting the owner what it did, through
-the Messages app on this Mac. It goes to the number or address in
-`TRADEIT_TEXT_TO` in `.env`; **remove that line to stop the texts.**
+Since 2026-12-16 the nightly job ends by notifying the owner's phone
+([ADR-0043](adr/0043-the-phone-is-notified-by-tradeit-itself.md)). Turn it on or
+off **on the phone**: TradeIt, System, "Nightly notification". It needs the
+`https` address below. Turning it on sends one at once.
 
 | | |
 |---|---|
-| A text, most trading nights | how each portfolio moved, its trades, news from companies it holds |
-| A text starting SOMETHING WENT WRONG | the job ran and part of it failed; the log says which |
-| No text, weekend or holiday | normal: nothing has happened since the last one |
-| **No text after a trading day** | the Mac was off or asleep, or Messages refused; read the log |
+| One, most trading nights | how each portfolio moved, its trades, news from companies it holds |
+| "Something went wrong with TradeIt" | the job ran and part of it failed; the log says which |
+| None, weekend or holiday | normal: nothing has happened since the last one |
+| **None after a trading day** | the Mac was off or asleep, or the push service refused; read the log |
 
 To see what it would say, sending nothing:
 
 ```bash
-.venv/bin/python ops/forward_daily.py --text-only --dry-run
+.venv/bin/python ops/forward_daily.py --notify-only --dry-run
 ```
 
 Without `--dry-run` it sends. What was told last is in
-`~/Documents/TradeItData/out/nightly_text.json`, written only once Messages has
-accepted a text, so a night that could not be told is told in the next one.
+`~/Documents/TradeItData/out/nightly_notification.json`, written only once a push
+service has accepted one, so a night that could not be told is told in the next.
 
-"text not sent: Messages did not answer" in the log usually means the job's
-permission is gone: System Settings, Privacy & Security, Automation, Python,
-Messages. The permission belongs to that Python, so a command run from a terminal
-asks for its own and proves nothing about the job's.
+`phone_notifications.json`, beside it, holds this Mac's signing key and each
+browser's address. **Never commit, print or copy it**: an address is all anybody
+needs to be a step from writing to that phone. Deleting it turns every phone off,
+and each must then be turned on again.
 
 ---
 
@@ -311,8 +312,12 @@ Then, with Tailscale switched on, connect it. Tailscale refuses this while it
 is off, and remembers it afterwards:
 
 ```bash
-tailscale serve --bg --http=80 8715
+tailscale serve --bg --https=443 8715
 ```
+
+The first time, it prints a link to switch on HTTPS certificates for the owner's
+Tailscale account. `--http=80` in its place works for reading, but a browser
+allows no notifications there.
 
 `tailscale serve status` prints the address. On the phone, install Tailscale,
 sign in with the same account and open it.
@@ -320,7 +325,7 @@ sign in with the same account and open it.
 **Turn phone access off**, and leave everything else as it was:
 
 ```bash
-tailscale serve --http=80 off
+tailscale serve --https=443 off
 ```
 
 Remove the background copy as well:
@@ -356,9 +361,13 @@ What was decided, and what was not:
   the only thing keeping a phone from writing
   ([ADR-0041](adr/0041-a-builder-run-is-a-registered-trial.md)). A test holds
   it. **Never point Tailscale at a copy that has a store.**
-- **Plain `http`, on purpose.** Tailscale encrypts the link itself. Its `https`
-  option would put this Mac's name in a public certificate list, to remove a
-  "Not secure" label.
+- **`https`, since 2026-12-16.** Until then it was plain `http`, because
+  Tailscale encrypts the link itself and its `https` puts this Mac's Tailscale
+  name in a public certificate list. Notifications need `https`, and the owner
+  accepted the listing for them. The name is public; the page is still reachable
+  only from the owner's own devices.
+- **A phone may write one thing here:** whether it wants the nightly
+  notification. That reaches no record, portfolio or strategy.
 - **Never `tailscale funnel`.** That one is public.
 
 ## "Why did it do that?"

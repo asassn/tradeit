@@ -53,6 +53,12 @@
         <string>/Users/ericsasson/Documents/TradeItData/out/paper_retirement_hold.sqlite</string>
         <string>--declaration</string>
         <string>/Users/ericsasson/Documents/GitHub/TradeIt/docs/examples/portfolios.example.json</string>
+        <!--
+          Which browsers asked for the nightly notification (ADR-0043). The one
+          thing a phone may write here, and it reaches no record.
+        -->
+        <string>--notifications</string>
+        <string>/Users/ericsasson/Documents/TradeItData/out/phone_notifications.json</string>
         <string>--port</string>
         <string>8715</string>
         <!-- One line per page view would grow this log for ever. -->

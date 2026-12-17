@@ -1,4 +1,4 @@
-"""The few lines texted to the owner after the nightly run.
+"""The few lines the owner's phone shows after the nightly run.
 
 Every screen waits to be opened. On 27 November 2026 a whole session went
 uncaptured and nothing said so until somebody looked, which is what this is for:
@@ -10,10 +10,10 @@ uncaptured and nothing said so until somebody looked, which is what this is for:
 reading the books again here in fewer lines, which would be a second account of
 the same night.
 
-**When there is nothing to say it says nothing.** A text goes out when a
+**When there is nothing to say it says nothing.** One goes out when a
 portfolio has a close the last text did not cover, when a held company has
 announced something, or when something went wrong. A weekend is none of those.
-A text every night regardless was rejected: the ones that say nothing teach the
+One every night regardless was rejected: the ones that say nothing teach the
 reader to stop opening the ones that do.
 
 **It covers everything since the last text that was sent**, not since
@@ -21,7 +21,8 @@ yesterday. A laptop asleep for two nights catches up in one run, and a summary
 of the last close alone would leave out the trades of the one before.
 
 What it cannot say: a machine that is off sends nothing. An evening after a
-trading day with no text is itself the warning, and the runbook says so.
+trading day with no notification is itself the warning, and the runbook says so.
+How it reaches the phone is :mod:`tradeit.webpush` and ADR-0043.
 """
 
 from __future__ import annotations
@@ -65,6 +66,8 @@ class LastText:
 
 @dataclass(frozen=True, slots=True)
 class NightlyText:
+    #: The line a locked phone shows. A failure takes it over.
+    title: str
     body: str
     #: What to remember once, and only once, it has been sent.
     covers: LastText
@@ -209,13 +212,16 @@ def compose(
         return None
 
     newest = max((str(p["last_session"]) for p in told), default=None)
-    parts = ["TradeIt paper portfolios" + (f", {_day(newest)} close" if newest else "")]
+    title = "TradeIt" + (f", {_day(newest)} close" if newest else "")
+    parts = []
     if wrong:
-        parts.append("\n".join(["SOMETHING WENT WRONG", *wrong]))
+        title = "Something went wrong with TradeIt"
+        parts.append("\n".join(wrong))
     parts += ["\n".join(_portfolio_lines(p, filled.get(str(p["name"]), []), last)) for p in fresh]
     if news:
         parts.append("\n".join(["News from companies held or being bought", *news]))
     return NightlyText(
+        title=title,
         body="\n\n".join(parts),
         covers=LastText(
             at=now,

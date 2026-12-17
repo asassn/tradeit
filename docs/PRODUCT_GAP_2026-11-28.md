@@ -627,3 +627,15 @@ Apple's iMessage to the owner and to nobody else.
 **What it cannot say.** A machine that is off sends nothing, so an evening after
 a trading day with no text is itself the warning. And Messages accepting a text
 is not the phone receiving it; the job can see only the first.
+
+## Addendum, 2026-12-16, after the first night — the text could not arrive
+
+The text above went out that night at 22:15 and never reached the owner.
+Messages accepted it, but **the owner's phone is not an iPhone**, and an iMessage
+reaches nothing else. The design assumed the phone from the computer, and
+"accepted is not received", written above as a caveat, was the whole result.
+
+Replaced the same night by a notification from TradeIt's own page, encrypted to
+the phone ([ADR-0043](adr/0043-the-phone-is-notified-by-tradeit-itself.md)). What
+it says is unchanged. Turning it on sends one at once, and it is not called on
+unless that one is accepted.

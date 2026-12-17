@@ -9,11 +9,13 @@ and the assistant says so."*
 This is the layer that makes that possible, and three of the roadmap's
 constraints are enforced here rather than left to whoever builds the UI.
 
-**Read-only, structurally.** There are no write routes, and
-:func:`create_app` opens its session factory for reads. The roadmap says of the
-news surface that it "has no trading authority"; the same applies to the whole
-service. A dashboard that can place an order is a trading system with a chart
-attached.
+**Read-only over everything it reports.** :func:`create_app` opens its session
+factory for reads. The write routes are the strategy builder's drafts (ADR-0041)
+and which browsers want the nightly notification (ADR-0043); each is off unless
+the service is started with a place to put them, and neither can reach a record.
+The roadmap says of the news surface that it "has no trading authority"; the
+same applies to the whole service. A dashboard that can place an order is a
+trading system with a chart attached.
 
 **No global buy/sell score, and none can be added here.** The per-ticker panel
 must present Day, Swing and Retirement as *separate conclusions* --
@@ -49,9 +51,10 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import OperationalError
@@ -99,6 +102,7 @@ from tradeit.storage.tables import (
     SymbolMapping,
 )
 from tradeit.strategy.store import DEFAULT_ROOT as DEFAULT_STRATEGIES
+from tradeit.webpush import PhoneBook, notify, valid_subscription
 
 __all__ = ["STATIC_ROOT", "create_app"]
 
@@ -407,6 +411,7 @@ def create_app(
     ledger: Path | None = DEFAULT_LEDGER,
     more_paper_dsns: Sequence[str] = (),
     walkforward_dsn: str | None = None,
+    notifications: Path | None = None,
 ) -> FastAPI:
     """Build the service over one decision record.
 
@@ -422,6 +427,9 @@ def create_app(
     the robustness record holds 53 runs and no decisions. With one connection
     for both, the dashboard could show either the decisions or the yearly
     tests and reported the other as never run (found 2026-12-15).
+
+    ``notifications`` is the file of browsers to notify after the nightly run
+    (ADR-0043). Without it those routes answer 501 and nothing is written.
 
     ``dsn`` is required and has no default. The record and the corpus are
     different databases, and a service that defaulted to the configured DSN
@@ -1597,6 +1605,86 @@ def create_app(
             if forward is not None:
                 forward.rollback()
                 forward.close()
+
+    def _phones(request: Request) -> PhoneBook:
+        """The file of browsers, for a request that may use it.
+
+        Adding a browser sends it this portfolio's summary every night, so it is
+        worth more protection than a read. The page asking must be this service's
+        own (``Origin``), under a name only this service has: a site elsewhere
+        can point its own name at 127.0.0.1 and would then match itself.
+        """
+        if notifications is None:
+            raise HTTPException(status_code=501, detail="notifications are not set up on this copy")
+        origin = request.headers.get("origin")
+        name = (request.url.hostname or "").lower()
+        ours = name in ("localhost", "127.0.0.1") or name.endswith(".ts.net")
+        if request.method != "GET" and (
+            not ours or origin is None or urlsplit(origin).netloc != request.headers.get("host")
+        ):
+            raise HTTPException(status_code=403, detail="open TradeIt itself to change this")
+        return PhoneBook(notifications)
+
+    @app.get("/notifications")
+    def notifications_state(request: Request) -> dict[str, Any]:
+        """The key a browser needs to agree to be told, and how many have."""
+        phones = _phones(request)
+        return {"public_key": phones.public_key(), "devices": len(phones.devices())}
+
+    @app.post("/notifications/on")
+    def notifications_on(
+        request: Request, body: Annotated[dict[str, Any], Body()]
+    ) -> dict[str, Any]:
+        """Remember one browser and tell it so, which is also the test that it works.
+
+        Not remembered when the first notification is refused: a switch that says
+        on while nothing can arrive is the failure this replaced (an iMessage
+        "accepted" for a phone that could never receive one, 2026-12-16).
+        """
+        phones = _phones(request)
+        try:
+            device = valid_subscription(body)
+            phones.add(device)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        sent = notify(
+            phones,
+            "TradeIt notifications are on",
+            "You'll get a summary here after each trading day.",
+            only=device,
+        )
+        if not sent.accepted:
+            phones.remove(device.endpoint)
+            why = "; ".join(sent.failed) or "it no longer knows this browser"
+            raise HTTPException(
+                status_code=502,
+                detail=f"the browser's notification service did not accept it: {why}",
+            )
+        return {"on": True}
+
+    @app.post("/notifications/off")
+    def notifications_off(
+        request: Request, body: Annotated[dict[str, Any], Body()]
+    ) -> dict[str, Any]:
+        """Forget one browser."""
+        _phones(request).remove(str(body.get("endpoint")))
+        return {"on": False}
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker() -> Response:
+        """The part of the page the phone runs when a notification arrives.
+
+        Served from the root because a browser lets a worker act only for the
+        folder it came from, and never cached, so a fix reaches the phone.
+        """
+        built = STATIC_ROOT / "sw.js"
+        if not built.is_file():
+            raise HTTPException(status_code=404, detail="the page has not been built")
+        return Response(
+            built.read_text(encoding="utf-8"),
+            media_type="text/javascript",
+            headers={"cache-control": "no-store"},
+        )
 
     # Mounted LAST, deliberately: a static mount matches greedily, and
     # mounting it before the routes above would have `/runs` serve a 404 from
