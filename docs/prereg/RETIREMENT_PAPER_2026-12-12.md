@@ -115,3 +115,33 @@ be, in its own commit:
   fraction. The one remaining swing difference is the documented one: an
   entry that fills through its own stop is refused by the backtester and kept
   on paper, because live shares cannot be un-bought.
+
+## Addendum, 2026-12-19 — the first week, and the sector limit left off
+
+Nothing above is changed. Read from the two books' own records after the
+2026-12-18 session; five sessions, so **a description, not a result**.
+
+* **First decision, 2026-12-14:** 36 names drawn, 12 entered at the 2026-12-15
+  open, 24 declined, every one on `max_positions` (12). Both books hold the
+  same 12 in the same sizes and are equal to the cent — $100,846.59 at the
+  2026-12-18 close — as they must be until the ladder sells something. The
+  ladder has moved two stops to breakeven (KLAC, NBR) and sold nothing.
+* **Two flags show on the dashboard, and neither is a rule firing.** They are
+  the risk snapshot's reading of the book as it stands
+  (`risk/snapshot.py`), which no rule acts on for a holding already bought:
+  * `sector_exposure` from 2026-12-15: 7 of the 12 fall in the SIC division
+    "Manufacturing", 43% of equity against the 30% line.
+  * `portfolio_heat` on 2026-12-18: 6.13% against 6%. Heat is price less stop,
+    so it rose as the winners did; the heat rule binds a new buy, not a
+    holding.
+* **The sector limit stays off for these two books — the owner's decision,
+  2026-12-19.** They run §38's build: `base_rules`, which is frozen and holds
+  no `SectorExposureRule`, plus the two armed rules.
+  **Rejected:** installing `SectorExposureRule` as the swing book does. It
+  would make the paper book a different build from the one measured, five
+  sessions into a reading that needs four rebalances; and the division it
+  would act on pools drug makers, metal cans, grain milling, wiring
+  equipment, furniture, vehicles and optical instruments (the seven holdings'
+  SIC codes: 2834, 3411, 2040, 3640, 2510, 3711, 3827), so a 30% cap on it
+  measures the label more than the concentration. To be looked at again at
+  the first reading, as its own scoped proposition if at all.
