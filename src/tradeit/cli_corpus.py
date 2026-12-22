@@ -1,9 +1,11 @@
 """``tradeit corpus ...`` -- maintain the corpus's derived conveniences.
 
-Currently one command: rebuilding the summary that the views listing
-securities read. It is here rather than in `cli_data` because it operates on
-a prepared corpus rather than on an import, and because it **writes** -- which
-is worth having its own command name rather than hiding inside a flag.
+Two prepared tables: the summary that the views listing securities read
+(``build-summary``), and each priced stock's figures for the comparison with
+its industry (``build-industry``), which reads the first. Both are here
+rather than in `cli_data` because they operate on a prepared corpus rather than
+on an import, and because they **write** -- which is worth having its own
+command name rather than hiding inside a flag.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from tradeit.research01.industry import build_industry
 from tradeit.research01.readmodel import build_summary, summary_state
 
 __all__ = ["add_corpus_commands"]
@@ -49,6 +52,27 @@ def cmd_build_summary(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build_industry(args: argparse.Namespace) -> int:
+    corpus = Path(args.corpus)
+    if not corpus.exists():
+        print(f"no corpus at {corpus.expanduser().resolve()}", file=sys.stderr)
+        return 2
+    factory = sessionmaker(bind=create_engine(_url(corpus), future=True), future=True)
+    with factory() as session:
+
+        def say(line: str) -> None:
+            print(line, flush=True)
+
+        say(f"preparing the industry comparison in {corpus.name} -- this takes minutes")
+        try:
+            report = build_industry(session, progress=say, limit=args.limit)
+        except RuntimeError as refused:
+            print(str(refused), file=sys.stderr)
+            return 2
+        say("\n" + report.describe())
+    return 0
+
+
 def cmd_summary_state(args: argparse.Namespace) -> int:
     corpus = Path(args.corpus)
     if not corpus.exists():
@@ -71,6 +95,16 @@ def add_corpus_commands(sub: argparse._SubParsersAction) -> None:  # type: ignor
     )
     build.add_argument("--corpus", default=str(DEFAULT_CORPUS), help="the corpus to read")
     build.set_defaults(func=cmd_build_summary)
+
+    industry = inner.add_parser(
+        "build-industry",
+        help="prepare each priced stock's figures for the comparison with its industry",
+    )
+    industry.add_argument("--corpus", default=str(DEFAULT_CORPUS), help="the corpus to read")
+    industry.add_argument(
+        "--limit", type=int, default=None, help="prepare only this many stocks, to time a build"
+    )
+    industry.set_defaults(func=cmd_build_industry)
 
     state = inner.add_parser("summary-state", help="whether the summary exists, and how old it is")
     state.add_argument("--corpus", default=str(DEFAULT_CORPUS), help="the corpus to read")

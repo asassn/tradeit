@@ -636,6 +636,29 @@ periodic report.
 **69 issuers have no SIC in any filing checked.** That is a real absence, not a
 gap in the fetch, and it should be read as `UNRESOLVED` rather than filled.
 
+### `security_industry_summary`: each priced stock's figures, prepared for the industry comparison
+
+A derived table, like `security_summary`, written by `tradeit corpus
+build-industry` (`src/tradeit/research01/industry.py`) and read by the stock
+page's Industry tab. One row per common stock that printed on the comparison
+date, with its SIC code as of that date and seven figures: price change over 3
+and 12 months (split-adjusted, no dividends), revenue growth between the two
+latest fiscal years, free cash flow yield on enterprise value, price to
+earnings, price to book and market value. **A null is a figure the filings
+could not support**, never a zero: negative earnings leave price to earnings
+null, and an unstated debt balance leaves the yield null.
+
+**The comparison date is the day most series end, not the latest.** On
+2026-12-21, 5,749 series ended on 2026-09-04 and two ran on to 2026-09-14 with
+stray bars. `max(last_session)` picked the later date and compared those two
+with nobody; the build takes the most common last session instead.
+
+**Industry names are not in this corpus and must not be put in
+`sic_description`.** That field is what a filing said, and 0 of 437 codes carry
+one. The names shown are the SEC's published code list, held in
+`src/tradeit/edgar/sic_titles.py`; one code in the corpus, 1044, is not on it
+and is shown as a number.
+
 ### Some bars are priced at zero, and they are not prices
 
 **11,580 raw bars across 248 securities have an open, high, low and close of

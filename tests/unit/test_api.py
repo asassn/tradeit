@@ -1046,3 +1046,21 @@ def test_a_refusal_is_named_with_its_reason_and_a_malformed_one_is_skipped() -> 
     assert _refusals_in(context) == [{"instrument_id": 9, "reason": "max_positions"}]
     assert _refusals_in(None) == []
     assert _refusals_in({"rejected": None}) == []
+
+
+def test_the_industry_route_needs_the_corpus(record: str) -> None:
+    """Without ``--corpus`` it is 501, like valuation: the comparison reads
+    research-01, and an empty answer would read as a company with no peers."""
+    response = TestClient(create_app(record)).get("/securities/1/industry")
+    assert response.status_code == 501
+    assert "--corpus" in response.json()["detail"]
+
+
+def test_an_unprepared_industry_comparison_names_the_command(record: str) -> None:
+    """A corpus without the prepared table says how to prepare it, and still
+    carries no verdict (ADR-0036)."""
+    body = TestClient(create_app(record, record)).get("/securities/1/industry").json()
+    assert body["available"] is False
+    assert "tradeit corpus build-industry" in body["note"]
+    for forbidden in ("verdict", "label", "rating", "callout"):
+        assert forbidden not in body

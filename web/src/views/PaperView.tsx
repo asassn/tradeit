@@ -22,11 +22,12 @@ import {
   type PaperHolding,
   type PaperOrder,
   type PaperRefusal,
+  type HoldingsByIndustry,
 } from "@/lib/api";
 import { longDay, sessionDay } from "@/lib/dates";
 import { worstFall } from "@/lib/drawdown";
 import { reasonsText } from "@/lib/reasons";
-import { portfolioName, withoutRefs } from "@/lib/plain";
+import { industryName, portfolioName, withoutRefs } from "@/lib/plain";
 import { useAsync } from "@/lib/useAsync";
 import "./PaperView.css";
 
@@ -425,6 +426,10 @@ function Book({
         <Holdings holdings={holdings} stops={stops} />
       </Section>
 
+      {holdings.length > 0 && book.industries?.available && (
+        <Industries mix={book.industries} />
+      )}
+
       <Section
         title="At the next open"
         count={inFlight.length}
@@ -507,6 +512,49 @@ function Book({
  * right edge with nothing to say it scrolled — and Gain is the column a reader
  * looks for first. Both forms are rendered and the stylesheet shows one.
  */
+/**
+ * Where the holdings sit, by the SEC's broad sector and then each company's
+ * own industry. Broad sectors first because they are what the risk checks
+ * measure; the industry under each because a sector as wide as Manufacturing
+ * hides whether seven holdings are seven drug makers or seven different
+ * trades. A share is left blank, never estimated, for a holding with no price.
+ */
+function Industries({ mix }: { mix: HoldingsByIndustry }) {
+  const groups = mix.divisions ?? [];
+  return (
+    <Card title="By industry" count={groups.length}>
+      <ul className="paper__sectors">
+        {groups.map((g) => (
+          <li key={g.division ?? "none"} className="paper__sector">
+            <div className="paper__sectorhead">
+              <span className="paper__sectorname">{g.division ?? "No industry code on record"}</span>
+              <span className="paper__sectorshare">
+                {g.share === null ? "—" : `${Math.round(g.share * 100)}%`}
+              </span>
+            </div>
+            <div className="paper__sectorbar" aria-hidden="true">
+              <span style={{ width: `${Math.min(1, g.share ?? 0) * 100}%` }} />
+            </div>
+            <ul className="paper__sectorholdings">
+              {g.holdings.map((h) => (
+                <li key={h.instrument_id}>
+                  <Link to={`/securities/${h.instrument_id}`}>{h.reference ?? `#${h.instrument_id}`}</Link>{" "}
+                  <span className="paper__dim">{industryName(h.industry, h.sic_code ?? undefined)}</span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      <p className="paper__dim paper__sectornote">
+        Broad sectors are the SEC's divisions, the grouping the risk checks use. Each company's
+        industry is the code its own filings state. Shares are of the whole portfolio, cash
+        included.
+      </p>
+    </Card>
+  );
+}
+
 function Holdings({ holdings, stops }: { holdings: PaperHolding[]; stops: boolean }) {
   return (
     <>

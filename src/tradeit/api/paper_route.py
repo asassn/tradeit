@@ -43,6 +43,7 @@ from tradeit.execution.journal import JournalEntryKind
 from tradeit.forward.discontinuity import find_discontinuities
 from tradeit.forward.identity import TickerAlias
 from tradeit.forward.renames import TickerChangeRefused, admitted_renames, load_changes
+from tradeit.research01.industry import holdings_by_industry
 from tradeit.storage.tables import (
     Execution,
     JournalEntry,
@@ -637,6 +638,11 @@ def _portfolio(
             {"session": str(s.session_date), "equity": _f(s.equity)} for s in snapshots
         ],
         "holdings": holdings,
+        # Grouped the way the risk check groups them, each with its industry
+        # (`tradeit.research01.industry.holdings_by_industry`).
+        "industries": holdings_by_industry(
+            corpus, holdings, float(last.equity) if last.equity is not None else None, day
+        ),
         "in_flight": [order(o) for o in orders if o.status in ("new", "partially_filled")],
         # Most recent first, bounded: the screen is about now, and the full
         # history is one query away in the book itself.

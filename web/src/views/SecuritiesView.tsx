@@ -22,6 +22,7 @@ import { YieldChart } from "@/components/YieldChart";
 import { ApiError, getValuation } from "@/lib/api";
 import { FilingsTab } from "./FilingsTab";
 import { FundamentalsTab } from "./FundamentalsTab";
+import { IndustryTab } from "./IndustryTab";
 import { OverviewTab } from "./OverviewTab";
 import { StockContext } from "./StockContext";
 import { StocksHome } from "./StocksHome";
@@ -49,6 +50,7 @@ const title = (s: string) =>
 type Tab =
   | "overview"
   | "valuation"
+  | "industry"
   | "fundamentals"
   | "filings"
   | "provenance";
@@ -162,7 +164,7 @@ export function SecuritiesView() {
 
       <nav className="tabs" role="tablist">
         {(
-          ["overview", "valuation", "fundamentals", "filings", "provenance"] as const
+          ["overview", "valuation", "industry", "fundamentals", "filings", "provenance"] as const
         ).map(
           (name) => (
           <button
@@ -177,7 +179,9 @@ export function SecuritiesView() {
               ? "Overview"
               : name === "valuation"
                 ? "Valuation"
-                : name === "fundamentals"
+                : name === "industry"
+                  ? "Industry"
+                  : name === "fundamentals"
                   ? "Fundamentals"
                   : name === "filings"
                     ? "Filings"
@@ -187,6 +191,8 @@ export function SecuritiesView() {
       </nav>
 
       {tab === "overview" && <OverviewTab securityId={securityId} />}
+
+      {tab === "industry" && <IndustryTab securityId={securityId} />}
 
       {tab === "fundamentals" && <FundamentalsTab securityId={securityId} />}
 

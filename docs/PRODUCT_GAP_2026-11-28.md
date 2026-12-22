@@ -639,3 +639,55 @@ Replaced the same night by a notification from TradeIt's own page, encrypted to
 the phone ([ADR-0043](adr/0043-the-phone-is-notified-by-tradeit-itself.md)). What
 it says is unchanged. Turning it on sends one at once, and it is not called on
 unless that one is accepted.
+
+## Addendum, 2026-12-21 — each stock beside its industry
+
+**What it is.** A stock's page has an **Industry** tab placing it among the
+companies the SEC classes under the same industry code: price change over three
+and twelve months, revenue growth, free cash flow yield, price to earnings, price
+to book and market value. Each figure shows where the stock ranks from lowest to
+highest, the median company, and what a higher figure means in words ("rose
+more", "more expensive on earnings"). The largest companies in the group are
+listed beside it. **Today** groups each portfolio's holdings by the SEC's broad
+sector, which is what its risk checks measure, with each company's own industry
+under it.
+
+**What it showed at once.** The Retirement books' "7 of 12 in one sector" is
+Manufacturing, and the seven are seven different industries: optical
+instruments, motor vehicles, drugs, lighting, cans, grain milling and furniture.
+The broad sector the risk check reads is too wide to say whether a book is
+concentrated; the industry beneath it now says.
+
+**The industry is the company's own filing, and the name is the SEC's.** The
+code is the one in force on the comparison date. The corpus holds codes and no
+names (0 of 437), so the names come from the SEC's published code list, kept
+verbatim in `src/tradeit/edgar/sic_titles.py`. Rejected: a vendor sector scheme,
+which is a judgement, differs by vendor and is not point-in-time.
+
+**Peers are widened only as far as needed, never to the broad sector.** With
+fewer than five other companies on the code, the group widens to the first
+three digits, then two, and the tab says so. "Manufacturing" runs from drug
+makers to aircraft builders and would compare nothing. A company's other share
+class is never its peer.
+
+**No verdict, and blanks stay blank.** As for valuation (ADR-0036): an industry
+can be cheap together, and no measure here has been shown to predict returns.
+
+**Measured on the first build, 5,749 stocks priced on 2026-09-04:** 5,710 have
+an industry code; price change over 3 months 5,697, over 12 months 5,196;
+revenue growth 3,270; market value 3,490; price to book 2,828; **free cash flow
+yield 1,072 and price to earnings 991.** The valuation figures are thin because
+the corpus often holds no recent share count (Abbott is one), the same refusal
+the Valuation tab makes; a loss-making company has no price to earnings by
+design. The tab counts who has each figure rather than hiding it.
+
+**It is as of 4 September 2026**, the last day the corpus holds every stock's
+price, and says so. It is prepared once per corpus load (`tradeit corpus
+build-industry`, 17 minutes), because one company's valuation takes up to a
+second to compute and an industry can hold hundreds. Rejected: computing on
+request, which would make the largest industries the slowest pages.
+
+**Known and not fixed here:** company names in the peer list are the corpus's
+stored names, which can be decades old (IONS is listed as Isis
+Pharmaceuticals). The stock page's heading has the same fault; it is the
+corpus's §0.4 reading rule, and fixing it is its own piece of work.

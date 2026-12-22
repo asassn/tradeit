@@ -91,6 +91,7 @@ from tradeit.api.strategies_route import (
 from tradeit.api.valuation_route import search_securities, valuation_payload
 from tradeit.backtesting.ledger_file import DEFAULT_LEDGER
 from tradeit.observability.record import reconstruct
+from tradeit.research01.industry import industry_comparison
 from tradeit.storage.tables import (
     BacktestRun,
     BacktestTrade,
@@ -1267,6 +1268,31 @@ def create_app(
             corpus.rollback()
             corpus.close()
         return _with_price_age(payload, security_id, forward_factory)
+
+    @app.get("/securities/{security_id}/industry")
+    def security_industry(security_id: int) -> dict[str, Any]:
+        """One stock beside the other companies in its SEC industry.
+
+        Read from the table ``tradeit corpus build-industry`` prepares, so a
+        page costs one query however large the industry. **No verdict**, as
+        for valuation (ADR-0036): where the stock sits among its peers on each
+        measure, the median it sits against, and every company that could not
+        be measured counted rather than dropped.
+        """
+        if corpus_factory is None:
+            raise HTTPException(
+                status_code=501,
+                detail=(
+                    "no corpus is attached. The industry comparison reads research-01; "
+                    "start with --corpus to enable it"
+                ),
+            )
+        corpus = corpus_factory()
+        try:
+            return industry_comparison(corpus, security_id)
+        finally:
+            corpus.rollback()
+            corpus.close()
 
     @app.get("/instruments/{instrument_id}/scores")
     def instrument_scores(

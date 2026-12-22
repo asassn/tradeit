@@ -232,6 +232,49 @@ describe("PaperView", () => {
     expect(cells[2]).not.toBe("—"); // Entry is known
   });
 
+  it("groups the holdings by broad sector, each with its own industry", async () => {
+    show([
+      book({
+        industries: {
+          available: true,
+          as_of: "2026-12-01",
+          divisions: [
+            {
+              division: "Manufacturing",
+              share: 0.43,
+              holdings: [
+                {
+                  instrument_id: 1,
+                  reference: "AAA",
+                  sic_code: 2834,
+                  industry: "PHARMACEUTICAL PREPARATIONS",
+                  share: 0.43,
+                },
+              ],
+            },
+            {
+              division: null,
+              share: null,
+              holdings: [
+                { instrument_id: 9, reference: "ZZZ", sic_code: null, industry: null, share: null },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    expect(await screen.findByText("By industry")).toBeInTheDocument();
+    expect(screen.getByText("Manufacturing")).toBeInTheDocument();
+    expect(screen.getByText("43%")).toBeInTheDocument();
+    expect(screen.getByText("Pharmaceutical preparations")).toBeInTheDocument();
+    // No price, no share: a dash, never 0%.
+    const shares = Array.from(document.querySelectorAll(".paper__sectorshare")).map(
+      (e) => e.textContent,
+    );
+    expect(shares).toEqual(["43%", "—"]);
+    expect(screen.getAllByText("No industry code on record").length).toBeGreaterThan(0);
+  });
+
   it("lists the order waiting to fill, with its decided stop", async () => {
     show([book()]);
     await waitFor(() => expect(screen.getByText("BBB")).toBeTruthy());

@@ -1085,6 +1085,72 @@ export interface Fundamentals {
 export const getFundamentals = (id: number | string) =>
   get<Fundamentals>(`/securities/${id}/fundamentals`);
 
+/* ---- industry ---------------------------------------------------------- */
+
+export type IndustryMeasureKey =
+  | "change_3m"
+  | "change_12m"
+  | "revenue_growth"
+  | "fcf_yield"
+  | "price_to_earnings"
+  | "price_to_book"
+  | "market_cap";
+
+export interface IndustryMeasure {
+  key: IndustryMeasureKey;
+  label: string;
+  /** What a higher value means, in words ("rose more"); never "better". */
+  higher_means: string;
+  value: number | null;
+  peers_with_value: number;
+  median: number | null;
+  /** Peers below, above and level with the stock; null when it has no value. */
+  position: { below: number; above: number; level: number } | null;
+}
+
+export type IndustryRow = {
+  security_id: number;
+  ticker: string | null;
+  name: string | null;
+  sic_code: number;
+} & Record<IndustryMeasureKey, number | null>;
+
+export interface IndustrySource {
+  list: string;
+  url: string;
+  retrieved: string;
+}
+
+export interface Industry {
+  security_id: number;
+  available: boolean;
+  note?: string;
+  as_of?: string | null;
+  built_at?: string;
+  source?: IndustrySource;
+  stock?: IndustryRow;
+  industry?: {
+    code: number;
+    title: string | null;
+    division: string | null;
+    observed_on: string | null;
+  };
+  group?: {
+    digits: number;
+    label: string;
+    widened: boolean;
+    thin: boolean;
+    companies: number;
+    codes: { code: number; title: string | null; companies: number }[];
+  };
+  measures?: IndustryMeasure[];
+  peers?: IndustryRow[];
+  caveats?: string[];
+}
+
+export const getIndustry = (id: number | string) =>
+  get<Industry>(`/securities/${id}/industry`);
+
 /* ---- filings ----------------------------------------------------------- */
 
 export interface Filings {
@@ -1171,6 +1237,23 @@ export interface PaperClosedSummary {
   net_pnl: number | null;
 }
 
+export interface IndustryHolding {
+  instrument_id: number;
+  reference: string | null;
+  sic_code: number | null;
+  industry: string | null;
+  /** Of the portfolio's value; null when the holding has no price that day. */
+  share: number | null;
+}
+
+export interface HoldingsByIndustry {
+  available: boolean;
+  note?: string;
+  as_of?: string;
+  divisions?: { division: string | null; share: number | null; holdings: IndustryHolding[] }[];
+  source?: IndustrySource;
+}
+
 export interface PaperBook {
   name: string;
   mode: string;
@@ -1219,6 +1302,8 @@ export interface PaperBook {
   } | null;
   equity_history?: { session: string; equity: number }[];
   holdings?: PaperHolding[];
+  /** Open holdings grouped by the SEC's broad sector, each with its industry. */
+  industries?: HoldingsByIndustry;
   in_flight?: PaperOrder[];
   recent_orders?: PaperOrder[];
   closed?: PaperClosed[];

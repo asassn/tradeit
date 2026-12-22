@@ -1,0 +1,154 @@
+/**
+ * The industry comparison. Phone first: each measure is a stacked block, the
+ * figure beside its name and the rank track under it; only the peer list is a
+ * table, and it scrolls inside its own box.
+ */
+
+.ind__head {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ind__industry {
+  font: var(--t-h2);
+  letter-spacing: var(--tracking-tight);
+  margin: 0;
+}
+
+.ind__lede {
+  color: var(--ink-2);
+  font: var(--t-body);
+  margin: 0;
+  max-width: 68ch;
+}
+
+.ind__codes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  font: var(--t-caption);
+  color: var(--ink-2);
+}
+
+.ind__count {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ind__measures {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-5);
+}
+
+.ind__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.ind__label {
+  font: var(--t-body-strong);
+}
+
+.ind__value {
+  font: 600 20px/1.2 var(--font);
+  letter-spacing: var(--tracking-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.ind__absent {
+  color: var(--ink-3);
+}
+
+/* The line-up from the lowest company to the highest. The marker is the
+   stock; the thin tick in the middle is the median company. */
+.ind__track {
+  position: relative;
+  height: 6px;
+  margin: var(--s-2) 0 var(--s-1);
+  border-radius: 3px;
+  background: var(--sunken);
+}
+
+.ind__track--empty {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--line) 0 6px,
+    transparent 6px 10px
+  );
+}
+
+.ind__median {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 1px;
+  height: 12px;
+  background: var(--ink-3);
+}
+
+.ind__mark {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.ind__ends {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+  font: var(--t-micro);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ind__standing {
+  margin: var(--s-1) 0 0;
+  font: var(--t-caption);
+  color: var(--ink-2);
+}
+
+.ind__peers {
+  font-variant-numeric: tabular-nums;
+}
+
+.ind__who {
+  display: grid;
+  gap: 2px;
+  min-width: 11rem;
+}
+
+.ind__name {
+  font: var(--t-caption);
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16rem;
+}
+
+.ind__self td {
+  background: var(--accent-wash);
+}
+
+.ind__notes {
+  margin: var(--s-4) 0 0;
+  padding-left: var(--s-4);
+  display: grid;
+  gap: var(--s-1);
+  font: var(--t-caption);
+  color: var(--ink-3);
+  max-width: 82ch;
+}

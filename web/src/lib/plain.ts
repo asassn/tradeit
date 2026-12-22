@@ -33,3 +33,15 @@ export function idleReason(text: string): string {
   const plain = withoutRefs(text).replace(/^not running:\s*/i, "");
   return plain.charAt(0).toUpperCase() + plain.slice(1);
 }
+
+/**
+ * An SEC industry title in sentence case: "PHARMACEUTICAL PREPARATIONS" reads
+ * as "Pharmaceutical preparations". The API keeps the SEC's capitals verbatim;
+ * only the screen sets them in sentence case. "NEC" (not elsewhere classified)
+ * is the SEC's abbreviation and stays as written.
+ */
+export function industryName(title: string | null | undefined, code?: number): string {
+  if (!title) return code === undefined ? "No industry code on record" : `SEC code ${code}`;
+  const lower = title.toLowerCase().replace(/\bnec\b/g, "NEC");
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}

@@ -161,6 +161,15 @@ class FundamentalHistory:
         """Public alias of the staleness-checked annual read."""
         return self._latest_annual(metric, on)
 
+    def annuals_known_by(self, metric: str, on: dt.date) -> list[Fact]:
+        """Every fiscal-year value of ``metric`` first filed before ``on``.
+
+        No staleness check: a caller comparing one year with the one before
+        needs the earlier year too, and applies its own freshness rule to the
+        latest.
+        """
+        return self._facts(metric, 4, on)
+
     def sue(self, on: dt.date) -> float | None:
         """Standardised unexpected earnings, seasonal random walk, as of ``on``."""
         known = [q for q in self._quarters if q.known < on]

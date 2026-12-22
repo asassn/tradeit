@@ -183,6 +183,30 @@ rename goes in `docs/research/ticker_changes.json`, with the owner's approval.
 
 ---
 
+## "How does this stock compare with its industry?"
+
+The stock page's **Industry** tab places a stock among the companies that share
+its SEC industry code, and Today groups each portfolio's holdings by broad
+sector with each company's industry beneath. Neither draws a verdict.
+
+The tab reads a table prepared once per corpus load, because one company's
+valuation takes up to a second to compute and an industry can hold hundreds.
+**After loading new prices or fundamentals into the corpus, prepare it again**,
+summary first, since the second reads the first:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m tradeit.cli corpus build-summary --corpus research01.sqlite
+PYTHONPATH=src .venv/bin/python -m tradeit.cli corpus build-industry --corpus research01.sqlite
+```
+
+The second took 17 minutes over 5,749 stocks on 2026-12-21. Until it is
+run the tab says so, and after a load it keeps showing the previous date, which
+it prints: **the comparison is as old as the date on it**, not as old as
+tonight's prices. The industry names come from the SEC's published code list,
+kept in `src/tradeit/edgar/sic_titles.py`; nothing is fetched to show them.
+
+---
+
 ## "Why did I get a notification, or not get one?"
 
 Since 2026-12-16 the nightly job ends by notifying the owner's phone
