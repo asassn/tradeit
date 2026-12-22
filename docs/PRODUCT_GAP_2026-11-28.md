@@ -691,3 +691,24 @@ request, which would make the largest industries the slowest pages.
 stored names, which can be decades old (IONS is listed as Isis
 Pharmaceuticals). The stock page's heading has the same fault; it is the
 corpus's §0.4 reading rule, and fixing it is its own piece of work.
+
+### Addendum 2026-12-22 — company names are the ones they traded under
+
+The fault above is fixed. `tradeit corpus build-names` reads every quarter of
+the EDGAR full-index already on this Mac and records each name every issuer
+filed under, with its dates (`issuer_name_spells`,
+`src/tradeit/research01/names.py`). The stock page, search, the list of stocks,
+the Industry tab's peers and the Filings tab now show a stock that still trades
+under its newest name and one that stopped under the name it had before its
+last day; the stock page adds the recorded name underneath when it differs.
+Search matches every name a company ever filed under. Measured: 1,746 of the
+stocks still trading had been shown under an outdated name (FACEBOOK INC for
+META, RESEARCH IN MOTION LTD for BB, BIOVAIL CORP for BHC).
+
+**The obvious rule was wrong and was caught before it shipped.** Newest name
+for everyone turned delisted stocks into their shells: Hornbeck Offshore into
+"Hercules Sub LLC", Time Warner into "WARNER MEDIA, LLC", the old General
+Motors into "Motors Liquidation Co". Rejected as well: overwriting the
+corpus's recorded name, which identity was decided under, and the SEC's
+current ticker list, which names only companies listed today and needs a
+fetch.

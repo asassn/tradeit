@@ -139,6 +139,11 @@ export function SecuritiesView() {
                 last held {who.last_day?.slice(0, 4)}
               </Pill>
             )}
+            {/* The name filings and news from years ago will use, so a reader
+                holding one can tell it is the same company. */}
+            {who?.earlier_name && (
+              <span className="page-head__note">Earlier filed as {who.earlier_name}</span>
+            )}
           </>
         }
         aside={

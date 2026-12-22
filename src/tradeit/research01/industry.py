@@ -70,6 +70,7 @@ from sqlalchemy.orm import Session
 from tradeit.edgar.sic import division_of
 from tradeit.edgar.sic_titles import SIC_LIST_RETRIEVED, SIC_LIST_URL, title_of
 from tradeit.research01.fundamental_signals import ANNUAL_FRESH_DAYS, Fact, FundamentalHistory
+from tradeit.research01.names import name_sql, names_ready
 
 __all__ = [
     "MEASURES",
@@ -645,13 +646,20 @@ def industry_comparison(session: Session, security_id: int) -> dict[str, Any]:
 
 
 def _names(session: Session, ids: list[int]) -> dict[int, dict[str, str | None]]:
-    """Ticker and company name from the listing summary, one query."""
+    """Ticker and company name from the listing summary, one query.
+
+    The name is the one the company files under now where it is known: every
+    peer traded on the comparison date (`research01.names`).
+    """
     if not ids:
         return {}
+    ready = names_ready(session)
+    name = name_sql(ready, "sx.issuer_id", "null", "ss.issuer_name")
+    join = "join securities sx on sx.security_id = ss.security_id" if ready else ""
     rows = session.execute(
         text(
-            "select security_id, ticker, issuer_name from security_summary "
-            "where security_id in :ids"
+            f"select ss.security_id, ss.ticker, {name} from security_summary ss {join} "
+            "where ss.security_id in :ids"
         ).bindparams(bindparam("ids", expanding=True)),
         {"ids": ids},
     ).all()

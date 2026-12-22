@@ -235,7 +235,10 @@ export const searchSecurities = (q: string) =>
 
 export interface Identity {
   ticker: string;
+  /** The name it traded under: today's, or the one before its last day. */
   name: string;
+  /** The name the corpus recorded, when it differs; absent from older servers. */
+  earlier_name?: string | null;
   is_current: boolean;
   first_day: string | null;
   last_day: string | null;

@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from tradeit.research01.names import name_match_sql, name_sql, names_ready, stopped_on_sql
 from tradeit.research01.readmodel import TABLE, summary_state
 
 __all__ = ["DEFAULT_LIMIT", "MAX_LIMIT", "SORTS", "securities_payload"]
@@ -51,6 +52,14 @@ def securities_payload(
         # which is a claim about the corpus rather than about this cache.
         return {"available": False, "summary": state, "securities": [], "total": 0}
 
+    # The summary carries the name the corpus recorded. The name shown is the
+    # one the company traded under (`research01.names`): today's for a stock
+    # that still trades, the one in force before its last day for one that
+    # stopped. Search matches every name it ever filed under.
+    ready = names_ready(session)
+    last = stopped_on_sql(session, "ss.security_id", "ss.is_current", "ss.last_day")
+    name = name_sql(ready, "sx.issuer_id", last, "ss.issuer_name")
+    join = "join securities sx on sx.security_id = ss.security_id" if ready else ""
     where = ["1=1"]
     params: dict[str, Any] = {}
     if with_prices_only:
@@ -58,20 +67,24 @@ def securities_payload(
         # charted or valued and its row would be a dead end.
         where.append("priced_rows > 0")
     if query:
-        where.append("(ticker like :q collate nocase or issuer_name like :q collate nocase)")
+        named = name_match_sql(ready, "sx.issuer_id", ":q")
+        where.append(
+            f"(ss.ticker like :q collate nocase or ss.issuer_name like :q collate nocase{named})"
+        )
         params["q"] = f"{query.strip()}%"
     clause = " and ".join(where)
 
     total = int(
-        session.execute(text(f"select count(*) from {TABLE} where {clause}"), params).scalar_one()
+        session.execute(
+            text(f"select count(*) from {TABLE} ss {join} where {clause}"), params
+        ).scalar_one()
     )
     rows = session.execute(
         text(
-            f"select security_id, ticker, issuer_name, is_current, first_day, "
-            f"       last_day, first_session, last_session, price_rows, priced_rows, "
-            f"       last_close, "
-            f"       has_fundamentals "
-            f"from {TABLE} where {clause} "
+            f"select ss.security_id, ss.ticker, {name} as issuer_name, ss.is_current, "
+            f"       ss.first_day, ss.last_day, ss.first_session, ss.last_session, "
+            f"       ss.price_rows, ss.priced_rows, ss.last_close, ss.has_fundamentals "
+            f"from {TABLE} ss {join} where {clause} "
             f"order by {SORTS.get(sort, SORTS['priced_rows'])} "
             "limit :limit offset :offset"
         ),

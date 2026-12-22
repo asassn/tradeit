@@ -269,6 +269,13 @@ rendered it. Yahoo! is `YAHOO INC`, not Altaba. BlackBerry is
 Five major companies were reported missing from this corpus on exactly that
 mistake; all five were present. **Search by CIK.**
 
+**Added 2026-12-22:** `issuer_name_spells` (below) holds every name each issuer
+filed under, with dates, read from the EDGAR full-index. The dashboard shows a
+stock that still trades under its newest name and one that stopped under the
+name it had *before its last day*, and its search matches every spell — so a
+search there for "Meta" or "Facebook" both find META. **A query on
+`display_name` is still point-in-time**; the rule above still holds for it.
+
 ### 0.5 `class_label` was not always a class label — **fixed, not documented**
 
 This entry is kept as a record of a trap that no longer exists, because notes
@@ -658,6 +665,39 @@ with nobody; the build takes the most common last session instead.
 one. The names shown are the SEC's published code list, held in
 `src/tradeit/edgar/sic_titles.py`; one code in the corpus, 1044, is not on it
 and is shown as a number.
+
+### `issuer_name_spells`: every name an issuer filed under, with its dates
+
+A derived table written by `tradeit corpus build-names`
+(`src/tradeit/research01/names.py`) from every quarter of the EDGAR full-index on
+disk. One row per **spell** — an unbroken run of one name — per issuer with a
+CIK: the name **verbatim** as the index rendered it, the first and last date it
+was filed under, and how many index rows carried it. A company that went A, B,
+then back to A has three spells. Measured 2026-12-22: all 40,818 issuers with a
+CIK were found in the index, and 4,560 file today under a name different from
+`display_name` (1,746 of the stocks that still trade).
+
+**Which name to show depends on whether the security still trades.** Today's
+name for one that does; for one that stopped, the spell in force *strictly
+before* its last day. The newest name for everyone was tried first and was
+wrong for exactly the securities this corpus exists to keep: after a takeover
+or bankruptcy the registrant often lives on as a shell, so Hornbeck Offshore's
+newest name is `Hercules Sub LLC`, Time Warner's `WARNER MEDIA, LLC` and the old
+General Motors' `Motors Liquidation Co`. *Strictly* before, because a merger
+that closes on the delisting day renames the registrant that same day. And
+"last day" is the **earlier** of the ticker interval's end and the last priced
+session: Time Warner's interval runs to 2018-07-05, its last price is
+2018-06-15, and the registrant became `WARNER MEDIA, LLC` in between.
+
+**Index names can alternate around a rename.** Yahoo's rows switch between
+`YAHOO INC` and `ALTABA INC.` seven times between 2016-10 and 2017-06, so its
+spells alternate too and YHOO, last priced 2017-06-16, shows as Altaba. The
+spells are kept as the index wrote them rather than smoothed: smoothing would
+need a rule for which rendering is "real", and that is inventing a fact.
+
+**`display_name` is not changed and must not be.** It is the name identity was
+decided under, and §0.4 describes it. A name in either place is a label, never
+an identifier.
 
 ### Some bars are priced at zero, and they are not prices
 

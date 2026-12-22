@@ -27,6 +27,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from tradeit.research01.names import name_sql, names_ready, stopped_on_sql
+
 __all__ = ["RECENT", "STOPS_EARLY_DAYS", "filings_payload"]
 
 #: Individual filings returned. The counts by form answer "what does this
@@ -42,9 +44,18 @@ STOPS_EARLY_DAYS = 365
 
 def filings_payload(session: Session, security_id: int) -> dict[str, Any]:
     """One issuer's filing record, with its completeness stated."""
+    # The same name as the page heading (`research01.names`): today's for a
+    # stock that still trades, the one in force before its last day otherwise.
+    last = stopped_on_sql(
+        session,
+        "s.security_id",
+        "(select max(t.is_current) from v_security_tickers t where t.security_id = s.security_id)",
+        "(select max(t.last_day) from v_security_tickers t where t.security_id = s.security_id)",
+    )
+    name = name_sql(names_ready(session), "i.issuer_id", last, "i.display_name")
     issuer = session.execute(
         text(
-            "select i.issuer_id, i.display_name, i.source "
+            f"select i.issuer_id, {name} as display_name, i.source "
             "from securities s join issuers i on i.issuer_id = s.issuer_id "
             "where s.security_id = :sid"
         ).bindparams(sid=security_id)

@@ -149,6 +149,14 @@
   max-width: 72ch;
 }
 
+/* A second, quieter line under the subtitle: a company's earlier name. */
+.page-head__note {
+  display: block;
+  color: var(--ink-3);
+  font: var(--t-caption);
+  margin-top: 2px;
+}
+
 .page-head__aside {
   margin-left: auto;
   text-align: right;

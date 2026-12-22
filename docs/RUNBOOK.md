@@ -207,6 +207,28 @@ kept in `src/tradeit/edgar/sic_titles.py`; nothing is fetched to show them.
 
 ---
 
+## "Why does a company show a name I don't recognise?"
+
+Stock pages, search and the Industry tab show the name a company traded under:
+today's for one that still trades, the one before its last trading day for one
+that stopped. Where the corpus recorded a different name, the stock page shows
+it underneath as "Earlier filed as …", and search finds a company by any name
+it ever filed under. Names are the SEC's index entries, letter for letter, so
+many are in capitals.
+
+The names come from the EDGAR full-index on this Mac, which the nightly run
+keeps current, but they are read into the corpus only when this is run (about
+10 minutes; nothing is fetched):
+
+```bash
+PYTHONPATH=src .venv/bin/python -m tradeit.cli corpus build-names --corpus research01.sqlite
+```
+
+A company renamed since it was last run keeps its previous name until the next
+run. Without the table, every page falls back to the name the corpus recorded.
+
+---
+
 ## "Why did I get a notification, or not get one?"
 
 Since 2026-12-16 the nightly job ends by notifying the owner's phone

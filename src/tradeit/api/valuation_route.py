@@ -24,6 +24,13 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from tradeit.research01.fundamental_signals import FundamentalHistory, first_filed
+from tradeit.research01.names import (
+    earlier_name,
+    name_match_sql,
+    name_sql,
+    names_ready,
+    stopped_on_sql,
+)
 from tradeit.valuation import PriceBar, panel_for
 from tradeit.valuation.cashflow import (
     CAPEX_METRIC,
@@ -79,14 +86,22 @@ def search_securities(session: Session, query: str, limit: int = 12) -> list[dic
     the interval shown so the reader can tell them apart.
     """
     like = f"{query.strip()}%"
+    # Every name the company ever filed under is searched, as well as the one
+    # the corpus recorded, so a renamed company is found by any of them -- the
+    # trap of data dictionary §0.4, where "Meta" returned nothing and looked
+    # like absence. The name shown is the one it traded under.
+    ready = names_ready(session)
+    last = stopped_on_sql(session, "t.security_id", "t.is_current", "t.last_day")
+    name = name_sql(ready, "i.issuer_id", last, "i.display_name")
+    also = name_match_sql(ready, "i.issuer_id", ":like")
     rows = session.execute(
         text(
-            "select t.security_id, t.ticker, i.display_name, t.is_current, "
+            f"select t.security_id, t.ticker, {name}, t.is_current, "
             "       t.first_day, t.last_day "
             "from v_security_tickers t "
             "join issuers i on i.issuer_id = t.issuer_id "
             "where t.ticker like :like collate nocase "
-            "   or i.display_name like :like collate nocase "
+            f"   or i.display_name like :like collate nocase{also} "
             "order by t.is_current desc, "
             "         case when upper(t.ticker) = upper(:exact) then 0 else 1 end, "
             "         length(t.ticker), t.ticker "
@@ -113,10 +128,20 @@ def identity_for(session: Session, security_id: int) -> dict[str, Any] | None:
     one held, flagged. A delisted security shown under a ticker somebody else
     trades today would be the splice this corpus exists to prevent, arriving
     as a page heading.
+
+    The name is the one the company traded under (`research01.names`):
+    today's for a stock that still trades, the one in force before its last
+    day for one that stopped. The name the corpus recorded goes beside it when
+    the two differ, so a reader holding an old document can still tell it is
+    the same company.
     """
+    ready = names_ready(session)
+    last = stopped_on_sql(session, "t.security_id", "t.is_current", "t.last_day")
+    name = name_sql(ready, "i.issuer_id", last, "i.display_name")
     row = session.execute(
         text(
-            "select t.ticker, i.display_name, t.is_current, t.first_day, t.last_day "
+            f"select t.ticker, {name}, t.is_current, t.first_day, t.last_day, "
+            "       i.display_name "
             "from v_security_tickers t "
             "join issuers i on i.issuer_id = t.issuer_id "
             "where t.security_id = :sid "
@@ -125,10 +150,11 @@ def identity_for(session: Session, security_id: int) -> dict[str, Any] | None:
     ).first()
     if row is None:
         return None
-    ticker, name, current, first, last = row
+    ticker, name, current, first, last, recorded = row
     return {
         "ticker": str(ticker),
         "name": str(name),
+        "earlier_name": earlier_name(str(name), str(recorded)),
         "is_current": bool(current),
         "first_day": str(first) if first else None,
         "last_day": str(last) if last else None,

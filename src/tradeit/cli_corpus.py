@@ -1,8 +1,9 @@
 """``tradeit corpus ...`` -- maintain the corpus's derived conveniences.
 
-Two prepared tables: the summary that the views listing securities read
-(``build-summary``), and each priced stock's figures for the comparison with
-its industry (``build-industry``), which reads the first. Both are here
+Three prepared tables: the summary that the views listing securities read
+(``build-summary``), each priced stock's figures for the comparison with its
+industry (``build-industry``), which reads the first, and the name each issuer
+files under now (``build-names``), read from the EDGAR full-index. Both are here
 rather than in `cli_data` because they operate on a prepared corpus rather than
 on an import, and because they **write** -- which is worth having its own
 command name rather than hiding inside a flag.
@@ -18,11 +19,17 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from tradeit.research01.industry import build_industry
+from tradeit.research01.names import build_names
 from tradeit.research01.readmodel import build_summary, summary_state
 
 __all__ = ["add_corpus_commands"]
 
 DEFAULT_CORPUS = Path("research01.sqlite")
+
+#: The full-index the nightly capture keeps current; same path as
+#: `cli_forward.DEFAULT_INDEX_ROOT`, not imported from there so that this
+#: module does not pull in the capture's dependencies.
+DEFAULT_INDEX_ROOT = Path("/Users/ericsasson/Documents/TradeItData/edgar/full-index")
 
 
 def _url(path: Path) -> str:
@@ -73,6 +80,27 @@ def cmd_build_industry(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build_names(args: argparse.Namespace) -> int:
+    corpus = Path(args.corpus)
+    index_root = Path(args.index_root).expanduser()
+    if not corpus.exists():
+        print(f"no corpus at {corpus.expanduser().resolve()}", file=sys.stderr)
+        return 2
+    if not index_root.is_dir():
+        print(f"no EDGAR full-index at {index_root}", file=sys.stderr)
+        return 2
+    factory = sessionmaker(bind=create_engine(_url(corpus), future=True), future=True)
+    with factory() as session:
+
+        def say(line: str) -> None:
+            print(line, flush=True)
+
+        say(f"reading current company names from {index_root} into {corpus.name}")
+        report = build_names(session, index_root, progress=say)
+        say("\n" + report.describe())
+    return 0
+
+
 def cmd_summary_state(args: argparse.Namespace) -> int:
     corpus = Path(args.corpus)
     if not corpus.exists():
@@ -105,6 +133,16 @@ def add_corpus_commands(sub: argparse._SubParsersAction) -> None:  # type: ignor
         "--limit", type=int, default=None, help="prepare only this many stocks, to time a build"
     )
     industry.set_defaults(func=cmd_build_industry)
+
+    names = inner.add_parser(
+        "build-names",
+        help="record the name each company files under now, from the EDGAR full-index",
+    )
+    names.add_argument("--corpus", default=str(DEFAULT_CORPUS), help="the corpus to write")
+    names.add_argument(
+        "--index-root", default=str(DEFAULT_INDEX_ROOT), help="the EDGAR full-index folder"
+    )
+    names.set_defaults(func=cmd_build_names)
 
     state = inner.add_parser("summary-state", help="whether the summary exists, and how old it is")
     state.add_argument("--corpus", default=str(DEFAULT_CORPUS), help="the corpus to read")
