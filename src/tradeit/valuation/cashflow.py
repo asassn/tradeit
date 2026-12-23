@@ -39,6 +39,7 @@ from tradeit.valuation.multiples import (
     BALANCE_FRESH_DAYS,
     PriceBar,
     Unresolved,
+    no_shares_reason,
     shares_outstanding,
 )
 
@@ -279,8 +280,7 @@ def enterprise_value(
     """
     shares = shares_outstanding(history, on)
     if shares is None:
-        reason = history.share_count_doubt or f"no usable, fresh share count on {on}"
-        return Unresolved("enterprise_value", reason)
+        return Unresolved("enterprise_value", no_shares_reason(history, on))
     long_term = _first_balance(history, LONG_TERM_DEBT_METRICS, on)
     current = _first_balance(history, CURRENT_DEBT_METRICS, on)
     if long_term is None and current is None:

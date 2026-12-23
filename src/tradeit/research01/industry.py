@@ -69,7 +69,7 @@ from sqlalchemy.orm import Session
 
 from tradeit.edgar.sic import division_of
 from tradeit.edgar.sic_titles import SIC_LIST_RETRIEVED, SIC_LIST_URL, title_of
-from tradeit.research01.domicile import doubts_on
+from tradeit.research01.domicile import bases_on, splits_for
 from tradeit.research01.fundamental_signals import ANNUAL_FRESH_DAYS, Fact, FundamentalHistory
 from tradeit.research01.names import name_sql, names_ready
 
@@ -147,6 +147,7 @@ _COLUMNS = (
     "close",
     *(m.key for m in MEASURES),
     "share_count_doubt",
+    "share_count_note",
     "built_at",
 )
 
@@ -166,6 +167,7 @@ create table if not exists {TABLE} (
     price_to_book      real,
     market_cap         real,
     share_count_doubt  text,
+    share_count_note   text,
     built_at           text not null
 )
 """
@@ -308,13 +310,16 @@ class IndustryBuildReport:
     seconds: float
     #: Stocks whose figures per share were withheld (`research01.domicile`).
     shares_withheld: int = 0
+    #: Stocks the filing summaries would withhold and a cover page resolved.
+    shares_restored: int = 0
 
     def describe(self) -> str:
         return (
             f"{self.securities:,} stocks priced on {self.as_of} prepared in "
             f"{self.seconds:,.0f}s, {self.with_industry:,} with an industry code; "
             f"{self.shares_withheld:,} with figures per share withheld because the "
-            f"share count may not count the shares that trade; "
+            f"share count may not count the shares that trade, and "
+            f"{self.shares_restored:,} resolved by an annual report's cover; "
             f"built {self.built_at.isoformat()}"
         )
 
@@ -385,7 +390,10 @@ def _load(
         text(
             "select metric, period_end, coalesce(duration_qtrs, 0) as dur, value, "
             "date(knowledge_time) as known from security_fundamental_facts "
-            "where security_id = :sid and value is not null and metric in :metrics"
+            "where security_id = :sid and value is not null and metric in :metrics "
+            # Dollars and share counts only: PDD files each figure in yuan and,
+            # for the latest year, in dollars too, and reading both mixes them.
+            "and unit in ('USD', 'shares')"
         ).bindparams(bindparam("metrics", expanding=True)),
         {"sid": security_id, "metrics": [*WANTED_METRICS, *REVENUE_TAGS]},
     ).all()
@@ -401,6 +409,7 @@ def _load(
             for metric, end, dur, value, known in rows
         )
     )
+    history.splits = splits_for(session, security_id)
     return adjusted, raw_close, history
 
 
@@ -459,7 +468,7 @@ def build_industry(
     codes = industry_of(session, (issuer for _, issuer in population), as_of)
     # Fails closed: without the domicile table every stock is doubted, and the
     # report's count says so rather than the build quietly using every count.
-    doubts = doubts_on(session, (issuer for _, issuer in population), as_of)
+    bases = bases_on(session, population, as_of)
     say(f"{len(population):,} stocks priced on {as_of}; {len(codes):,} issuers with a code")
 
     session.execute(text(f"drop table if exists {TABLE}"))
@@ -470,7 +479,9 @@ def build_industry(
     )
     for done, (sid, issuer) in enumerate(population, start=1):
         adjusted, raw_close, history = loader(session, sid, as_of)
-        history.share_count_doubt = doubts.get(issuer)
+        basis = bases[sid]
+        history.share_count_doubt = basis.doubt
+        history.share_ratio = basis.ratio or 1.0
         got = figures_for(adjusted, raw_close, history, as_of)
         code = codes.get(issuer)
         session.execute(
@@ -484,6 +495,7 @@ def build_industry(
                 "close": got.close,
                 **{m.key: getattr(got, m.key) for m in MEASURES},
                 "share_count_doubt": history.share_count_doubt,
+                "share_count_note": basis.note,
                 "built_at": started.isoformat(),
             },
         )
@@ -495,7 +507,8 @@ def build_industry(
         as_of=as_of,
         securities=len(population),
         with_industry=sum(1 for _, issuer in population if issuer in codes),
-        shares_withheld=sum(1 for _, issuer in population if doubts.get(issuer)),
+        shares_withheld=sum(1 for sid, _ in population if bases[sid].doubt),
+        shares_restored=sum(1 for sid, _ in population if bases[sid].note),
         built_at=started,
         seconds=(dt.datetime.now(dt.UTC) - started).total_seconds(),
     )
@@ -643,6 +656,9 @@ def industry_comparison(session: Session, security_id: int) -> dict[str, Any]:
         # Why this stock's market value and figures per share are blank, when
         # they are for that reason; shown once rather than as four blanks.
         "share_count_doubt": me["share_count_doubt"],
+        # What the cover established for a company the summaries alone would
+        # withhold -- the ratio used, or that its own shares trade.
+        "share_count_note": me["share_count_note"],
         "industry": {
             "code": code,
             "title": title_of(code),

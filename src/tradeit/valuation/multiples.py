@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from tradeit.research01.fundamental_signals import Fact, FundamentalHistory
 
@@ -194,13 +194,47 @@ def shares_outstanding(history: FundamentalHistory, on: dt.date) -> Fact | None:
         return None
     if (on - shares.known).days > BALANCE_FRESH_DAYS:
         return None
+    if _split_since(history, shares, on) is not None:
+        return None
+    if history.share_ratio != 1.0:
+        # A depositary share standing for four of the company's shares: the
+        # count of what trades is a quarter of the count filed.
+        return replace(shares, value=shares.value / history.share_ratio)
     return shares
+
+
+def _split_since(
+    history: FundamentalHistory, shares: Fact, on: dt.date
+) -> tuple[dt.date, float] | None:
+    """A recorded split after the date the count describes and by ``on``.
+
+    **Withheld, not scaled.** Multiplying by the ratio looks like the fix and
+    is not a safe one: a filing made after a split often restates its count
+    for it, so scaling would count the split twice, and some recorded splits
+    are contradicted by the prices (data dictionary §0.1a). Measured
+    2026-12-22: 145 of the industry table's stocks with a market value had
+    one.
+    """
+    for ex_date, ratio in history.splits:
+        if shares.period_end < ex_date <= on:
+            return ex_date, ratio
+    return None
 
 
 def no_shares_reason(history: FundamentalHistory, on: dt.date) -> str:
     """Why :func:`shares_outstanding` returned ``None``, in the words to show."""
     if history.share_count_doubt is not None:
         return history.share_count_doubt
+    shares = history.instant_known_by(SHARES_METRIC, on)
+    if shares is not None and shares.value > 0:
+        split = _split_since(history, shares, on)
+        if split is not None:
+            ex_date, ratio = split
+            return (
+                f"The stock split {ratio:g} for 1 on {ex_date}, after the share count it "
+                f"last filed (for {shares.period_end}), so that count no longer matches "
+                "the price."
+            )
     return f"no {SHARES_METRIC} balance was usable and fresh on {on}"
 
 

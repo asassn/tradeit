@@ -741,7 +741,52 @@ found building it:
 
 Measured on the 5,749 stocks of the 2026-09-04 industry table: 4,093 used,
 798 withheld for a 20-F, 124 for a 40-F, 224 because no report states
-incorporation, and the rest for a stated foreign incorporation.
+incorporation, and the rest for a stated foreign incorporation — 1,656 in all.
+
+**Added the same day: the cover page settles most of them** (next section).
+With it, 1,171 of the 1,656 are used — 141 as depositary shares at the ratio
+the cover states, the rest as the company's own shares — and 485 stay
+withheld: blank-check companies whose symbol is a unit, warrant or right
+rather than a share, covers that do not list the symbol, ratios not stated
+plainly, and companies with no readable cover.
+
+### `issuer_annual_cover`: what each annual report's cover says trades
+
+A derived table written by `tradeit corpus build-domicile` from the pages
+`tradeit corpus fetch-covers` keeps under
+`/Users/ericsasson/Documents/TradeItData/edgar/covers/<cik>/`
+(`src/tradeit/research01/covers.py`). One row per registered class on the
+cover of each company's latest 10-K, 20-F or 40-F: the title and trading
+symbol **verbatim**, the incorporation code, and the report's form, filing
+date and URL. A cover that could not be read is one row with no class and a
+`status` saying why. Fetched 2026-12-22 for the 1,464 companies then
+withheld: 1,453 had an annual report in the local index, 1,442 pages were
+served, 1,333 read as covers listing 2,007 classes, 110 list no class on an
+exchange (15(d) reporters) and 10 were not served.
+
+The page read is `R1.htm`, the rendering the SEC builds from the filing's
+inline XBRL (about 80 KB; the report itself runs to megabytes and sec.gov
+ignores `Range`). **Read by a program, not by a person**: nothing here is
+`MANUAL_VERIFIED`. The reader refuses rather than guesses:
+
+- **A depositary class under the security's symbol sets the ratio, whatever
+  else the cover lists there.** Akari lists its ordinary shares under AKTX as
+  well, registered only to support the depositary shares.
+- **"Depository" counts**, misspelt, as on Akari's cover; and the test runs on
+  letters alone, because markup glues words ("Americandepositary",
+  "representedby").
+- **A ratio is read only per one receipt** — "each …" or "one … share
+  representing". Not from "per share": every title's par value says that, and
+  PDD passed on it alone before this was narrowed. "Ten ADSs representing one
+  share" is refused rather than read as one.
+- **A symbol given before the cover's only class is paired with it** (Check
+  Point, Infosys, HCA list the symbol first); with two classes it is not.
+- **A title is judged by how it begins**: "Units, each consisting of one
+  ordinary share" is a unit; "Class A ordinary shares included as part of the
+  units" is a share.
+- **A cover filed on or after the day is not read for it.** The covers fetched
+  are those filed before 2026-09-04, the industry table's date.
+
 
 ### Some bars are priced at zero, and they are not prices
 
@@ -876,9 +921,20 @@ If you must query directly:
 4. exclude non-session dates (`tradeit.core.calendar.TradingCalendar`)
 5. apply `tradeit.research01.tradability` before assuming a day was tradeable
 6. before dividing a price by a share count, apply
-   `tradeit.research01.domicile.doubt_for` — a foreign company's count is of
+   `tradeit.research01.domicile.basis_for` — a foreign company's count is of
    its own shares, not the depositary receipts that trade (see
-   `issuer_report_domicile`)
+   `issuer_report_domicile` and `issuer_annual_cover`)
+7. read only `unit in ('USD', 'shares')` for anything divided into a dollar
+   price. A company reporting in another currency files a figure in it and,
+   for some years, in dollars too, and the first-filed value can be either:
+   PDD's equity is in dollars for 2022 and 2023 and in yuan from 2024, so its
+   latest value reads seven times its predecessor
+8. a share count describes its `period_end`; a split recorded after that and
+   by the price's day leaves it counting shares that no longer exist (HDFC
+   Bank's 2025 two-for-one halved its market value). The figures withhold it
+   rather than scale it, because a filing made after a split often restates
+   the count already. Measured 2026-12-22: 145 of the industry table's stocks
+   with a market value had one
 
 ---
 

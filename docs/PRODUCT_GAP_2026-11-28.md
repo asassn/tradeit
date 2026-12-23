@@ -740,3 +740,24 @@ Rejected: hiding only 20-F filers (misses Akari and Zai Lab, which file
 10-Ks), a plausibility test (catches Akari's 2,000 and misses PDD's four), and
 judging incorporation by business address (Royal Caribbean is in Miami and
 incorporated in Liberia).
+
+### Addendum 2026-12-22, later — the cover pages restore most of them
+
+On the owner's go-ahead, `tradeit corpus fetch-covers` fetched from the SEC
+the cover page of the latest annual report of each of the 1,464 withheld
+companies — one request each, 1,442 served, kept as evidence — and the rule
+now reads them (`issuer_annual_cover`, `src/tradeit/research01/covers.py`).
+Where the cover lists the stock's symbol as depositary shares with a plainly
+stated ratio, the share count is divided by it: Akari's 2,000, PDD's four,
+HDFC Bank's three, Zai Lab's ten. Where it lists the company's own shares,
+they are counted as filed: Medtronic, Chubb, Palantir, Eaton, Shopify. 1,171
+of the 1,656 are restored. 485 stay withheld, most of them blank-check
+companies whose symbol is a unit, warrant or right.
+
+Two further faults were found checking the restored values, and both now
+withhold rather than mix: **currencies** (PDD's equity is first filed in
+dollars for two years and yuan after, so only dollar figures are read) and
+**splits after the share count** (HDFC Bank's 2025 two-for-one halved its
+value; 145 stocks had one). Market values shown on the Industry tab: 2,915
+after the first fix withheld them, 3,187 now, and none of them Akari at $1
+trillion.

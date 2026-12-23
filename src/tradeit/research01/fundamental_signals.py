@@ -92,6 +92,15 @@ class FundamentalHistory:
         #: construction because the loaders that build a history do not know
         #: the issuer.
         self.share_count_doubt = share_count_doubt
+        #: How many of the company's own shares one traded share stands for:
+        #: 1 for its own stock, 4 for one of PDD's depositary shares. The filed
+        #: count is divided by it (`research01.domicile.ShareBasis`).
+        self.share_ratio = 1.0
+        #: Recorded splits as (ex-date, ratio). A split after the date a share
+        #: count describes leaves it counting shares that no longer exist:
+        #: HDFC Bank's 2025 bonus halved its market value. Settable for the
+        #: same reason as the two above.
+        self.splits: tuple[tuple[dt.date, float], ...] = ()
         self._by: dict[tuple[str, int], list[Fact]] = {}
         for fact in facts:
             self._by.setdefault((fact.metric, fact.duration), []).append(fact)

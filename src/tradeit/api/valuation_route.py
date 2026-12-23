@@ -23,7 +23,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from tradeit.research01.domicile import share_count_doubt
+from tradeit.research01.domicile import share_basis, splits_for
 from tradeit.research01.fundamental_signals import FundamentalHistory, first_filed
 from tradeit.research01.names import (
     earlier_name,
@@ -169,7 +169,10 @@ def _history_for(session: Session, security_id: int) -> FundamentalHistory:
             "date(knowledge_time) as known "
             "from security_fundamental_facts "
             "where security_id = :sid and value is not null "
-            "and metric in :metrics"
+            "and metric in :metrics "
+            # Dollars and share counts only: a company reporting in yuan also
+            # files its latest year in dollars, and reading both mixes them.
+            "and unit in ('USD', 'shares')"
             # `expanding` is required for an IN against a bound sequence:
             # without it SQLite is handed one placeholder for a tuple and
             # fails with `near "?": syntax error`. Found by calling the route.
@@ -258,7 +261,10 @@ def valuation_payload(session: Session, security_id: int) -> dict[str, Any]:
     latest = prices[-1]
     # Before the panel reads a share count: a count of ordinary shares divided
     # into a depositary receipt's price is wrong by the receipt's ratio.
-    history.share_count_doubt = share_count_doubt(session, security_id, latest.session_date)
+    basis = share_basis(session, security_id, latest.session_date)
+    history.share_count_doubt = basis.doubt
+    history.share_ratio = basis.ratio or 1.0
+    history.splits = splits_for(session, security_id)
     panel = panel_for(
         security_id,
         latest,
@@ -324,6 +330,7 @@ def valuation_payload(session: Session, security_id: int) -> dict[str, Any]:
         "unresolved": [{"basis": u.basis, "reason": u.reason} for u in panel.unresolved],
         # Said once, so the page can explain four blanks with one sentence.
         "share_count_doubt": history.share_count_doubt,
+        "share_count_note": basis.note,
         "explanations": list(panel.explanations),
         "caveats": list(panel.caveats),
         # The thing this surface must keep saying. ADR-0036.

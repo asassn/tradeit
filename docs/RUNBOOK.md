@@ -241,8 +241,19 @@ receipts, each standing for several of their own shares, and their filed share
 count made Akari Therapeutics look like a $1 trillion company. Some of the
 withheld figures would have been right; nothing on this Mac tells them apart.
 
-The record is read from the SEC financial statement data sets already on this
-Mac (about 10 seconds; nothing is fetched), and the Industry tab's table must
+Most such companies are settled by the cover page of their latest annual
+report, which lists the class that trades under each symbol and, for
+depositary shares, how many of the company's own shares each stands for. Those
+covers are fetched from the SEC once (about 1,450 requests, under seven
+minutes; it needs `EDGAR_USER_AGENT` and can be rerun, asking only for what is
+missing) and kept as evidence under `TradeItData/edgar/covers`:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m tradeit.cli corpus fetch-covers --corpus research01.sqlite
+```
+
+The record is then read from the SEC financial statement data sets and those
+covers, both on this Mac (about 15 seconds), and the Industry tab's table must
 be rebuilt after it:
 
 ```bash
@@ -254,7 +265,8 @@ PYTHONPATH=src .venv/bin/python -m tradeit.cli corpus build-industry --corpus re
 ```
 
 Without the record, every company's share-based figures are withheld rather
-than computed.
+than computed. A stock that split after the share count it last filed has them
+withheld too, with the split named, until a filing counts the new shares.
 
 ---
 

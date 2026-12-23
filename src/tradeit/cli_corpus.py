@@ -14,12 +14,15 @@ command name rather than hiding inside a flag.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import os
 import sys
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
+from tradeit.research01.covers import build_covers, fetch_covers, latest_annuals
 from tradeit.research01.domicile import build_domicile
 from tradeit.research01.industry import build_industry
 from tradeit.research01.names import build_names
@@ -36,6 +39,9 @@ DEFAULT_INDEX_ROOT = Path("/Users/ericsasson/Documents/TradeItData/edgar/full-in
 
 #: The SEC's quarterly financial statement data sets, one ZIP per quarter.
 DEFAULT_FSDS_ROOT = Path("/Users/ericsasson/Documents/TradeItData/edgar/fsds")
+
+#: Annual report cover pages fetched by `fetch-covers`, kept as evidence.
+DEFAULT_COVERS_ROOT = Path("/Users/ericsasson/Documents/TradeItData/edgar/covers")
 
 
 def _url(path: Path) -> str:
@@ -125,7 +131,50 @@ def cmd_build_domicile(args: argparse.Namespace) -> int:
         say(f"reading where each company is incorporated from {fsds_root} into {corpus.name}")
         report = build_domicile(session, fsds_root, progress=say)
         say("\n" + report.describe())
+        covers = build_covers(session, Path(args.covers_root).expanduser())
+        say(covers.describe())
         say("rebuild the industry comparison next: `tradeit corpus build-industry`")
+    return 0
+
+
+def cmd_fetch_covers(args: argparse.Namespace) -> int:
+    """Fetch the cover of each withheld company's latest annual report.
+
+    The companies are those whose figures per share the industry table
+    withholds, so it must be built first; the reports are found in the local
+    full-index, so each company costs one request.
+    """
+    corpus = Path(args.corpus)
+    if not corpus.exists():
+        print(f"no corpus at {corpus.expanduser().resolve()}", file=sys.stderr)
+        return 2
+    agent = os.environ.get("EDGAR_USER_AGENT", "")
+    if not agent.strip():
+        print("no EDGAR_USER_AGENT, so the SEC is not asked", file=sys.stderr)
+        return 2
+    factory = sessionmaker(bind=create_engine(_url(corpus), future=True), future=True)
+    with factory() as session:
+        rows = session.execute(
+            text(
+                "select distinct ii.value_normalized, s.as_of from security_industry_summary s "
+                "join issuer_identifiers ii on ii.issuer_id = s.issuer_id "
+                "and ii.namespace = 'sec_cik' where s.share_count_doubt is not null"
+            )
+        ).all()
+    if not rows:
+        print("no withheld companies; build-domicile and build-industry first", file=sys.stderr)
+        return 2
+    before = dt.date.fromisoformat(str(rows[0][1]))
+    ciks = sorted({int(cik) for cik, _ in rows})
+    print(f"{len(ciks):,} companies withheld on {before}; finding their annual reports", flush=True)
+    annuals = latest_annuals(Path(args.index_root).expanduser(), ciks, before)
+    covers_root = Path(args.covers_root).expanduser()
+    report = fetch_covers(
+        annuals.values(), covers_root, user_agent=agent, progress=lambda m: print(m, flush=True)
+    )
+    report.no_annual = len(ciks) - len(annuals)
+    print(report.describe(), flush=True)
+    print("then: `tradeit corpus build-domicile`, then `tradeit corpus build-industry`")
     return 0
 
 
@@ -183,7 +232,25 @@ def add_corpus_commands(sub: argparse._SubParsersAction) -> None:  # type: ignor
         default=str(DEFAULT_FSDS_ROOT),
         help="the folder of quarterly financial statement data set ZIPs",
     )
+    domicile.add_argument(
+        "--covers-root",
+        default=str(DEFAULT_COVERS_ROOT),
+        help="the folder of annual report covers fetched by fetch-covers",
+    )
     domicile.set_defaults(func=cmd_build_domicile)
+
+    covers = inner.add_parser(
+        "fetch-covers",
+        help="fetch the cover page of each withheld company's latest annual report from the SEC",
+    )
+    covers.add_argument("--corpus", default=str(DEFAULT_CORPUS), help="the corpus to read")
+    covers.add_argument(
+        "--index-root", default=str(DEFAULT_INDEX_ROOT), help="the EDGAR full-index folder"
+    )
+    covers.add_argument(
+        "--covers-root", default=str(DEFAULT_COVERS_ROOT), help="where the covers are kept"
+    )
+    covers.set_defaults(func=cmd_fetch_covers)
 
     state = inner.add_parser("summary-state", help="whether the summary exists, and how old it is")
     state.add_argument("--corpus", default=str(DEFAULT_CORPUS), help="the corpus to read")

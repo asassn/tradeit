@@ -66,6 +66,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import io
+import re
 import time
 import zipfile
 from collections.abc import Callable, Iterable, Sequence
@@ -73,17 +74,27 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from sqlalchemy import bindparam, inspect, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+
+from tradeit.research01.covers import TABLE as COVERS_TABLE
+from tradeit.research01.covers import is_depositary, shares_per_receipt
 
 __all__ = [
     "PERIODIC_FORMS",
     "TABLE",
+    "CoverRow",
     "DomicileBuildReport",
     "Report",
+    "ShareBasis",
+    "bases_on",
+    "basis_for",
     "build_domicile",
     "doubt_for",
     "doubts_on",
+    "share_basis",
     "share_count_doubt",
+    "splits_for",
 ]
 
 TABLE = "issuer_report_domicile"
@@ -465,3 +476,209 @@ def share_count_doubt(session: Session, security_id: int, on: dt.date) -> str | 
     if issuer is None:
         return "The security is not in the corpus, so its share count cannot be confirmed."
     return doubts_on(session, [int(issuer)], on)[int(issuer)]
+
+
+# -- with the annual report's cover ------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class CoverRow:
+    """One class from the cover of the latest annual report (`research01.covers`)."""
+
+    form: str
+    filed: dt.date
+    title: str
+    symbol: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ShareBasis:
+    """How a security's filed share count relates to what trades.
+
+    ``ratio`` is how many of the company's own shares one traded share stands
+    for -- 1 for a company's own stock, 2,000 for Akari's depositary shares --
+    or ``None`` when the figures are withheld, and ``doubt`` then says why.
+    ``note`` says, for a company the filing summaries alone would withhold,
+    what its cover established instead.
+    """
+
+    ratio: float | None
+    doubt: str | None
+    note: str | None = None
+
+
+_OWN_SHARES = re.compile(r"\b(?:shares?|stock)\b", re.I)
+#: Judged by how the title BEGINS: "Units, each consisting of one ordinary
+#: share" is a unit, while "Class A ordinary shares included as part of the
+#: units" and "Common Shares, including associated preferred share purchase
+#: rights" are the company's shares -- a test for the words anywhere in the
+#: title rejected both (found 2026-12-22 on blank-check companies' covers).
+_NOT_SHARES = re.compile(
+    r"\s*(?:redeemable\s+)?(?:warrants?|units?|rights?|notes?|debentures?|preferred|"
+    r"preference|depositary|depository)\b",
+    re.I,
+)
+
+
+def _own_shares(title: str) -> bool:
+    head = re.split(r"[,(;]", title, maxsplit=1)[0]
+    return bool(_OWN_SHARES.search(head)) and not _NOT_SHARES.match(title)
+
+
+def _symbols(raw: str | None) -> set[str]:
+    """A cover's symbol cell as comparable symbols: 'BRK.B' and 'BRK-B' alike."""
+    if not raw:
+        return set()
+    parts = re.split(r"[,;/]|\band\b", raw, flags=re.I)
+    return {re.sub(r"[^A-Z0-9]", "", part.upper()) for part in parts} - {""}
+
+
+def _day(day: dt.date) -> str:
+    return f"{day.day} {day:%B %Y}"
+
+
+def basis_for(
+    reports: Sequence[Report], cover: Sequence[CoverRow], ticker: str | None, on: dt.date
+) -> ShareBasis:
+    """:func:`doubt_for`, then -- if it withholds -- what the cover establishes.
+
+    ``cover`` is the classes of one annual report filed before ``on``. A
+    company the filing summaries already show to be domestic is used as is;
+    for any other the cover must list a class under the security's own
+    ``ticker``, and it decides the ratio:
+
+    - a depositary class under the ticker, with a ratio stated plainly, gives
+      that ratio -- whatever else the cover lists under the same symbol
+      (Akari registers its ordinary shares under AKTX as well);
+    - otherwise a class of the company's own shares under the ticker gives 1;
+    - anything else keeps the figures withheld.
+    """
+    doubt = doubt_for(reports, on)
+    if doubt is None:
+        return ShareBasis(1.0, None)
+    known = [c for c in cover if c.filed < on]
+    if not known or not ticker:
+        return ShareBasis(None, doubt)
+    form, filed = known[0].form, known[0].filed
+    source = f"the cover of its {form} of {_day(filed)}"
+    want = re.sub(r"[^A-Z0-9]", "", ticker.upper())
+    mine = [c for c in known if want in _symbols(c.symbol)]
+    if not mine:
+        return ShareBasis(None, f"{doubt} And {source} lists no class trading as {ticker}.")
+    receipts = [c for c in mine if is_depositary(c.title)]
+    if receipts:
+        ratios = {shares_per_receipt(c.title) for c in receipts}
+        if len(ratios) == 1 and None not in ratios:
+            (ratio,) = ratios
+            assert ratio is not None
+            return ShareBasis(
+                ratio,
+                None,
+                f"It trades here as depositary shares, each standing for {ratio:g} of the "
+                f"company's own shares, as {source} states. Figures per share use that.",
+            )
+        return ShareBasis(
+            None,
+            f"It trades here as depositary shares, and {source} does not say plainly "
+            f'how many of the company\'s own shares each stands for ("{receipts[0].title}"), '
+            "so figures per share cannot be confirmed.",
+        )
+    own = [c for c in mine if _own_shares(c.title)]
+    if not own:
+        return ShareBasis(
+            None,
+            f'{doubt} And {source} lists {ticker} as "{mine[0].title}", which is not '
+            "the company's own shares.",
+        )
+    return ShareBasis(
+        1.0,
+        None,
+        f'Its own shares trade here directly: {source} lists "{own[0].title}" under {ticker}.',
+    )
+
+
+def _covers(session: Session, issuer_ids: Sequence[int], on: dt.date) -> dict[int, list[CoverRow]]:
+    """The classes on each issuer's latest readable cover filed before ``on``."""
+    if not inspect(session.get_bind()).has_table(COVERS_TABLE):
+        return {}
+    rows = session.execute(
+        text(
+            f"select issuer_id, accession, form, filed, title, symbol from {COVERS_TABLE} "
+            "where issuer_id in :ids and filed < :on and status = 'read' "
+            "order by issuer_id, filed desc, accession desc"
+        ).bindparams(bindparam("ids", expanding=True)),
+        {"ids": list(issuer_ids), "on": on.isoformat()},
+    ).all()
+    found: dict[int, list[CoverRow]] = {}
+    chosen: dict[int, str] = {}
+    for iid, accession, form, filed, title, symbol in rows:
+        iid = int(iid)
+        if chosen.setdefault(iid, str(accession)) != str(accession):
+            continue  # an older cover of the same issuer
+        found.setdefault(iid, []).append(
+            CoverRow(str(form), dt.date.fromisoformat(str(filed)), str(title), symbol)
+        )
+    return found
+
+
+def _tickers(session: Session, security_ids: Sequence[int], on: dt.date) -> dict[int, str]:
+    """Each security's ticker in force on ``on``."""
+    try:
+        rows = session.execute(
+            text(
+                "select security_id, ticker from v_security_tickers "
+                "where security_id in :ids and first_day <= :on "
+                "and (last_day is null or last_day >= :on)"
+            ).bindparams(bindparam("ids", expanding=True)),
+            {"ids": list(security_ids), "on": on.isoformat()},
+        ).all()
+    except OperationalError:
+        return {}
+    return {int(sid): str(ticker) for sid, ticker in rows}
+
+
+def bases_on(
+    session: Session, securities: Iterable[tuple[int, int]], on: dt.date
+) -> dict[int, ShareBasis]:
+    """:func:`basis_for` for many ``(security_id, issuer_id)`` pairs, by security."""
+    pairs = sorted(set(securities))
+    if not pairs:
+        return {}
+    issuers = sorted({iid for _, iid in pairs})
+    if not _ready(session):
+        return {sid: ShareBasis(None, _NOT_BUILT) for sid, _ in pairs}
+    reports = _reports(session, issuers, on)
+    covers = _covers(session, issuers, on)
+    tickers = _tickers(session, [sid for sid, _ in pairs], on)
+    return {
+        sid: basis_for(reports.get(iid, []), covers.get(iid, []), tickers.get(sid), on)
+        for sid, iid in pairs
+    }
+
+
+def share_basis(session: Session, security_id: int, on: dt.date) -> ShareBasis:
+    """:func:`basis_for` for one security."""
+    issuer = session.execute(
+        text("select issuer_id from securities where security_id = :sid"), {"sid": security_id}
+    ).scalar()
+    if issuer is None:
+        return ShareBasis(
+            None, "The security is not in the corpus, so its share count cannot be confirmed."
+        )
+    return bases_on(session, [(security_id, int(issuer))], on)[security_id]
+
+
+def splits_for(session: Session, security_id: int) -> tuple[tuple[dt.date, float], ...]:
+    """The security's recorded splits as (ex-date, ratio), one per ex-date."""
+    rows = session.execute(
+        text(
+            "select ex_date, max(ratio) from security_corporate_action_facts "
+            "where security_id = :sid and action_type = 'split' and ratio is not null "
+            "group by ex_date order by ex_date"
+        ),
+        {"sid": security_id},
+    ).all()
+    return tuple(
+        (ex if isinstance(ex, dt.date) else dt.date.fromisoformat(str(ex)[:10]), float(ratio))
+        for ex, ratio in rows
+    )

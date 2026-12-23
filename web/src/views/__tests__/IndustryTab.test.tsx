@@ -143,6 +143,13 @@ describe("the industry tab", () => {
     expect(screen.queryByText("Market value and figures per share left out")).toBeNull();
   });
 
+  it("says how its shares were counted when a cover settled it", async () => {
+    const note = "It trades here as depositary shares, each standing for 4 of the company's own shares.";
+    open({ ...BODY, share_count_doubt: null, share_count_note: note });
+    expect(await screen.findByText("How its shares are counted")).toBeInTheDocument();
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
   it("says plainly when the stock was not trading on the day", async () => {
     open({ security_id: 1, available: false, note: "this stock did not trade on 2026-09-04" });
     expect(await screen.findByText(/did not trade on 2026-09-04/)).toBeInTheDocument();

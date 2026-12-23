@@ -382,7 +382,19 @@ README: tuple[tuple[str, str, str], ...] = (
         "gave $1.05 trillion, 2,000 times its size, and PDD's about four times. "
         "A 10-K does not rule it out -- Akari files one. Before dividing a "
         "price by a share count, require issuer_report_domicile to show a "
-        "domestic report and a US incorporation (tradeit.research01.domicile).",
+        "domestic report and a US incorporation (tradeit.research01.domicile), "
+        "or the cover of its annual report, in issuer_annual_cover, to list the "
+        "symbol with a plainly stated ratio.",
+    ),
+    (
+        "one figure can be in two currencies",
+        "security_fundamental_facts",
+        "A company reporting in another currency files each figure in it and, "
+        "for some years, in dollars as well, and the first-filed value can be "
+        "either: PDD's equity is in dollars for 2022 and 2023 and in yuan from "
+        "2024, so its latest figure reads seven times its predecessor. Filter "
+        "on unit before reading a value -- unit in ('USD', 'shares') for "
+        "anything divided into a dollar price.",
     ),
     (
         "a fetch failure is not a coverage gap",

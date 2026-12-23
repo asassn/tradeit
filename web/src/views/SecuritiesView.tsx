@@ -311,6 +311,9 @@ export function SecuritiesView() {
               {data.share_count_doubt}
             </Caution>
           )}
+          {data.share_count_note && (
+            <Caution title="How its shares are counted">{data.share_count_note}</Caution>
+          )}
 
           {(data.unresolved ?? []).length > 0 && (
             <Card title="Not computed" count={data.unresolved!.length}>

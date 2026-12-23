@@ -288,3 +288,30 @@ def test_the_industry_table_withholds_and_says_why(
     assert "the United Kingdom" in foreign["share_count_doubt"]
     assert domestic["share_count_doubt"] is None
     assert any("depositary receipts" in c for c in domestic["caveats"])
+
+
+def test_only_dollar_figures_reach_the_calculations(corpus: sessionmaker[Session]) -> None:
+    """PDD's equity is first filed in dollars for some years and yuan for
+    others. Read together, the latest figure is seven times too large."""
+    from tradeit.api.valuation_route import _history_for
+
+    with corpus() as s:
+        # PDD's real shape: 2024 first filed in dollars, 2025 in yuan.
+        for unit, value, year, filed in (
+            ("USD", 100.0, 2024, "2025-04-28"),
+            ("CNY", 700.0, 2025, "2026-04-29"),
+        ):
+            s.execute(
+                text(
+                    "insert into security_fundamental_facts (security_id, metric, fiscal_year, "
+                    "fiscal_period, duration_qtrs, period_end, event_time, knowledge_time, "
+                    "knowledge_source, value, unit, basis, source) values (2, "
+                    "'StockholdersEquity', :y, 'I', 0, :end, :filed, :filed, 'fsds', :v, :u, "
+                    "'as_reported', 'test')"
+                ),
+                {"v": value, "u": unit, "y": year, "end": f"{year}-12-31", "filed": filed},
+            )
+        s.commit()
+        history = _history_for(s, 2)
+    got = history.instant_known_by("StockholdersEquity", ON)
+    assert got is not None and got.value == pytest.approx(100.0)

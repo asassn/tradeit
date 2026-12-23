@@ -162,6 +162,9 @@ export function IndustryTab({ securityId }: { securityId: string }) {
           {data.share_count_doubt}
         </Caution>
       )}
+      {data.share_count_note && (
+        <Caution title="How its shares are counted">{data.share_count_note}</Caution>
+      )}
 
       <Card title="Where it stands in the group">
         <ul className="ind__measures">
