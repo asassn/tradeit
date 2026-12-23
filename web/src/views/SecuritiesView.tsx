@@ -304,12 +304,23 @@ export function SecuritiesView() {
           {/* Refusals beside the results, never filtered out -- but as one
               list in words, not one warning card per figure. KMB showed four
               stacked "not computed" cards naming XBRL tags. */}
+          {/* Said once: the same reason blanks the market value and every
+              figure per share, and four copies of it read as four problems. */}
+          {data.share_count_doubt && (
+            <Caution title="Market value and figures per share left out">
+              {data.share_count_doubt}
+            </Caution>
+          )}
+
           {(data.unresolved ?? []).length > 0 && (
             <Card title="Not computed" count={data.unresolved!.length}>
               <ul className="val__gaps">
                 {data.unresolved!.map((u) => (
                   <li key={u.basis}>
-                    <strong>{title(u.basis)}</strong>: {plainReason(u.reason)}
+                    <strong>{title(u.basis)}</strong>:{" "}
+                    {u.reason === data.share_count_doubt
+                      ? "its share count cannot be confirmed, as explained above."
+                      : plainReason(u.reason)}
                   </li>
                 ))}
               </ul>

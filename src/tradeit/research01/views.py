@@ -373,6 +373,18 @@ README: tuple[tuple[str, str, str], ...] = (
         "five were present. Search by CIK.",
     ),
     (
+        "a share count is of the company's own shares",
+        "security_fundamental_facts",
+        "CommonStockSharesOutstanding counts the issuer's ordinary shares. For "
+        "a company incorporated abroad, what trades in the US is often a "
+        "depositary receipt standing for several of them, and nothing here "
+        "records how many: Akari Therapeutics' price times its share count "
+        "gave $1.05 trillion, 2,000 times its size, and PDD's about four times. "
+        "A 10-K does not rule it out -- Akari files one. Before dividing a "
+        "price by a share count, require issuer_report_domicile to show a "
+        "domestic report and a US incorporation (tradeit.research01.domicile).",
+    ),
+    (
         "a fetch failure is not a coverage gap",
         "ingestion_runs",
         "Price backfill asks the vendor only for each registrant's own "

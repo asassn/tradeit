@@ -279,7 +279,8 @@ def enterprise_value(
     """
     shares = shares_outstanding(history, on)
     if shares is None:
-        return Unresolved("enterprise_value", f"no usable, fresh share count on {on}")
+        reason = history.share_count_doubt or f"no usable, fresh share count on {on}"
+        return Unresolved("enterprise_value", reason)
     long_term = _first_balance(history, LONG_TERM_DEBT_METRICS, on)
     current = _first_balance(history, CURRENT_DEBT_METRICS, on)
     if long_term is None and current is None:

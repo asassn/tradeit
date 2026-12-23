@@ -52,6 +52,7 @@ __all__ = [
     "Multiple",
     "PriceBar",
     "Unresolved",
+    "no_shares_reason",
     "price_to_book",
     "price_to_earnings",
     "rank_within",
@@ -179,13 +180,28 @@ def trailing_twelve_months(history: FundamentalHistory, metric: str, on: dt.date
 
 
 def shares_outstanding(history: FundamentalHistory, on: dt.date) -> Fact | None:
-    """Shares outstanding as a balance, fresh enough to describe the company."""
+    """Shares outstanding as a balance, fresh enough to describe the company.
+
+    ``None`` as well when the history carries a share-count doubt: a company
+    whose stock trades here as depositary receipts files a count of its own
+    ordinary shares, and dividing a receipt's price into it multiplied
+    Akari Therapeutics' market value by 2,000 (`research01.domicile`).
+    """
+    if history.share_count_doubt is not None:
+        return None
     shares = history.instant_known_by(SHARES_METRIC, on)
     if shares is None or shares.value <= 0:
         return None
     if (on - shares.known).days > BALANCE_FRESH_DAYS:
         return None
     return shares
+
+
+def no_shares_reason(history: FundamentalHistory, on: dt.date) -> str:
+    """Why :func:`shares_outstanding` returned ``None``, in the words to show."""
+    if history.share_count_doubt is not None:
+        return history.share_count_doubt
+    return f"no {SHARES_METRIC} balance was usable and fresh on {on}"
 
 
 def price_to_earnings(
@@ -219,10 +235,7 @@ def price_to_earnings(
         )
     shares = shares_outstanding(history, on)
     if shares is None:
-        return Unresolved(
-            "price_to_earnings",
-            f"no {SHARES_METRIC} balance was usable and fresh on {on}",
-        )
+        return Unresolved("price_to_earnings", no_shares_reason(history, on))
     per_share = earnings.value / shares.value
     return Multiple(
         basis="price_to_earnings",
@@ -264,10 +277,7 @@ def price_to_book(
         )
     shares = shares_outstanding(history, on)
     if shares is None:
-        return Unresolved(
-            "price_to_book",
-            f"no {SHARES_METRIC} balance was usable and fresh on {on}",
-        )
+        return Unresolved("price_to_book", no_shares_reason(history, on))
     per_share = equity.value / shares.value
     return Multiple(
         basis="price_to_book",

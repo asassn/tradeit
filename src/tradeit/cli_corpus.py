@@ -1,9 +1,11 @@
 """``tradeit corpus ...`` -- maintain the corpus's derived conveniences.
 
-Three prepared tables: the summary that the views listing securities read
+Four prepared tables: the summary that the views listing securities read
 (``build-summary``), each priced stock's figures for the comparison with its
 industry (``build-industry``), which reads the first, and the name each issuer
-files under now (``build-names``), read from the EDGAR full-index. Both are here
+files under now (``build-names``), read from the EDGAR full-index, and where
+each company is incorporated (``build-domicile``), which decides whether its
+share count is used. All are here
 rather than in `cli_data` because they operate on a prepared corpus rather than
 on an import, and because they **write** -- which is worth having its own
 command name rather than hiding inside a flag.
@@ -18,6 +20,7 @@ from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from tradeit.research01.domicile import build_domicile
 from tradeit.research01.industry import build_industry
 from tradeit.research01.names import build_names
 from tradeit.research01.readmodel import build_summary, summary_state
@@ -30,6 +33,9 @@ DEFAULT_CORPUS = Path("research01.sqlite")
 #: `cli_forward.DEFAULT_INDEX_ROOT`, not imported from there so that this
 #: module does not pull in the capture's dependencies.
 DEFAULT_INDEX_ROOT = Path("/Users/ericsasson/Documents/TradeItData/edgar/full-index")
+
+#: The SEC's quarterly financial statement data sets, one ZIP per quarter.
+DEFAULT_FSDS_ROOT = Path("/Users/ericsasson/Documents/TradeItData/edgar/fsds")
 
 
 def _url(path: Path) -> str:
@@ -101,6 +107,28 @@ def cmd_build_names(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build_domicile(args: argparse.Namespace) -> int:
+    corpus = Path(args.corpus)
+    fsds_root = Path(args.fsds_root).expanduser()
+    if not corpus.exists():
+        print(f"no corpus at {corpus.expanduser().resolve()}", file=sys.stderr)
+        return 2
+    if not fsds_root.is_dir():
+        print(f"no financial statement data sets at {fsds_root}", file=sys.stderr)
+        return 2
+    factory = sessionmaker(bind=create_engine(_url(corpus), future=True), future=True)
+    with factory() as session:
+
+        def say(line: str) -> None:
+            print(line, flush=True)
+
+        say(f"reading where each company is incorporated from {fsds_root} into {corpus.name}")
+        report = build_domicile(session, fsds_root, progress=say)
+        say("\n" + report.describe())
+        say("rebuild the industry comparison next: `tradeit corpus build-industry`")
+    return 0
+
+
 def cmd_summary_state(args: argparse.Namespace) -> int:
     corpus = Path(args.corpus)
     if not corpus.exists():
@@ -143,6 +171,19 @@ def add_corpus_commands(sub: argparse._SubParsersAction) -> None:  # type: ignor
         "--index-root", default=str(DEFAULT_INDEX_ROOT), help="the EDGAR full-index folder"
     )
     names.set_defaults(func=cmd_build_names)
+
+    domicile = inner.add_parser(
+        "build-domicile",
+        help="record where each company is incorporated, which decides whether its share "
+        "count is used",
+    )
+    domicile.add_argument("--corpus", default=str(DEFAULT_CORPUS), help="the corpus to write")
+    domicile.add_argument(
+        "--fsds-root",
+        default=str(DEFAULT_FSDS_ROOT),
+        help="the folder of quarterly financial statement data set ZIPs",
+    )
+    domicile.set_defaults(func=cmd_build_domicile)
 
     state = inner.add_parser("summary-state", help="whether the summary exists, and how old it is")
     state.add_argument("--corpus", default=str(DEFAULT_CORPUS), help="the corpus to read")

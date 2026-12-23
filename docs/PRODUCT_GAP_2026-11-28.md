@@ -712,3 +712,31 @@ Motors into "Motors Liquidation Co". Rejected as well: overwriting the
 corpus's recorded name, which identity was decided under, and the SEC's
 current ticker list, which names only companies listed today and needs a
 fetch.
+
+### Addendum 2026-12-22 — share-based figures for foreign companies are withheld
+
+Found while checking the names fix: the Industry tab put Akari Therapeutics at
+$1.05 trillion and PDD at about four times its size. Both trade here as
+American depositary shares, each standing for several of the company's own
+shares (2,000 and four), and the share count their filings report is of their
+own shares. The Valuation tab divided by the same count. Nothing on this Mac
+records the ratio, so the figures cannot be corrected, only withheld.
+
+`tradeit corpus build-domicile` now records, from the SEC financial statement
+data sets already on disk, each report's form and stated incorporation
+(`issuer_report_domicile`, `src/tradeit/research01/domicile.py`). Market
+value, price to earnings, price to book and free cash flow yield are computed
+only for a company whose latest report is a 10-K or 10-Q and whose latest
+statement of incorporation is the United States; every other company's are
+blank, with one sentence at the top of the tab saying why. Measured on the
+5,749 stocks of the industry table: 1,656 withheld. That includes companies
+whose figures were right (Medtronic, Chubb and Check Point list their own
+shares directly; Palantir is a Delaware company whose filing summaries never
+say so). Telling them apart needs the cover page of each annual report, which
+is a fetch from the SEC and was not made. Nothing that trades reads these
+figures: they appear only on the stock page.
+
+Rejected: hiding only 20-F filers (misses Akari and Zai Lab, which file
+10-Ks), a plausibility test (catches Akari's 2,000 and misses PDD's four), and
+judging incorporation by business address (Royal Caribbean is in Miami and
+incorporated in Liberia).

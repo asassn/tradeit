@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Unresolved } from "@/components/Absence";
+import { Caution, Unresolved } from "@/components/Absence";
 import { type FigureKind, formatFigure } from "@/components/Figure";
 import { Card, Empty, Spinner, TableScroller } from "@/components/Primitives";
 import {
@@ -155,6 +155,13 @@ export function IndustryTab({ securityId }: { securityId: string }) {
           )}
         </div>
       </Card>
+
+      {data.share_count_doubt && (
+        <Caution title="Market value and figures per share left out">
+          Its market value, price to earnings, price to book and cash flow yield are blank.{" "}
+          {data.share_count_doubt}
+        </Caution>
+      )}
 
       <Card title="Where it stands in the group">
         <ul className="ind__measures">

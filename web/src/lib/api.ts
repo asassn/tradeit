@@ -285,6 +285,8 @@ export interface Valuation {
   quality?: { name: string; detail: string }[];
   multiples?: Multiple[];
   unresolved?: { basis: string; reason: string }[];
+  /** Why figures divided by a share count are withheld, said once. */
+  share_count_doubt?: string | null;
   explanations?: string[];
   caveats?: string[];
 }
@@ -1148,6 +1150,8 @@ export interface Industry {
   };
   measures?: IndustryMeasure[];
   peers?: IndustryRow[];
+  /** Why this stock's market value and figures per share are blank. */
+  share_count_doubt?: string | null;
   caveats?: string[];
 }
 

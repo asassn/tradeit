@@ -699,6 +699,50 @@ need a rule for which rendering is "real", and that is inventing a fact.
 decided under, and §0.4 describes it. A name in either place is a label, never
 an identifier.
 
+### `issuer_report_domicile`: where each company is incorporated, report by report
+
+A derived table written by `tradeit corpus build-domicile`
+(`src/tradeit/research01/domicile.py`) from `sub.txt` in every quarterly SEC
+financial statement data set ZIP on disk. One row per annual or quarterly
+report (10-K, 10-Q, 20-F, 40-F and their amendments) of an issuer with a CIK:
+the form, the filing date, and `countryinc` and `stprinc` **verbatim**.
+Measured 2026-12-22: 412,518 reports for 16,887 issuers from 70 archives
+(2009Q1's archive holds no filings).
+
+**Read it before dividing a price by a share count.**
+`CommonStockSharesOutstanding` counts the issuer's *own* ordinary shares. A
+company incorporated abroad often trades in the US as American depositary
+shares, each standing for several of them, and **no table here records the
+ratio** — it is printed on the annual report's cover, which the data sets do
+not carry, and `dei:EntityPublicFloat` is absent too. Measured on the industry
+table: Akari Therapeutics' market value came out at $1.05 trillion (2,000
+ordinary shares to a depositary share) and PDD's about four times too large,
+which looks plausible and is worse. Arm's, at one to one, was right — so the
+form cannot tell them apart.
+
+**The read rule** (`doubt_for`): a share count is used on a day only when the
+latest periodic report filed *strictly before* it is domestic (10-K or 10-Q),
+**and** the most recent report that states incorporation says the United
+States. Everything else is withheld, with the reason in words. Three traps
+found building it:
+
+- **A 10-K is not proof.** Akari and Zai Lab file 10-Ks as foreign companies
+  that kept their depositary shares.
+- **Country codes collide with state codes.** `KY` is the Cayman Islands and
+  Kentucky, `CA` Canada and California, `DE` Germany and Delaware. `countryinc`
+  must be compared with countries only; read as a state it made Zai Lab
+  American.
+- **About one report in ten leaves incorporation blank** (2026Q2). A blank is
+  not domestic: the latest earlier report that states it is used, and an
+  issuer none of whose reports states it is withheld. That catches Eaton and
+  Medtronic, and also withholds Palantir and HCA, which are domestic — the data
+  sets cannot tell those apart, and guessing from the business address was
+  rejected because Royal Caribbean is in Miami and incorporated in Liberia.
+
+Measured on the 5,749 stocks of the 2026-09-04 industry table: 4,093 used,
+798 withheld for a 20-F, 124 for a 40-F, 224 because no report states
+incorporation, and the rest for a stated foreign incorporation.
+
 ### Some bars are priced at zero, and they are not prices
 
 **11,580 raw bars across 248 securities have an open, high, low and close of
@@ -831,6 +875,10 @@ If you must query directly:
 3. resolve the alias **per bar date**
 4. exclude non-session dates (`tradeit.core.calendar.TradingCalendar`)
 5. apply `tradeit.research01.tradability` before assuming a day was tradeable
+6. before dividing a price by a share count, apply
+   `tradeit.research01.domicile.doubt_for` — a foreign company's count is of
+   its own shares, not the depositary receipts that trade (see
+   `issuer_report_domicile`)
 
 ---
 

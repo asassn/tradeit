@@ -69,6 +69,7 @@ from sqlalchemy.orm import Session
 
 from tradeit.edgar.sic import division_of
 from tradeit.edgar.sic_titles import SIC_LIST_RETRIEVED, SIC_LIST_URL, title_of
+from tradeit.research01.domicile import doubts_on
 from tradeit.research01.fundamental_signals import ANNUAL_FRESH_DAYS, Fact, FundamentalHistory
 from tradeit.research01.names import name_sql, names_ready
 
@@ -145,6 +146,7 @@ _COLUMNS = (
     "as_of",
     "close",
     *(m.key for m in MEASURES),
+    "share_count_doubt",
     "built_at",
 )
 
@@ -163,6 +165,7 @@ create table if not exists {TABLE} (
     price_to_earnings  real,
     price_to_book      real,
     market_cap         real,
+    share_count_doubt  text,
     built_at           text not null
 )
 """
@@ -303,11 +306,15 @@ class IndustryBuildReport:
     with_industry: int
     built_at: dt.datetime
     seconds: float
+    #: Stocks whose figures per share were withheld (`research01.domicile`).
+    shares_withheld: int = 0
 
     def describe(self) -> str:
         return (
             f"{self.securities:,} stocks priced on {self.as_of} prepared in "
             f"{self.seconds:,.0f}s, {self.with_industry:,} with an industry code; "
+            f"{self.shares_withheld:,} with figures per share withheld because the "
+            f"share count may not count the shares that trade; "
             f"built {self.built_at.isoformat()}"
         )
 
@@ -450,6 +457,9 @@ def build_industry(
     if limit is not None:
         population = population[:limit]
     codes = industry_of(session, (issuer for _, issuer in population), as_of)
+    # Fails closed: without the domicile table every stock is doubted, and the
+    # report's count says so rather than the build quietly using every count.
+    doubts = doubts_on(session, (issuer for _, issuer in population), as_of)
     say(f"{len(population):,} stocks priced on {as_of}; {len(codes):,} issuers with a code")
 
     session.execute(text(f"drop table if exists {TABLE}"))
@@ -460,6 +470,7 @@ def build_industry(
     )
     for done, (sid, issuer) in enumerate(population, start=1):
         adjusted, raw_close, history = loader(session, sid, as_of)
+        history.share_count_doubt = doubts.get(issuer)
         got = figures_for(adjusted, raw_close, history, as_of)
         code = codes.get(issuer)
         session.execute(
@@ -472,6 +483,7 @@ def build_industry(
                 "as_of": as_of.isoformat(),
                 "close": got.close,
                 **{m.key: getattr(got, m.key) for m in MEASURES},
+                "share_count_doubt": history.share_count_doubt,
                 "built_at": started.isoformat(),
             },
         )
@@ -483,6 +495,7 @@ def build_industry(
         as_of=as_of,
         securities=len(population),
         with_industry=sum(1 for _, issuer in population if issuer in codes),
+        shares_withheld=sum(1 for _, issuer in population if doubts.get(issuer)),
         built_at=started,
         seconds=(dt.datetime.now(dt.UTC) - started).total_seconds(),
     )
@@ -609,10 +622,27 @@ def industry_comparison(session: Session, security_id: int) -> dict[str, Any]:
             **{m.key: r[m.key] for m in MEASURES},
         }
 
+    withheld = sum(1 for p in peers if p["share_count_doubt"])
+    withheld_note = (
+        [
+            f"{withheld} of the {len(peers)} other companies are incorporated "
+            "abroad or file as foreign companies. Their market value and "
+            "figures per share are left blank, because their stock often "
+            "trades here as depositary receipts and the share count they "
+            "file may not count what trades -- so they are also missing "
+            "from the list of the largest."
+        ]
+        if withheld
+        else []
+    )
+
     return {
         **base,
         "available": True,
         "stock": row_out(me),
+        # Why this stock's market value and figures per share are blank, when
+        # they are for that reason; shown once rather than as four blanks.
+        "share_count_doubt": me["share_count_doubt"],
         "industry": {
             "code": code,
             "title": title_of(code),
@@ -639,6 +669,7 @@ def industry_comparison(session: Session, security_id: int) -> dict[str, Any]:
             "A blank is a figure the filings could not support -- losses make "
             "price to earnings meaningless, and debt the filings do not state "
             "leaves the cash flow yield unresolved -- not a zero.",
+            *withheld_note,
             "No verdict is drawn. An industry can be cheap or expensive together, "
             "and no measure here has been shown to predict returns on this corpus.",
         ],

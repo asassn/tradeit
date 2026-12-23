@@ -85,7 +85,13 @@ def _near(target: dt.date, candidates: Iterable[Fact]) -> Fact | None:
 class FundamentalHistory:
     """One security's first-filed facts, queried as of a session."""
 
-    def __init__(self, facts: Sequence[Fact]) -> None:
+    def __init__(self, facts: Sequence[Fact], *, share_count_doubt: str | None = None) -> None:
+        #: Why this security's filed share count may not count the shares that
+        #: trade, or ``None``. Set, it withholds every figure divided by a
+        #: share count (`tradeit.research01.domicile`). Settable after
+        #: construction because the loaders that build a history do not know
+        #: the issuer.
+        self.share_count_doubt = share_count_doubt
         self._by: dict[tuple[str, int], list[Fact]] = {}
         for fact in facts:
             self._by.setdefault((fact.metric, fact.duration), []).append(fact)

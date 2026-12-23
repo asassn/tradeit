@@ -130,6 +130,19 @@ describe("the industry tab", () => {
     }
   });
 
+  it("says once why a company's share-based figures are blank", async () => {
+    const why = "It is incorporated in the United Kingdom, as its 10-Q of 19 May 2026 records.";
+    open({ ...BODY, share_count_doubt: why });
+    expect(await screen.findByText("Market value and figures per share left out")).toBeInTheDocument();
+    expect(screen.getAllByText(new RegExp(why.slice(0, 40)))).toHaveLength(1);
+  });
+
+  it("shows no such note for a company whose share count is used", async () => {
+    open({ ...BODY, share_count_doubt: null });
+    await screen.findByText("Pharmaceutical preparations");
+    expect(screen.queryByText("Market value and figures per share left out")).toBeNull();
+  });
+
   it("says plainly when the stock was not trading on the day", async () => {
     open({ security_id: 1, available: false, note: "this stock did not trade on 2026-09-04" });
     expect(await screen.findByText(/did not trade on 2026-09-04/)).toBeInTheDocument();

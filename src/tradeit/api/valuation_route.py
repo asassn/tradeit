@@ -23,6 +23,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from tradeit.research01.domicile import share_count_doubt
 from tradeit.research01.fundamental_signals import FundamentalHistory, first_filed
 from tradeit.research01.names import (
     earlier_name,
@@ -255,6 +256,9 @@ def valuation_payload(session: Session, security_id: int) -> dict[str, Any]:
         }
     history = _history_for(session, security_id)
     latest = prices[-1]
+    # Before the panel reads a share count: a count of ordinary shares divided
+    # into a depositary receipt's price is wrong by the receipt's ratio.
+    history.share_count_doubt = share_count_doubt(session, security_id, latest.session_date)
     panel = panel_for(
         security_id,
         latest,
@@ -318,6 +322,8 @@ def valuation_payload(session: Session, security_id: int) -> dict[str, Any]:
             for m in panel.multiples
         ],
         "unresolved": [{"basis": u.basis, "reason": u.reason} for u in panel.unresolved],
+        # Said once, so the page can explain four blanks with one sentence.
+        "share_count_doubt": history.share_count_doubt,
         "explanations": list(panel.explanations),
         "caveats": list(panel.caveats),
         # The thing this surface must keep saying. ADR-0036.

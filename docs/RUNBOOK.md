@@ -229,6 +229,35 @@ run. Without the table, every page falls back to the name the corpus recorded.
 
 ---
 
+## "Why is a company's market value blank?"
+
+The Valuation and Industry tabs leave out market value, price to earnings,
+price to book and cash flow yield for a company whose share count cannot be
+confirmed to count the shares that trade here, and say why in one sentence at
+the top. That is any company that files as a foreign company (Form 20-F or
+40-F), is incorporated outside the US, or has no SEC filing summary saying
+where it is incorporated. Many such companies trade here as depositary
+receipts, each standing for several of their own shares, and their filed share
+count made Akari Therapeutics look like a $1 trillion company. Some of the
+withheld figures would have been right; nothing on this Mac tells them apart.
+
+The record is read from the SEC financial statement data sets already on this
+Mac (about 10 seconds; nothing is fetched), and the Industry tab's table must
+be rebuilt after it:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m tradeit.cli corpus build-domicile --corpus research01.sqlite
+```
+
+```bash
+PYTHONPATH=src .venv/bin/python -m tradeit.cli corpus build-industry --corpus research01.sqlite
+```
+
+Without the record, every company's share-based figures are withheld rather
+than computed.
+
+---
+
 ## "Why did I get a notification, or not get one?"
 
 Since 2026-12-16 the nightly job ends by notifying the owner's phone
